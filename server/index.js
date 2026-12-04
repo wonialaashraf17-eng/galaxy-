@@ -17,6 +17,7 @@ app.use(helmet({
 }));
 
 app.use(express.json());
+app.use("/api/auth", require("./auth"));
 
 app.use(express.static(
   path.join(__dirname, "../public")
