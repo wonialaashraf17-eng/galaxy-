@@ -227,10 +227,10 @@ async function loadChats() {
 async function openConversation(conversation) {
   const person = conversation.other_user;
   const name =
-    person?.display_name ||
-    person?.username ||
-    conversation.title ||
-    "Conversation";
+  person?.username ||
+  person?.display_name ||
+  conversation.title ||
+  "Conversation";
 
   showScreen(
     name,
@@ -274,6 +274,7 @@ async function openConversation(conversation) {
       `;
     }).join("");
   }
+list.scrollTop = list.scrollHeight;
 
   try {
     await refreshMessages();
