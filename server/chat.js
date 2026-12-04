@@ -1,0 +1,251 @@
+const express = require("express");
+const crypto = require("crypto");
+const pool = require("./database/db");
+
+const router = express.Router();
+const COOKIE_NAME = "galaxy_session";
+
+function hashToken(token) {
+  return crypto.createHash("sha256").update(token).digest("hex");
+}
+
+function getCookie(req, name) {
+  const cookies = (req.headers.cookie || "").split(";");
+
+  for (const cookie of cookies) {
+    const separator = cookie.indexOf("=");
+    if (separator < 0) continue;
+
+    if (cookie.slice(0, separator).trim() === name) {
+      return cookie.slice(separator + 1).trim();
+    }
+  }
+
+  return null;
+}
+
+async function requireUser(req, res, next) {
+  try {
+    const token = getCookie(req, COOKIE_NAME);
+
+    if (!token) {
+      return res.status(401).json({ error: "Please log in first." });
+    }
+
+    const result = await pool.query(
+      `SELECT u.id, u.username, u.display_name
+       FROM sessions s
+       JOIN users u ON u.id = s.user_id
+       WHERE s.token_hash = $1
+         AND s.expires_at > NOW()
+         AND u.is_active = TRUE
+       LIMIT 1`,
+      [hashToken(token)]
+    );
+
+    if (!result.rows[0]) {
+      return res.status(401).json({ error: "Your session has expired." });
+    }
+
+    req.user = result.rows[0];
+    next();
+  } catch (error) {
+    console.error("Chat authentication failed:", error.message);
+    res.status(500).json({ error: "Could not verify your session." });
+  }
+}
+
+async function isMember(conversationId, userId) {
+  const result = await pool.query(
+    `SELECT 1
+     FROM conversation_members
+     WHERE conversation_id = $1 AND user_id = $2`,
+    [conversationId, userId]
+  );
+
+  return result.rowCount > 0;
+}
+
+router.use(requireUser);
+
+// List the signed-in user's conversations.
+router.get("/", async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT
+         c.id,
+         c.title,
+         c.is_group,
+         c.created_at,
+         (
+           SELECT json_build_object(
+             'id', u.id,
+             'username', u.username,
+             'display_name', u.display_name
+           )
+           FROM conversation_members cm2
+           JOIN users u ON u.id = cm2.user_id
+           WHERE cm2.conversation_id = c.id
+             AND cm2.user_id <> $1
+           ORDER BY cm2.joined_at
+           LIMIT 1
+         ) AS other_user,
+         (
+           SELECT json_build_object(
+             'content', m.content,
+             'sender_id', m.sender_id,
+             'created_at', m.created_at
+           )
+           FROM messages m
+           WHERE m.conversation_id = c.id
+             AND m.deleted_at IS NULL
+           ORDER BY m.created_at DESC
+           LIMIT 1
+         ) AS last_message
+       FROM conversations c
+       JOIN conversation_members cm
+         ON cm.conversation_id = c.id
+       WHERE cm.user_id = $1
+       ORDER BY c.created_at DESC`,
+      [req.user.id]
+    );
+
+    res.json({ conversations: result.rows });
+  } catch (error) {
+    console.error("List chats failed:", error.message);
+    res.status(500).json({ error: "Could not load conversations." });
+  }
+});
+
+// Start a one-to-one chat by username.
+router.post("/", async (req, res) => {
+  const username = String(req.body.username || "")
+    .trim()
+    .toLowerCase();
+
+  if (!/^[a-z0-9_]{3,30}$/.test(username)) {
+    return res.status(400).json({ error: "Enter a valid username." });
+  }
+
+  if (username === req.user.username) {
+    return res.status(400).json({ error: "You cannot chat with yourself." });
+  }
+
+  const client = await pool.connect();
+
+  try {
+    const targetResult = await client.query(
+      `SELECT id, username, display_name
+       FROM users
+       WHERE username = $1 AND is_active = TRUE
+       LIMIT 1`,
+      [username]
+    );
+
+    const target = targetResult.rows[0];
+
+    if (!target) {
+      return res.status(404).json({ error: "That user was not found." });
+    }
+
+    await client.query("BEGIN");
+
+    const conversationResult = await client.query(
+      `INSERT INTO conversations (created_by, is_group)
+       VALUES ($1, FALSE)
+       RETURNING id, title, is_group, created_at`,
+      [req.user.id]
+    );
+
+    const conversation = conversationResult.rows[0];
+
+    await client.query(
+      `INSERT INTO conversation_members (conversation_id, user_id)
+       VALUES ($1, $2), ($1, $3)`,
+      [conversation.id, req.user.id, target.id]
+    );
+
+    await client.query("COMMIT");
+
+    res.status(201).json({
+      conversation: {
+        ...conversation,
+        other_user: target
+      }
+    });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    console.error("Create chat failed:", error.message);
+    res.status(500).json({ error: "Could not start this conversation." });
+  } finally {
+    client.release();
+  }
+});
+
+// Load the latest 100 messages in a conversation.
+router.get("/:id/messages", async (req, res) => {
+  try {
+    const member = await isMember(req.params.id, req.user.id);
+
+    if (!member) {
+      return res.status(404).json({ error: "Conversation not found." });
+    }
+
+    const result = await pool.query(
+      `SELECT
+         m.id,
+         m.conversation_id,
+         m.sender_id,
+         u.username AS sender_username,
+         u.display_name AS sender_display_name,
+         m.message_type,
+         m.content,
+         m.created_at
+       FROM messages m
+       JOIN users u ON u.id = m.sender_id
+       WHERE m.conversation_id = $1
+         AND m.deleted_at IS NULL
+       ORDER BY m.created_at DESC
+       LIMIT 100`,
+      [req.params.id]
+    );
+
+    res.json({ messages: result.rows.reverse() });
+  } catch (error) {
+    console.error("Load messages failed:", error.message);
+    res.status(500).json({ error: "Could not load messages." });
+  }
+});
+
+// Send a text message.
+router.post("/:id/messages", async (req, res) => {
+  const content = String(req.body.content || "").trim();
+
+  if (!content || content.length > 4000) {
+    return res.status(400).json({
+      error: "Message must be between 1 and 4000 characters."
+    });
+  }
+
+  try {
+    const member = await isMember(req.params.id, req.user.id);
+
+    if (!member) {
+      return res.status(404).json({ error: "Conversation not found." });
+    }
+
+    const result = await pool.query(
+      `INSERT INTO messages (conversation_id, sender_id, message_type, content)
+       VALUES ($1, $2, 'text', $3)
+       RETURNING id, conversation_id, sender_id, message_type, content, created_at`,
+      [req.params.id, req.user.id, content]
+    );
+
+    res.status(201).json({ message: result.rows[0] });
+  } catch (error) {
+    console.error("Send message failed:", error.message);
+    res.status(500).json({ error: "Could not send message." });
+  }
+});
+
+module.exports = router;
