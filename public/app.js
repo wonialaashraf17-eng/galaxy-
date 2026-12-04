@@ -240,9 +240,13 @@ showScreen(
 );
 });
 document.getElementById("chatBtn").addEventListener("click", loadChats);
-document.getElementById("accountBtn").addEventListener("click", () => {
-showAccountForm("login");
-});
+const accountBtn = document.getElementById("accountBtn");
+
+if (accountBtn) {
+  accountBtn.addEventListener("click", () => {
+    showAccountForm("login");
+  });
+}
 if (typeof io === "function") {
 const socket = io();
 socket.on("connect", () => console.log("Connected to Galaxy server."));
