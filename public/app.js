@@ -267,7 +267,7 @@ async function openConversation(conversation) {
         currentUser && String(message.sender_id) === String(currentUser.id);
 
       return `
-        <div class="chat-message">
+        <div class="chat-message ${ownMessage ? "own" : ""}">
           <strong>${ownMessage ? "You" : escapeHtml(sender)}</strong>
           <p>${escapeHtml(message.content || "")}</p>
         </div>
