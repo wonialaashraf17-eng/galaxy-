@@ -1,1 +1,142 @@
+:root {
+  color-scheme: dark;
+  --bg: #0b0b14;
+  --panel: #151522;
+  --text: #f5f4ff;
+  --muted: #a6a5b7;
+  --line: #2c2b40;
+  --purple: #a78bfa;
+  --pink: #f472b6;
+}
 
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(
+      ellipse at 15% 10%,
+      #34205b 0%,
+      transparent 40%
+    ),
+    radial-gradient(
+      ellipse at 85% 80%,
+      #321a43 0%,
+      transparent 35%
+    ),
+    var(--bg);
+  color: var(--text);
+  font-family: system-ui, sans-serif;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22px 6%;
+  border-bottom: 1px solid var(--line);
+}
+
+.logo {
+  color: var(--purple);
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: 4px;
+  text-decoration: none;
+}
+
+.status {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.welcome {
+  width: min(700px, 90%);
+  margin: 100px auto;
+  text-align: center;
+}
+
+.eyebrow {
+  color: var(--pink);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 4px;
+}
+
+h1 {
+  margin: 24px 0;
+  font-size: clamp(42px, 8vw, 76px);
+  line-height: 1.08;
+  letter-spacing: -3px;
+}
+
+.welcome > p:not(.eyebrow):not(.status-message) {
+  max-width: 480px;
+  margin: 0 auto;
+  color: var(--muted);
+  line-height: 1.8;
+}
+
+.actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 32px;
+}
+
+button {
+  padding: 14px 24px;
+  border: 1px solid var(--purple);
+  border-radius: 12px;
+  background: var(--purple);
+  color: #17132d;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button.secondary {
+  background: var(--panel);
+  color: var(--text);
+  border-color: var(--line);
+}
+
+button:hover {
+  filter: brightness(1.12);
+}
+
+.status-message {
+  margin-top: 24px;
+  color: var(--purple);
+  font-size: 14px;
+}
+
+@media (max-width: 480px) {
+  .topbar {
+    padding: 18px 5%;
+  }
+
+  .status {
+    font-size: 11px;
+  }
+
+  .welcome {
+    margin: 70px auto;
+  }
+
+  h1 {
+    letter-spacing: -2px;
+  }
+
+  .actions {
+    flex-direction: column;
+  }
+
+  button {
+    width: 100%;
+  }
+}
