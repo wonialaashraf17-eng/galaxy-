@@ -1,1 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0">
 
+  <meta name="theme-color" content="#0b0b14">
+
+  <title>Galaxy</title>
+
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="logo" href="/">GALAXY</a>
+
+    <span class="status">Your world, connected.</span>
+  </header>
+
+  <main class="welcome">
+    <p class="eyebrow">WELCOME TO GALAXY</p>
+
+    <h1>Your world.<br>One connection.</h1>
+
+    <p>
+      Share videos, message friends,
+      and connect through audio and video calls.
+    </p>
+
+    <div class="actions">
+      <button id="exploreBtn">Explore Galaxy</button>
+      <button class="secondary" id="chatBtn">Open Chats</button>
+    </div>
+
+    <p id="statusMessage" class="status-message"></p>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
