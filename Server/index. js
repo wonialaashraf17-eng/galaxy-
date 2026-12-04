@@ -17,22 +17,42 @@ app.use(helmet({
 }));
 
 app.use(express.json());
+
 app.use(express.static(
   path.join(__dirname, "../public")
 ));
 
-app.get("/api/health", (req, res) => {
+app.get("/api/health", (_req, res) => {
   res.json({
     ok: true,
     message: "Galaxy server is running"
   });
 });
 
+app.get("/api/health/database", async (_req, res) => {
+  try {
+    const pool = require("./database/db");
+    await pool.query("SELECT 1");
+
+    res.json({
+      ok: true,
+      database: "connected"
+    });
+  } catch (error) {
+    console.error("Database health check failed:", error.message);
+
+    res.status(503).json({
+      ok: false,
+      database: "unavailable"
+    });
+  }
+});
+
 io.on("connection", (socket) => {
-  console.log("A user connected:", socket.id);
+  console.log("Galaxy client connected:", socket.id);
 
   socket.on("disconnect", () => {
-    console.log("A user disconnected:", socket.id);
+    console.log("Galaxy client disconnected:", socket.id);
   });
 });
 
