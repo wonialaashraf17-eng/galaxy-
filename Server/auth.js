@@ -1,0 +1,226 @@
+const express = require("express");
+const crypto = require("crypto");
+const pool = require("./database/db");
+
+const router = express.Router();
+
+const SESSION_DAYS = 7;
+const COOKIE_NAME = "galaxy_session";
+
+function hashToken(token) {
+  return crypto.createHash("sha256").update(token).digest("hex");
+}
+
+function hashPassword(password, salt) {
+  return crypto.scryptSync(password, salt, 64).toString("hex");
+}
+
+function safeUser(user) {
+  return {
+    id: user.id,
+    username: user.username,
+    display_name: user.display_name,
+    email: user.email,
+    avatar_url: user.avatar_url,
+    bio: user.bio,
+    is_admin: user.is_admin
+  };
+}
+
+function readCookie(req, name) {
+  const cookies = (req.headers.cookie || "").split(";");
+
+  for (const cookie of cookies) {
+    const separator = cookie.indexOf("=");
+    if (separator < 0) continue;
+
+    const key = cookie.slice(0, separator).trim();
+    const value = cookie.slice(separator + 1).trim();
+
+    if (key === name) return value;
+  }
+
+  return null;
+}
+
+function setSessionCookie(res, token) {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+
+  res.setHeader(
+    "Set-Cookie",
+    `${COOKIE_NAME}=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_DAYS * 24 * 60 * 60}${secure}`
+  );
+}
+
+function clearSessionCookie(res) {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+
+  res.setHeader(
+    "Set-Cookie",
+    `${COOKIE_NAME}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${secure}`
+  );
+}
+
+async function createSession(userId, res) {
+  const token = crypto.randomBytes(32).toString("hex");
+  const tokenHash = hashToken(token);
+
+  await pool.query(
+    `INSERT INTO sessions (user_id, token_hash, expires_at)
+     VALUES ($1, $2, NOW() + INTERVAL '${SESSION_DAYS} days')`,
+    [userId, tokenHash]
+  );
+
+  setSessionCookie(res, token);
+}
+
+router.post("/register", async (req, res) => {
+  try {
+    const username = String(req.body.username || "").trim().toLowerCase();
+    const displayName = String(req.body.display_name || "").trim();
+    const email = String(req.body.email || "").trim().toLowerCase();
+    const password = String(req.body.password || "");
+
+    if (!/^[a-z0-9_]{3,30}$/.test(username)) {
+      return res.status(400).json({
+        error: "Username must be 3–30 characters using letters, numbers, or underscores."
+      });
+    }
+
+    if (!email || email.length > 255 || !email.includes("@")) {
+      return res.status(400).json({ error: "Enter a valid email address." });
+    }
+
+    if (password.length < 8 || password.length > 128) {
+      return res.status(400).json({
+        error: "Password must be 8–128 characters."
+      });
+    }
+
+    const name = displayName || username;
+    if (name.length > 80) {
+      return res.status(400).json({ error: "Display name is too long." });
+    }
+
+    const salt = crypto.randomBytes(16).toString("hex");
+    const passwordHash = `${salt}:${hashPassword(password, salt)}`;
+
+    const result = await pool.query(
+      `INSERT INTO users
+         (username, display_name, email, password_hash)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, username, display_name, email, avatar_url, bio, is_admin`,
+      [username, name, email, passwordHash]
+    );
+
+    const user = result.rows[0];
+    await createSession(user.id, res);
+
+    return res.status(201).json({ user: safeUser(user) });
+  } catch (error) {
+    if (error.code === "23505") {
+      return res.status(409).json({
+        error: "That username or email is already registered."
+      });
+    }
+
+    console.error("Registration failed:", error.message);
+    return res.status(500).json({ error: "Could not create account." });
+  }
+});
+
+router.post("/login", async (req, res) => {
+  try {
+    const login = String(req.body.login || "").trim().toLowerCase();
+    const password = String(req.body.password || "");
+
+    const result = await pool.query(
+      `SELECT id, username, display_name, email, avatar_url, bio,
+              is_admin, password_hash, is_active
+       FROM users
+       WHERE username = $1 OR email = $1
+       LIMIT 1`,
+      [login]
+    );
+
+    const user = result.rows[0];
+
+    if (!user || !user.is_active) {
+      return res.status(401).json({ error: "Invalid login details." });
+    }
+
+    const [salt, storedHash] = user.password_hash.split(":");
+    if (!salt || !storedHash) {
+      return res.status(401).json({ error: "Invalid login details." });
+    }
+
+    const suppliedHash = Buffer.from(hashPassword(password, salt), "hex");
+    const expectedHash = Buffer.from(storedHash, "hex");
+
+    if (
+      suppliedHash.length !== expectedHash.length ||
+      !crypto.timingSafeEqual(suppliedHash, expectedHash)
+    ) {
+      return res.status(401).json({ error: "Invalid login details." });
+    }
+
+    await createSession(user.id, res);
+    return res.json({ user: safeUser(user) });
+  } catch (error) {
+    console.error("Login failed:", error.message);
+    return res.status(500).json({ error: "Could not sign in." });
+  }
+});
+
+router.post("/logout", async (req, res) => {
+  try {
+    const token = readCookie(req, COOKIE_NAME);
+
+    if (token) {
+      await pool.query(
+        "DELETE FROM sessions WHERE token_hash = $1",
+        [hashToken(token)]
+      );
+    }
+
+    clearSessionCookie(res);
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error("Logout failed:", error.message);
+    return res.status(500).json({ error: "Could not sign out." });
+  }
+});
+
+router.get("/me", async (req, res) => {
+  try {
+    const token = readCookie(req, COOKIE_NAME);
+
+    if (!token) {
+      return res.status(401).json({ error: "Not signed in." });
+    }
+
+    const result = await pool.query(
+      `SELECT u.id, u.username, u.display_name, u.email,
+              u.avatar_url, u.bio, u.is_admin
+       FROM sessions s
+       JOIN users u ON u.id = s.user_id
+       WHERE s.token_hash = $1
+         AND s.expires_at > NOW()
+         AND u.is_active = TRUE
+       LIMIT 1`,
+      [hashToken(token)]
+    );
+
+    if (!result.rows[0]) {
+      clearSessionCookie(res);
+      return res.status(401).json({ error: "Session expired." });
+    }
+
+    return res.json({ user: safeUser(result.rows[0]) });
+  } catch (error) {
+    console.error("Session check failed:", error.message);
+    return res.status(500).json({ error: "Could not check session." });
+  }
+});
+
+module.exports = router;
