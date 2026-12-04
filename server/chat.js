@@ -116,8 +116,7 @@ router.get("/", async (req, res) => {
     res.status(500).json({ error: "Could not load conversations." });
   }
 });
-
-// Start a one-to-one chat by username.
+// Start or reopen a one-to-one chat by username.
 router.post("/", async (req, res) => {
   const username = String(req.body.username || "")
     .trim()
@@ -150,6 +149,36 @@ router.post("/", async (req, res) => {
 
     await client.query("BEGIN");
 
+    const existingResult = await client.query(
+      `SELECT c.id, c.title, c.is_group, c.created_at
+       FROM conversations c
+       JOIN conversation_members mine
+         ON mine.conversation_id = c.id
+        AND mine.user_id = $1
+       JOIN conversation_members theirs
+         ON theirs.conversation_id = c.id
+        AND theirs.user_id = $2
+       WHERE c.is_group = FALSE
+         AND (
+           SELECT COUNT(*)
+           FROM conversation_members all_members
+           WHERE all_members.conversation_id = c.id
+         ) = 2
+       LIMIT 1`,
+      [req.user.id, target.id]
+    );
+
+    if (existingResult.rows[0]) {
+      await client.query("COMMIT");
+
+      return res.json({
+        conversation: {
+          ...existingResult.rows[0],
+          other_user: target
+        }
+      });
+    }
+
     const conversationResult = await client.query(
       `INSERT INTO conversations (created_by, is_group)
        VALUES ($1, FALSE)
@@ -167,7 +196,7 @@ router.post("/", async (req, res) => {
 
     await client.query("COMMIT");
 
-    res.status(201).json({
+    return res.status(201).json({
       conversation: {
         ...conversation,
         other_user: target
@@ -176,7 +205,9 @@ router.post("/", async (req, res) => {
   } catch (error) {
     await client.query("ROLLBACK");
     console.error("Create chat failed:", error.message);
-    res.status(500).json({ error: "Could not start this conversation." });
+    return res.status(500).json({
+      error: "Could not start this conversation."
+    });
   } finally {
     client.release();
   }
