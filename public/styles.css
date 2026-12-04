@@ -205,3 +205,31 @@ resize: vertical;
 width: 100%;
 margin-top: 12px;
 }
+/* Keep the chat title inside the screen */
+.welcome:has(#messageList) h1 {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  font-size: clamp(26px, 6vw, 42px);
+  line-height: 1.2;
+  letter-spacing: -1px;
+  text-align: center;
+}
+
+/* Scroll messages without pushing the composer away */
+#messageList {
+  max-height: 52vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  scroll-behavior: smooth;
+}
+
+/* Keep the message box easy to use on mobile */
+#sendMessageForm {
+  margin-top: 18px;
+}
+
+#messageContent {
+  width: 100%;
+  min-height: 90px;
+}
