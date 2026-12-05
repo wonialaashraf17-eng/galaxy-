@@ -168,6 +168,7 @@ function urlBase64ToUint8Array(base64String) {
 }
 
 async function enablePushNotifications() {
+  alert("Enable notifications button tapped");
   try {
     if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
       throw new Error("Push notifications are not supported by this browser.");
