@@ -7,9 +7,18 @@ const APP_FILES = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_FILES))
+    caches.open(CACHE_NAME)
+      .then((cache) =>
+        Promise.all(
+          APP_FILES.map((file) =>
+            cache.add(file).catch((error) => {
+              console.warn("Could not cache:", file, error);
+            })
+          )
+        )
+      )
+      .then(() => self.skipWaiting())
   );
-  self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
