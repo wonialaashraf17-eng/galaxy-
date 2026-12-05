@@ -156,6 +156,54 @@ document.getElementById("enableNotificationsBtn")
     }
   });
 }
+function urlBase64ToUint8Array(base64String) {
+  const padding = "=".repeat((4 - base64String.length % 4) % 4);
+  const base64 = (base64String + padding)
+    .replace(/-/g, "+")
+    .replace(/_/g, "/");
+
+  const raw = atob(base64);
+  return Uint8Array.from(raw, (char) => char.charCodeAt(0));
+}
+
+async function enablePushNotifications() {
+  try {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+      throw new Error("Push notifications are not supported by this browser.");
+    }
+
+    if (!VAPID_PUBLIC_KEY || VAPID_PUBLIC_KEY.includes("PASTE_")) {
+      throw new Error("Add your VAPID public key in app.js first.");
+    }
+
+    const permission = await Notification.requestPermission();
+
+    if (permission !== "granted") {
+      throw new Error("Notification permission was not granted.");
+    }
+
+    const registration = await navigator.serviceWorker.ready;
+
+    let subscription = await registration.pushManager.getSubscription();
+
+    if (!subscription) {
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+      });
+    }
+
+    await apiRequest("/api/chats/push-subscription", {
+      method: "POST",
+      body: JSON.stringify(subscription)
+    });
+
+    showMessage("Notifications enabled on this device.");
+  } catch (error) {
+    console.error("Enable notifications failed:", error);
+    showMessage(error.message || "Could not enable notifications.");
+  }
+}
 
 async function loadChats() {
   showScreen(
