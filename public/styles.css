@@ -233,3 +233,37 @@ margin-top: 12px;
   width: 100%;
   min-height: 90px;
 }
+
+/* Galaxy chat message alignment */
+#messageList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 0;
+}
+
+.chat-message {
+  display: flex;
+  flex-direction: column;
+  align-self: flex-start;
+  width: fit-content;
+  max-width: 80%;
+  padding: 10px 14px;
+  border-radius: 16px 16px 16px 4px;
+  background: #252538;
+  color: #f5f4ff;
+  overflow-wrap: anywhere;
+}
+
+.chat-message.own {
+  align-self: flex-end;
+  border-radius: 16px 16px 4px 16px;
+  background: #7c3aed;
+  color: #ffffff;
+}
+
+.chat-message p {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+}
