@@ -287,15 +287,7 @@ console.log("Message sender:", message.sender_id, message.sender_username);
           message.sender_username ||
           "User";
 
-        const ownMessage =
-  currentUser &&
-  (
-    (
-      message.sender_id != null &&
-      currentUser.id != null &&
-      String(message.sender_id) === String(currentUser.id)
-    ) ||
-    (
+        const ownMessage = message.is_own === true;
       message.sender_username &&
       currentUser.username &&
       message.sender_username.toLowerCase() ===
