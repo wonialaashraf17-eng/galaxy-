@@ -20,7 +20,7 @@ app.use(express.json());
 app.use("/api/auth", require("./auth"));
 app.use("/api/chats", require("./chat"));
 
-app.use(express.static(path.join(process.cwd(), "public")));
+app.use(express.static(path.join(__dirname, "../public")));
 console.log("Serving public folder:", path.join(process.cwd(), "public"));
 
 app.get("/api/health", (_req, res) => {
