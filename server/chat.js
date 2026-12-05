@@ -222,6 +222,7 @@ router.get("/:id/messages", async (req, res) => {
       return res.status(404).json({ error: "Conversation not found." });
     }
 
+    
     const result = await pool.query(
       `SELECT
          m.id,
@@ -231,15 +232,17 @@ router.get("/:id/messages", async (req, res) => {
          u.display_name AS sender_display_name,
          m.message_type,
          m.content,
-         m.created_at
+         m.created_at,
+         (m.sender_id = $2) AS is_own
        FROM messages m
        JOIN users u ON u.id = m.sender_id
        WHERE m.conversation_id = $1
          AND m.deleted_at IS NULL
        ORDER BY m.created_at DESC
        LIMIT 100`,
-      [req.params.id]
+      [req.params.id, req.user.id]
     );
+
 
     res.json({ messages: result.rows.reverse() });
   } catch (error) {
