@@ -350,3 +350,28 @@ async function openConversation(conversation) {
     });
 }
 
+const exploreBtn = document.getElementById("exploreBtn");
+
+if (exploreBtn) {
+  exploreBtn.addEventListener("click", () => {
+    showScreen(
+      "Explore Galaxy",
+      "<p>Your Galaxy feed will appear here. Video sharing is the next feature to build.</p>"
+    );
+  });
+}
+
+const chatBtn = document.getElementById("chatBtn");
+
+if (chatBtn) {
+  chatBtn.addEventListener("click", loadChats);
+}
+
+const accountBtn = document.getElementById("accountBtn");
+
+if (accountBtn) {
+  accountBtn.addEventListener("click", () => {
+    showAccountForm("login");
+  });
+}
+
