@@ -224,115 +224,129 @@ async function loadChats() {
   }
 }
 
+
 async function openConversation(conversation) {
   const person = conversation.other_user;
+
   const name =
-  person?.username ||
-  person?.display_name ||
-  conversation.title ||
-  "Conversation";
+    person?.username ||
+    person?.display_name ||
+    conversation.title ||
+    "Conversation";
 
   showScreen(
     name,
     `
       <div id="messageList">Loading messages…</div>
+
       <form id="sendMessageForm">
         <label for="messageContent">Message</label>
-        <textarea id="messageContent" name="content"
-          maxlength="4000" rows="3" required></textarea>
+
+        <textarea
+          id="messageContent"
+          name="content"
+          maxlength="4000"
+          rows="3"
+          required
+        ></textarea>
+
         <button type="submit">Send message</button>
       </form>
+
       <p id="formMessage" class="status-message" role="status"></p>
     `
   );
 
   async function refreshMessages() {
-    const result = await apiRequest(
-      `/api/chats/${encodeURIComponent(conversation.id)}/messages`
-    );
-
     const list = document.getElementById("messageList");
 
-    if (!result.messages.length) {
-      list.textContent = "No messages yet. Send the first one.";
-      return;
+    if (!list) return;
+
+    try {
+      const result = await apiRequest(
+        `/api/chats/${encodeURIComponent(conversation.id)}/messages`
+      );
+
+      // Ignore the response if the user has opened another conversation.
+      if (!list.isConnected) return;
+
+      if (!Array.isArray(result.messages)) {
+        throw new Error("Invalid messages response from server.");
+      }
+
+      if (result.messages.length === 0) {
+        list.textContent = "No messages yet. Send the first one.";
+        return;
+      }
+
+      list.innerHTML = result.messages.map((message) => {
+        const sender =
+          message.sender_display_name ||
+          message.sender_username ||
+          "User";
+
+        const ownMessage =
+          currentUser &&
+          String(message.sender_id) === String(currentUser.id);
+
+        return `
+          <div class="chat-message ${ownMessage ? "own" : ""}">
+            <strong>
+              ${ownMessage ? "You" : escapeHtml(sender)}
+            </strong>
+
+            <p>${escapeHtml(message.content || "")}</p>
+          </div>
+        `;
+      }).join("");
+
+      // Scroll after the messages have been rendered.
+      list.scrollTop = list.scrollHeight;
+
+    } catch (error) {
+      console.error("Failed to load messages:", error);
+
+      if (list.isConnected) {
+        list.textContent =
+          error.message || "Could not load messages. Please try again.";
+      }
+
+      throw error;
     }
-
-    list.innerHTML = result.messages.map((message) => {
-      const sender =
-        message.sender_display_name ||
-        message.sender_username ||
-        "User";
-      const ownMessage =
-        currentUser && String(message.sender_id) === String(currentUser.id);
-
-      return `
-        <div class="chat-message ${ownMessage ? "own" : ""}">
-          <strong>${ownMessage ? "You" : escapeHtml(sender)}</strong>
-          <p>${escapeHtml(message.content || "")}</p>
-        </div>
-      `;
-    }).join("");
   }
-list.scrollTop = list.scrollHeight;
 
   try {
     await refreshMessages();
   } catch (error) {
-    document.getElementById("messageList").textContent = error.message;
+    showMessage(error.message);
   }
 
-  document.getElementById("sendMessageForm").addEventListener("submit", async (event) => {
-    event.preventDefault();
+  document.getElementById("sendMessageForm")
+    .addEventListener("submit", async (event) => {
+      event.preventDefault();
 
-    const input = document.getElementById("messageContent");
-    const content = input.value.trim();
+      const input = document.getElementById("messageContent");
+      const content = input.value.trim();
 
-    if (!content) return;
+      if (!content) return;
 
-    try {
-      await apiRequest(
-        `/api/chats/${encodeURIComponent(conversation.id)}/messages`,
-        {
-          method: "POST",
-          body: JSON.stringify({ content })
-        }
-      );
+      try {
+        await apiRequest(
+          `/api/chats/${encodeURIComponent(conversation.id)}/messages`,
+          {
+            method: "POST",
+            body: JSON.stringify({ content })
+          }
+        );
 
-      input.value = "";
-      showMessage("");
-      await refreshMessages();
-    } catch (error) {
-      showMessage(error.message);
-    }
-  });
+        input.value = "";
+        showMessage("");
+
+        await refreshMessages();
+
+      } catch (error) {
+        showMessage(error.message);
+      }
+    });
 }
 
-const exploreBtn = document.getElementById("exploreBtn");
-if (exploreBtn) {
-  exploreBtn.addEventListener("click", () => {
-    showScreen(
-      "Explore Galaxy",
-      "<p>Your Galaxy feed will appear here. Video sharing is the next feature to build.</p>"
-    );
-  });
-}
-
-const chatBtn = document.getElementById("chatBtn");
-if (chatBtn) {
-  chatBtn.addEventListener("click", loadChats);
-}
-
-const accountBtn = document.getElementById("accountBtn");
-if (accountBtn) {
-  accountBtn.addEventListener("click", () => {
-    showAccountForm("login");
-  });
-}
-
-if (typeof io === "function") {
-  const socket = io();
-
-  socket.on("connect", () => console.log("Connected to Galaxy server."));
-  socket.on("disconnect", () => console.log("Disconnected from Galaxy server."));
-}
