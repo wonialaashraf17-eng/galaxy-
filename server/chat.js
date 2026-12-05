@@ -67,6 +67,45 @@ async function isMember(conversationId, userId) {
 }
 
 router.use(requireUser);
+// Save this user's browser push-notification subscription.
+router.post("/push-subscription", async (req, res) => {
+  const subscription = req.body;
+
+  const endpoint = subscription?.endpoint;
+  const p256dh = subscription?.keys?.p256dh;
+  const auth = subscription?.keys?.auth;
+
+  if (
+    typeof endpoint !== "string" ||
+    typeof p256dh !== "string" ||
+    typeof auth !== "string"
+  ) {
+    return res.status(400).json({
+      error: "Invalid push subscription."
+    });
+  }
+
+  try {
+    await pool.query(
+      `INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (endpoint)
+       DO UPDATE SET
+         user_id = EXCLUDED.user_id,
+         p256dh = EXCLUDED.p256dh,
+         auth = EXCLUDED.auth,
+         updated_at = NOW()`,
+      [req.user.id, endpoint, p256dh, auth]
+    );
+
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error("Save push subscription failed:", error.message);
+    return res.status(500).json({
+      error: "Could not save push subscription."
+    });
+  }
+});
 
 // List the signed-in user's conversations.
 router.get("/", async (req, res) => {
