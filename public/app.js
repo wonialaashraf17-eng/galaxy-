@@ -288,8 +288,20 @@ console.log("Message sender:", message.sender_id, message.sender_username);
           "User";
 
         const ownMessage =
-          currentUser &&
-          String(message.sender_id) === String(currentUser.id);
+  currentUser &&
+  (
+    (
+      message.sender_id != null &&
+      currentUser.id != null &&
+      String(message.sender_id) === String(currentUser.id)
+    ) ||
+    (
+      message.sender_username &&
+      currentUser.username &&
+      message.sender_username.toLowerCase() ===
+        currentUser.username.toLowerCase()
+    )
+  );
 
         return `
           <div class="chat-message ${ownMessage ? "own" : ""}">
