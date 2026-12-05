@@ -280,6 +280,8 @@ async function openConversation(conversation) {
       }
 
       list.innerHTML = result.messages.map((message) => {
+console.log("Logged-in user:", currentUser);
+console.log("Message sender:", message.sender_id, message.sender_username);
         const sender =
           message.sender_display_name ||
           message.sender_username ||
