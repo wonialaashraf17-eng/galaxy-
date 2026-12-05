@@ -280,36 +280,28 @@ async function openConversation(conversation) {
       }
 
       list.innerHTML = result.messages.map((message) => {
-console.log("Logged-in user:", currentUser);
-console.log("Message sender:", message.sender_id, message.sender_username);
-        const sender =
-  message.sender_display_name ||
-  message.sender_username ||
-  "User";
+  const sender =
+    message.sender_display_name ||
+    message.sender_username ||
+    "User";
 
-const ownMessage =
-  message.is_own === true ||
-  (
-    currentUser &&
-    String(message.sender_id) === String(currentUser.id)
-  );
-      message.sender_username &&
-      currentUser.username &&
-      message.sender_username.toLowerCase() ===
-        currentUser.username.toLowerCase()
-    )
-  );
+  const ownMessage =
+    message.is_own === true ||
+    (
+      currentUser &&
+      String(message.sender_id) === String(currentUser.id)
+    );
 
-        return `
-          <div class="chat-message ${ownMessage ? "own" : ""}">
-            <strong>
-              ${ownMessage ? "You" : escapeHtml(sender)}
-            </strong>
+  return `
+    <div class="chat-message ${ownMessage ? "own" : ""}">
+      <strong>
+        ${ownMessage ? "You" : escapeHtml(sender)}
+      </strong>
 
-            <p>${escapeHtml(message.content || "")}</p>
-          </div>
-        `;
-      }).join("");
+      <p>${escapeHtml(message.content || "")}</p>
+    </div>
+  `;
+}).join("");
 
       // Scroll after the messages have been rendered.
       list.scrollTop = list.scrollHeight;
