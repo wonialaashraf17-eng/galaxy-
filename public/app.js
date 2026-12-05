@@ -138,12 +138,16 @@ function showSignedInScreen() {
       </p>
       <button id="openChatsBtn" type="button">Open Chats</button>
       <button id="logoutBtn" class="secondary" type="button">Log out</button>
+<button id="enableNotificationsBtn" class="secondary" type="button">
+  Enable notifications
+</button>
       <p id="formMessage" class="status-message" role="status"></p>
     `
   );
 
   document.getElementById("openChatsBtn").addEventListener("click", loadChats);
-
+document.getElementById("enableNotificationsBtn")
+  .addEventListener("click", enablePushNotifications);
   document.getElementById("logoutBtn").addEventListener("click", async () => {
     try {
       await apiRequest("/api/auth/logout", { method: "POST" });
