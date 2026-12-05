@@ -1,8 +1,8 @@
 const welcome = document.querySelector(".welcome");
 let currentUser = null;
-const VAPID_PUBLIC_KEY = "BN3eJbYPzStJWk_65DymTMjMNSY52vkjdpjQv2j_
+const VAPID_PUBLIC_KEY = "BN3eJbYPzStJWk65DymTMjMNSY52vkjdpjQv2j
 aZFoLG3poRybP­BDp­
-p_rgyFhJtIP6yvWZLud­
+prgyFhJtIP6yvWZLud­
 owuOSYM";
 
 function escapeHtml(value) {
