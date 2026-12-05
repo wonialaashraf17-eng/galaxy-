@@ -183,8 +183,24 @@ async function enablePushNotifications() {
       throw new Error("The Notification API is unavailable.");
     }
 
-    showMessage("Checking service worker…");
-    const registration = await navigator.serviceWorker.ready;
+    showMessage("Checking service worker registration…");
+
+const registration = await navigator.serviceWorker.getRegistration();
+
+if (!registration) {
+  throw new Error("No service worker is registered for this page.");
+}
+
+const worker =
+  registration.active ||
+  registration.waiting ||
+  registration.installing;
+
+if (!worker) {
+  throw new Error("Service worker is registered, but has no active, waiting, or installing worker.");
+}
+
+showMessage("Service worker state: " + worker.state);
 
     showMessage("Requesting notification permission…");
     const permission = await Notification.requestPermission();
