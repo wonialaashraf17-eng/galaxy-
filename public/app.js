@@ -283,11 +283,16 @@ async function openConversation(conversation) {
 console.log("Logged-in user:", currentUser);
 console.log("Message sender:", message.sender_id, message.sender_username);
         const sender =
-          message.sender_display_name ||
-          message.sender_username ||
-          "User";
+  message.sender_display_name ||
+  message.sender_username ||
+  "User";
 
-        const ownMessage = message.is_own === true;
+const ownMessage =
+  message.is_own === true ||
+  (
+    currentUser &&
+    String(message.sender_id) === String(currentUser.id)
+  );
       message.sender_username &&
       currentUser.username &&
       message.sender_username.toLowerCase() ===
