@@ -1,6 +1,9 @@
 const welcome = document.querySelector(".welcome");
 let currentUser = null;
-const VAPID_PUBLIC_KEY = "PASTE_YOUR_VAPID_PUBLIC_KEY_HERE";
+const VAPID_PUBLIC_KEY = "BN3eJbYPzStJWk_65DymTMjMNSY52vkjdpjQv2j_
+aZFoLG3poRybP­BDp­
+p_rgyFhJtIP6yvWZLud­
+owuOSYM";
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({
