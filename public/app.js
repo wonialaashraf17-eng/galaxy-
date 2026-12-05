@@ -168,32 +168,44 @@ function urlBase64ToUint8Array(base64String) {
 }
 
 async function enablePushNotifications() {
+  showMessage("Starting notification setup…");
+
   try {
-    if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
-      throw new Error("Push notifications are not supported by this browser.");
+    if (!("serviceWorker" in navigator)) {
+      throw new Error("This browser does not support service workers.");
     }
 
-    if (!VAPID_PUBLIC_KEY || VAPID_PUBLIC_KEY.includes("PASTE_")) {
-      throw new Error("Add your VAPID public key in app.js first.");
+    if (!("PushManager" in window)) {
+      throw new Error("This browser does not support push notifications.");
     }
 
+    if (!("Notification" in window)) {
+      throw new Error("The Notification API is unavailable.");
+    }
+
+    showMessage("Checking service worker…");
+    const registration = await navigator.serviceWorker.ready;
+
+    showMessage("Requesting notification permission…");
     const permission = await Notification.requestPermission();
 
     if (permission !== "granted") {
-      throw new Error("Notification permission was not granted.");
+      throw new Error("Notification permission: " + permission);
     }
 
-    const registration = await navigator.serviceWorker.ready;
+    showMessage("Creating push subscription…");
+    const applicationServerKey = urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
 
     let subscription = await registration.pushManager.getSubscription();
 
     if (!subscription) {
       subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+        applicationServerKey
       });
     }
 
+    showMessage("Saving subscription to Galaxy…");
     await apiRequest("/api/chats/push-subscription", {
       method: "POST",
       body: JSON.stringify(subscription)
@@ -202,7 +214,7 @@ async function enablePushNotifications() {
     showMessage("Notifications enabled on this device.");
   } catch (error) {
     console.error("Enable notifications failed:", error);
-    showMessage(error.message || "Could not enable notifications.");
+    showMessage("Notification setup failed: " + (error.message || String(error)));
   }
 }
 
