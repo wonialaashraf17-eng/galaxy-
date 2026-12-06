@@ -187,9 +187,15 @@ async function enablePushNotifications() {
 
 const registration = await navigator.serviceWorker.getRegistration();
 
-if (!registration) {
-  throw new Error("No service worker is registered for this page.");
-}
+showMessage("Registering service worker…");
+
+const registration = await navigator.serviceWorker.register(
+  "/service-worker.js"
+);
+
+await navigator.serviceWorker.ready;
+
+showMessage("Service worker registered.");
 
 const worker =
   registration.active ||
