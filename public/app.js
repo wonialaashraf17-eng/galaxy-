@@ -1,10 +1,11 @@
 const welcome = document.querySelector(".welcome");
 let currentUser = null;
-const VAPID_PUBLIC_KEY =
+const VAPID_PUBLIC_KEY = (
   "BN3eJbYPzStJWk_65DymTMjMNSY52vkjdpjQv2j_" +
   "aZFoLG3poRybP­BDp­" +
   "p_rgyFhJtIP6yvWZLud­" +
-  "owuOSYM";
+  "owuOSYM"
+).replace(/\u00ad/g, "");
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({
@@ -139,16 +140,16 @@ function showSignedInScreen() {
       </p>
       <button id="openChatsBtn" type="button">Open Chats</button>
       <button id="logoutBtn" class="secondary" type="button">Log out</button>
-<button id="enableNotificationsBtn" class="secondary" type="button">
-  Enable notifications
-</button>
+      <button id="enableNotificationsBtn" class="secondary" type="button">
+        Enable notifications
+      </button>
       <p id="formMessage" class="status-message" role="status"></p>
     `
   );
 
   document.getElementById("openChatsBtn").addEventListener("click", loadChats);
-document.getElementById("enableNotificationsBtn")
-  .addEventListener("click", enablePushNotifications);
+  document.getElementById("enableNotificationsBtn")
+    .addEventListener("click", enablePushNotifications);
   document.getElementById("logoutBtn").addEventListener("click", async () => {
     try {
       await apiRequest("/api/auth/logout", { method: "POST" });
@@ -157,6 +158,7 @@ document.getElementById("enableNotificationsBtn")
     }
   });
 }
+
 function urlBase64ToUint8Array(base64String) {
   const padding = "=".repeat((4 - base64String.length % 4) % 4);
   const base64 = (base64String + padding)
@@ -183,30 +185,17 @@ async function enablePushNotifications() {
       throw new Error("The Notification API is unavailable.");
     }
 
-    showMessage("Checking service worker registration…");
+    showMessage("Registering service worker…");
+    const registration = await navigator.serviceWorker.register(
+      "/service_worker.js"
+    );
 
-const registration = await navigator.serviceWorker.getRegistration();
+    await navigator.serviceWorker.ready;
+    showMessage("Service worker registered.");
 
-showMessage("Registering service worker…");
-
-const registration = await navigator.serviceWorker.register(
-  "/service-worker.js"
-);
-
-await navigator.serviceWorker.ready;
-
-showMessage("Service worker registered.");
-
-const worker =
-  registration.active ||
-  registration.waiting ||
-  registration.installing;
-
-if (!worker) {
-  throw new Error("Service worker is registered, but has no active, waiting, or installing worker.");
-}
-
-showMessage("Service worker state: " + worker.state);
+    if (!VAPID_PUBLIC_KEY || /[^A-Za-z0-9_-]/.test(VAPID_PUBLIC_KEY)) {
+      throw new Error("The VAPID public key is invalid. Check its configured value.");
+    }
 
     showMessage("Requesting notification permission…");
     const permission = await Notification.requestPermission();
@@ -217,7 +206,6 @@ showMessage("Service worker state: " + worker.state);
 
     showMessage("Creating push subscription…");
     const applicationServerKey = urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
-
     let subscription = await registration.pushManager.getSubscription();
 
     if (!subscription) {
@@ -315,10 +303,8 @@ async function loadChats() {
   }
 }
 
-
 async function openConversation(conversation) {
   const person = conversation.other_user;
-
   const name =
     person?.username ||
     person?.display_name ||
@@ -329,10 +315,8 @@ async function openConversation(conversation) {
     name,
     `
       <div id="messageList">Loading messages…</div>
-
       <form id="sendMessageForm">
         <label for="messageContent">Message</label>
-
         <textarea
           id="messageContent"
           name="content"
@@ -340,17 +324,14 @@ async function openConversation(conversation) {
           rows="3"
           required
         ></textarea>
-
         <button type="submit">Send message</button>
       </form>
-
       <p id="formMessage" class="status-message" role="status"></p>
     `
   );
 
   async function refreshMessages() {
     const list = document.getElementById("messageList");
-
     if (!list) return;
 
     try {
@@ -371,40 +352,28 @@ async function openConversation(conversation) {
       }
 
       list.innerHTML = result.messages.map((message) => {
-  const sender =
-    message.sender_display_name ||
-    message.sender_username ||
-    "User";
+        const sender =
+          message.sender_display_name ||
+          message.sender_username ||
+          "User";
+        const ownMessage =
+          message.is_own === true ||
+          (currentUser && String(message.sender_id) === String(currentUser.id));
 
-  const ownMessage =
-    message.is_own === true ||
-    (
-      currentUser &&
-      String(message.sender_id) === String(currentUser.id)
-    );
+        return `
+          <div class="chat-message ${ownMessage ? "own" : ""}">
+            <strong>${ownMessage ? "You" : escapeHtml(sender)}</strong>
+            <p>${escapeHtml(message.content || "")}</p>
+          </div>
+        `;
+      }).join("");
 
-  return `
-    <div class="chat-message ${ownMessage ? "own" : ""}">
-      <strong>
-        ${ownMessage ? "You" : escapeHtml(sender)}
-      </strong>
-
-      <p>${escapeHtml(message.content || "")}</p>
-    </div>
-  `;
-}).join("");
-
-      // Scroll after the messages have been rendered.
       list.scrollTop = list.scrollHeight;
-
     } catch (error) {
       console.error("Failed to load messages:", error);
-
       if (list.isConnected) {
-        list.textContent =
-          error.message || "Could not load messages. Please try again.";
+        list.textContent = error.message || "Could not load messages. Please try again.";
       }
-
       throw error;
     }
   }
@@ -418,10 +387,8 @@ async function openConversation(conversation) {
   document.getElementById("sendMessageForm")
     .addEventListener("submit", async (event) => {
       event.preventDefault();
-
       const input = document.getElementById("messageContent");
       const content = input.value.trim();
-
       if (!content) return;
 
       try {
@@ -435,9 +402,7 @@ async function openConversation(conversation) {
 
         input.value = "";
         showMessage("");
-
         await refreshMessages();
-
       } catch (error) {
         showMessage(error.message);
       }
@@ -456,20 +421,15 @@ if (exploreBtn) {
 }
 
 const chatBtn = document.getElementById("chatBtn");
-
-if (chatBtn) {
-  chatBtn.addEventListener("click", loadChats);
-}
+if (chatBtn) chatBtn.addEventListener("click", loadChats);
 
 const accountBtn = document.getElementById("accountBtn");
-
 if (accountBtn) {
-  accountBtn.addEventListener("click", () => {
-    showAccountForm("login");
-  });
+  accountBtn.addEventListener("click", () => showAccountForm("login"));
 }
+
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/service-worker.js")
+  navigator.serviceWorker.register("/service_worker.js")
     .then((registration) => {
       console.log("Service worker registered:", registration.scope);
     })
