@@ -1,10 +1,7 @@
 const welcome = document.querySelector(".welcome");
 let currentUser = null;
 const VAPID_PUBLIC_KEY = (
-  "BN3eJbYPzStJWk_65DymTMjMNSY52vkjdpjQv2j_" +
-  "aZFoLG3poRybP­BDp­" +
-  "p_rgyFhJtIP6yvWZLud­" +
-  "owuOSYM"
+  BGusyu7zzlnOySixY4ZqFQLWE3vf2G9tTO0lDiP5tnaVKucwjgv-PsYrH08_yeO5nYkWsfs9rKlX3wncOWyzYpo
 ).replace(/\u00ad/g, "");
 
 function escapeHtml(value) {
