@@ -1,0 +1,146 @@
+/* Responsive safeguards: keep content within the viewport without disabling browser zoom. */
+html,
+body {
+  width: 100%;
+  min-width: 320px;
+  overflow-x: clip;
+}
+
+.welcome {
+  grid-template-columns: minmax(0, 1fr) minmax(0, .9fr);
+}
+
+.hero-copy,
+.hero-preview,
+.profile-layout > *,
+.profile-card,
+.profile-heading > div,
+.profile-side-item > span:last-child {
+  min-width: 0;
+}
+
+h1,
+h2,
+h3,
+p,
+strong,
+small,
+label,
+.status-message {
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  max-width: 100%;
+  font-size: clamp(2.5rem, 7vw, 5.375rem);
+  line-height: 1.08;
+  letter-spacing: clamp(-3px, -.045em, -1px);
+}
+
+.gradient-text {
+  overflow-wrap: anywhere;
+}
+
+button,
+input,
+textarea {
+  min-width: 0;
+  max-width: 100%;
+}
+
+form input,
+form textarea {
+  display: block;
+}
+
+.conversation-button,
+.conversation-button strong,
+.conversation-button span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-overflow: clip;
+}
+
+@media (max-width: 780px) {
+  .welcome {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero-preview {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .profile-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 520px) {
+  .topbar {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+
+  .status {
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .welcome {
+    width: min(94%, 640px);
+  }
+
+  .welcome:has(#backBtn) {
+    width: min(94%, 780px);
+    padding: clamp(16px, 5vw, 22px);
+  }
+
+  .welcome:has(#messageList) {
+    width: 96%;
+    padding: 14px;
+  }
+
+  .welcome h1 {
+    font-size: clamp(2rem, 11vw, 3rem);
+    letter-spacing: clamp(-2px, -.04em, -1px);
+  }
+
+  .actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .actions button {
+    width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .profile-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  #sendMessageForm {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #sendMessageForm label {
+    grid-column: 1;
+  }
+
+  #sendMessageForm button[type="submit"] {
+    width: 100%;
+  }
+}
+
+@media (max-width: 360px) {
+  .actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .preview-card {
+    min-width: 0;
+    max-width: 94%;
+    gap: 8px;
+  }
+}
