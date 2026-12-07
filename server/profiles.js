@@ -14,9 +14,9 @@ async function requireUser(req, res, next) {
     const token = (req.headers.cookie || "").split(";").map((part) => part.trim()).find((part) => part.startsWith(`${COOKIE_NAME}=`))?.slice(COOKIE_NAME.length + 1);
     if (!token) return res.status(401).json({ error: "Please log in first." });
     const result = await pool.query(
-      `SELECT id, username, display_name FROM users
-       WHERE id = (SELECT user_id FROM sessions WHERE token_hash = $1 AND expires_at > NOW())
-         AND is_active = TRUE LIMIT 1`,
+      `SELECT u.id, u.username, u.display_name
+       FROM sessions s JOIN users u ON u.id = s.user_id
+       WHERE s.token_hash = $1 AND s.expires_at > NOW() AND u.is_active = TRUE LIMIT 1`,
       [hashToken(token)]
     );
     if (!result.rows[0]) return res.status(401).json({ error: "Your session has expired." });
@@ -108,17 +108,13 @@ router.get("/:username", async (req, res) => {
 router.post("/:username/follow", async (req, res) => {
   const username = String(req.params.username || "").toLowerCase();
   try {
-    const result = await pool.query(
-      `INSERT INTO user_follows (follower_id, following_id)
-       SELECT $1, id FROM users WHERE username = $2 AND is_active = TRUE AND id <> $1
-       ON CONFLICT (follower_id, following_id) DO NOTHING
-       RETURNING following_id`,
-      [req.user.id, username]
+    const target = await pool.query("SELECT id FROM users WHERE username = $1 AND is_active = TRUE AND id <> $2", [username, req.user.id]);
+    if (!target.rowCount) return res.status(404).json({ error: "User not found." });
+    await pool.query(
+      `INSERT INTO user_follows (follower_id, following_id) VALUES ($1, $2)
+       ON CONFLICT (follower_id, following_id) DO NOTHING`,
+      [req.user.id, target.rows[0].id]
     );
-    if (!result.rowCount) {
-      const target = await pool.query("SELECT id FROM users WHERE username = $1 AND is_active = TRUE AND id <> $2", [username, req.user.id]);
-      if (!target.rowCount) return res.status(404).json({ error: "User not found." });
-    }
     res.json({ following: true });
   } catch (error) {
     console.error("Follow user failed:", error.message);
@@ -127,18 +123,11 @@ router.post("/:username/follow", async (req, res) => {
 });
 
 router.delete("/:username/follow", async (req, res) => {
-  const username = String(req.params.username || "").toLowerCase();
+  const username = String(req.params.username || "").toLower();
   try {
-    const result = await pool.query(
-      `DELETE FROM user_follows f USING users u
-       WHERE f.follower_id = $1 AND f.following_id = u.id AND u.username = $2
-       RETURNING f.following_id`,
-      [req.user.id, username]
-    );
-    if (!result.rowCount) {
-      const target = await pool.query("SELECT id FROM users WHERE username = $1 AND is_active = TRUE AND id <> $2", [username, req.user.id]);
-      if (!target.rowCount) return res.status(404).json({ error: "User not found." });
-    }
+    const target = await pool.query("SELECT id FROM users WHERE username = $1 AND is_active = TRUE AND id <> $2", [username, req.user.id]);
+    if (!target.rowCount) return res.status(404).json({ error: "User not found." });
+    await pool.query("DELETE FROM user_follows WHERE follower_id = $1 AND following_id = $2", [req.user.id, target.rows[0].id]);
     res.json({ following: false });
   } catch (error) {
     console.error("Unfollow user failed:", error.message);
