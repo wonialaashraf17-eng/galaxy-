@@ -1,0 +1,15 @@
+/* Community, public profile and chat enhancements */
+.community-panel { text-align: left; }
+.people-search { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 10px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: rgba(255,255,255,.025); }
+.people-search label { grid-column: 1/-1; margin: 0; }
+.people-search input { min-width: 0; }
+.people-search button { min-width: 110px; }
+.people-results { display: grid; gap: 10px; margin-top: 16px; color: var(--muted); }
+.person-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 15px; background: rgba(255,255,255,.035); color: var(--text); }
+.person-card strong, .person-card span { display: block; }
+.person-card span, .person-card p { color: var(--muted); font-size: 12px; }
+.person-card p { margin: 8px 0 0; }
+.person-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.public-profile { max-width: 620px; margin: 0 auto; }
+#communityBtn { border-color: rgba(167,139,250,.35); }
+@media (max-width: 520px) { .people-search { grid-template-columns: 1fr; }.people-search label { grid-column: auto; }.person-card { align-items: flex-start; flex-direction: column; }.person-actions { width: 100%; }.person-actions button { flex: 1; } }
