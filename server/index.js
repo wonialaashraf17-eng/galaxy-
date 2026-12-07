@@ -16,9 +16,10 @@ app.use(helmet({
   contentSecurityPolicy: false
 }));
 
-app.use(express.json());
+app.use(express.json({ limit: "1mb" }));
 app.use("/api/auth", require("./auth"));
 app.use("/api/chats", require("./chat"));
+app.use("/api/videos", require("./videos"));
 
 app.use(express.static(path.join(__dirname, "../public")));
 console.log("Serving public folder:", path.join(process.cwd(), "public"));

@@ -1,0 +1,204 @@
+const express = require("express");
+const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
+const multer = require("multer");
+const pool = require("./database/db");
+
+const router = express.Router();
+const COOKIE_NAME = "galaxy_session";
+const uploadDirectory = path.join(__dirname, "../public/uploads");
+fs.mkdirSync(uploadDirectory, { recursive: true });
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, callback) => callback(null, uploadDirectory),
+    filename: (_req, file, callback) => {
+      const extension = path.extname(file.originalname).toLowerCase().replace(/[^.a-z0-9]/g, "").slice(0, 10);
+      callback(null, `${crypto.randomUUID()}${extension}`);
+    }
+  }),
+  limits: { fileSize: 100 * 1024 * 1024 },
+  fileFilter: (_req, file, callback) => {
+    if (!file.mimetype || !file.mimetype.startsWith("video/")) {
+      return callback(new Error("Choose a valid video file."));
+    }
+    callback(null, true);
+  }
+});
+
+function hashToken(token) {
+  return crypto.createHash("sha256").update(token).digest("hex");
+}
+
+function getCookie(req, name) {
+  for (const cookie of (req.headers.cookie || "").split(";")) {
+    const separator = cookie.indexOf("=");
+    if (separator >= 0 && cookie.slice(0, separator).trim() === name) {
+      return cookie.slice(separator + 1).trim();
+    }
+  }
+  return null;
+}
+
+async function findUser(req) {
+  const token = getCookie(req, COOKIE_NAME);
+  if (!token) return null;
+  const result = await pool.query(
+    `SELECT u.id, u.username, u.display_name
+     FROM sessions s JOIN users u ON u.id = s.user_id
+     WHERE s.token_hash = $1 AND s.expires_at > NOW() AND u.is_active = TRUE
+     LIMIT 1`,
+    [hashToken(token)]
+  );
+  return result.rows[0] || null;
+}
+
+async function requireUser(req, res, next) {
+  try {
+    req.user = await findUser(req);
+    if (!req.user) return res.status(401).json({ error: "Please log in first." });
+    next();
+  } catch (error) {
+    console.error("Video authentication failed:", error.message);
+    res.status(500).json({ error: "Could not verify your session." });
+  }
+}
+
+function validId(id) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
+}
+
+router.get("/", async (req, res) => {
+  try {
+    const user = await findUser(req);
+    const result = await pool.query(
+      `SELECT v.id, v.caption, v.video_url, v.created_at,
+              u.id AS user_id, u.username, u.display_name,
+              COUNT(DISTINCT l.user_id)::int AS like_count,
+              COUNT(DISTINCT c.id)::int AS comment_count,
+              COALESCE(BOOL_OR(l.user_id = $1), FALSE) AS liked_by_me
+       FROM videos v
+       JOIN users u ON u.id = v.user_id
+       LEFT JOIN video_likes l ON l.video_id = v.id
+       LEFT JOIN video_comments c ON c.video_id = v.id
+       GROUP BY v.id, u.id
+       ORDER BY v.created_at DESC
+       LIMIT 50`,
+      [user?.id || null]
+    );
+    res.json({ videos: result.rows });
+  } catch (error) {
+    console.error("Load videos failed:", error.message);
+    res.status(500).json({ error: "Could not load videos." });
+  }
+});
+
+router.post("/", requireUser, (req, res, next) => {
+  upload.single("video")(req, res, (error) => {
+    if (!error) return next();
+    const status = error instanceof multer.MulterError ? 400 : 400;
+    return res.status(status).json({
+      error: error.code === "LIMIT_FILE_SIZE" ? "Video must be 100 MB or smaller." : error.message
+    });
+  });
+}, async (req, res) => {
+  const caption = String(req.body.caption || "").trim();
+  if (!req.file) return res.status(400).json({ error: "Choose a video to upload." });
+  if (caption.length > 500) {
+    fs.unlink(req.file.path, () => {});
+    return res.status(400).json({ error: "Caption must be 500 characters or fewer." });
+  }
+
+  try {
+    const videoUrl = `/uploads/${req.file.filename}`;
+    const result = await pool.query(
+      `INSERT INTO videos (user_id, video_url, caption)
+       VALUES ($1, $2, $3)
+       RETURNING id, user_id, video_url, caption, created_at`,
+      [req.user.id, videoUrl, caption]
+    );
+    res.status(201).json({ video: {
+      ...result.rows[0],
+      username: req.user.username,
+      display_name: req.user.display_name,
+      like_count: 0,
+      comment_count: 0,
+      liked_by_me: false
+    } });
+  } catch (error) {
+    fs.unlink(req.file.path, () => {});
+    console.error("Upload video failed:", error.message);
+    res.status(500).json({ error: "Could not publish video." });
+  }
+});
+
+router.post("/:id/like", requireUser, async (req, res) => {
+  if (!validId(req.params.id)) return res.status(400).json({ error: "Invalid video." });
+  try {
+    const video = await pool.query("SELECT id FROM videos WHERE id = $1", [req.params.id]);
+    if (!video.rowCount) return res.status(404).json({ error: "Video not found." });
+
+    const removed = await pool.query(
+      "DELETE FROM video_likes WHERE video_id = $1 AND user_id = $2 RETURNING user_id",
+      [req.params.id, req.user.id]
+    );
+    let liked = false;
+    if (!removed.rowCount) {
+      await pool.query(
+        "INSERT INTO video_likes (video_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+        [req.params.id, req.user.id]
+      );
+      liked = true;
+    }
+    const count = await pool.query("SELECT COUNT(*)::int AS count FROM video_likes WHERE video_id = $1", [req.params.id]);
+    res.json({ liked, like_count: count.rows[0].count });
+  } catch (error) {
+    console.error("Toggle video like failed:", error.message);
+    res.status(500).json({ error: "Could not update like." });
+  }
+});
+
+router.get("/:id/comments", async (req, res) => {
+  if (!validId(req.params.id)) return res.status(400).json({ error: "Invalid video." });
+  try {
+    const result = await pool.query(
+      `SELECT c.id, c.content, c.created_at, u.username, u.display_name
+       FROM video_comments c JOIN users u ON u.id = c.user_id
+       WHERE c.video_id = $1
+       ORDER BY c.created_at ASC LIMIT 100`,
+      [req.params.id]
+    );
+    res.json({ comments: result.rows });
+  } catch (error) {
+    console.error("Load video comments failed:", error.message);
+    res.status(500).json({ error: "Could not load comments." });
+  }
+});
+
+router.post("/:id/comments", requireUser, async (req, res) => {
+  if (!validId(req.params.id)) return res.status(400).json({ error: "Invalid video." });
+  const content = String(req.body.content || "").trim();
+  if (!content || content.length > 1000) {
+    return res.status(400).json({ error: "Comment must be between 1 and 1000 characters." });
+  }
+  try {
+    const result = await pool.query(
+      `INSERT INTO video_comments (video_id, user_id, content)
+       SELECT v.id, $2, $3 FROM videos v WHERE v.id = $1
+       RETURNING id, video_id, content, created_at`,
+      [req.params.id, req.user.id, content]
+    );
+    if (!result.rowCount) return res.status(404).json({ error: "Video not found." });
+    res.status(201).json({ comment: {
+      ...result.rows[0],
+      username: req.user.username,
+      display_name: req.user.display_name
+    } });
+  } catch (error) {
+    console.error("Post video comment failed:", error.message);
+    res.status(500).json({ error: "Could not post comment." });
+  }
+});
+
+module.exports = router;
