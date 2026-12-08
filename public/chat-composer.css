@@ -38,6 +38,10 @@
 #waMessageInput:focus { border: 0; box-shadow: none; }
 #waMessageInput::placeholder { color: #a7a7a7; }
 
+.wa-composer input[type="file"] {
+  display: none !important;
+}
+
 .wa-composer .wa-attach,
 .wa-composer .wa-send {
   display: grid;
@@ -54,6 +58,16 @@
   color: #e5e5e5;
   font-size: 23px;
   box-shadow: none;
+}
+
+.wa-composer .wa-attach {
+  font-size: 0;
+}
+
+.wa-composer .wa-attach::before {
+  content: "+";
+  font-size: 26px;
+  line-height: 1;
 }
 
 .wa-composer .wa-send {
