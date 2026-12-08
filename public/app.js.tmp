@@ -1,0 +1,13 @@
+function showScreen(title, content) {
+  document.body.classList.remove("video-mode");
+  welcome.innerHTML = `
+    <button id="backBtn" class="secondary back-arrow" type="button" aria-label="Go back" title="Go back">←</button>
+    <p class="eyebrow">GALAXY</p>
+    <h1>${escapeHtml(title)}</h1>
+    ${content}
+  `;
+
+  document.getElementById("backBtn").addEventListener("click", () => {
+    window.location.reload();
+  });
+}

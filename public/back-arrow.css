@@ -1,0 +1,44 @@
+/* Top-left arrow back button for every Galaxy screen. */
+.welcome:has(#backBtn) > #backBtn.back-arrow {
+  position: fixed;
+  z-index: 300;
+  top: max(14px, env(safe-area-inset-top));
+  left: max(14px, env(safe-area-inset-left));
+  display: grid;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  border: 1px solid rgba(255,255,255,.24);
+  border-radius: 50%;
+  background: rgba(8,7,13,.72);
+  box-shadow: 0 8px 24px rgba(0,0,0,.22);
+  backdrop-filter: blur(12px);
+  color: #f7f5ff;
+  font-size: 24px;
+  line-height: 1;
+}
+
+.welcome:has(#backBtn) > #backBtn.back-arrow:hover,
+.welcome:has(#backBtn) > #backBtn.back-arrow:focus-visible {
+  transform: none;
+  background: rgba(32,44,51,.96);
+}
+
+body.video-mode .welcome:has(.video-feed) > #backBtn.back-arrow,
+.welcome:has(.wa-chat-shell) > #backBtn.back-arrow {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  left: max(14px, env(safe-area-inset-left));
+}
+
+@media (max-width: 520px) {
+  .welcome:has(#backBtn) > #backBtn.back-arrow,
+  body.video-mode .welcome:has(.video-feed) > #backBtn.back-arrow,
+  .welcome:has(.wa-chat-shell) > #backBtn.back-arrow {
+    top: max(10px, env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+  }
+}
