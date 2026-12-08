@@ -1,0 +1,9 @@
+let videoFeedMode = "popular";
+
+function videoFeedToolbarMarkup() {
+  return `
+    <div class="video-feed-tabs" role="tablist" aria-label="Video feed">
+      <button type="button" role="tab" aria-selected="false" data-video-feed-mode="following">Following</button>
+      <button type="button" role="tab" aria-selected="true" data-video-feed-mode="popular">Popular</button>
+    </div>`;
+}
