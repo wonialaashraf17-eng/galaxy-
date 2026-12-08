@@ -1,0 +1,77 @@
+/* ChatGPT-inspired Galaxy message composer. */
+.wa-thread {
+  grid-template-rows: 66px minmax(0, 1fr) auto auto;
+}
+
+.wa-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  width: min(820px, calc(100% - 32px));
+  min-height: 58px;
+  margin: 0 auto max(12px, env(safe-area-inset-bottom));
+  padding: 8px 10px;
+  border: 1px solid #454545;
+  border-radius: 28px;
+  background: #303030;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, .18);
+}
+
+#waMessageInput {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  max-height: 180px;
+  padding: 10px 4px;
+  resize: none;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  background: transparent;
+  color: #f4f4f4;
+  font-size: 15px;
+  line-height: 1.45;
+  box-shadow: none;
+}
+
+#waMessageInput:focus { border: 0; box-shadow: none; }
+#waMessageInput::placeholder { color: #a7a7a7; }
+
+.wa-composer .wa-attach,
+.wa-composer .wa-send {
+  display: grid;
+  flex: 0 0 40px;
+  width: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #e5e5e5;
+  font-size: 23px;
+  box-shadow: none;
+}
+
+.wa-composer .wa-send {
+  background: #f4f4f4;
+  color: #202020;
+  font-size: 20px;
+}
+
+.wa-composer .wa-attach:hover,
+.wa-composer .wa-send:hover { transform: none; }
+.wa-composer .wa-send:hover { background: #dedede; }
+.wa-composer button:disabled { opacity: .5; cursor: wait; }
+
+@media (max-width: 700px) {
+  .wa-composer {
+    width: calc(100% - 24px);
+    margin-bottom: max(10px, env(safe-area-inset-bottom));
+    padding: 7px 8px;
+  }
+  #waMessageInput { font-size: 16px; }
+}
