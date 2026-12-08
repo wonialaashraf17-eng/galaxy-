@@ -1,9 +1,11 @@
+const requireAuth =
+  require("../middleware/auth");
 const express = require('express');
 const router = express.Router();
 const db = require('../database/db');
 
 // Get latest notifications
-router.get('/', async (req, res) => {
+router.get('/', requireAuth, async (req, res) => {
   try {
     if (!req.session?.user?.id) {
       return res.status(401).json({
@@ -11,7 +13,7 @@ router.get('/', async (req, res) => {
       });
     }
 
-    const userId = req.session.user.id;
+    const userId = req.user.id;
 
     const { rows } = await db.query(
       `
