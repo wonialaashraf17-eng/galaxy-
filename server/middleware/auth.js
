@@ -1,0 +1,74 @@
+const crypto = require("crypto");
+const pool = require("../database/db");
+
+const COOKIE_NAME = "galaxy_session";
+
+function hashToken(token) {
+  return crypto
+    .createHash("sha256")
+    .update(token)
+    .digest("hex");
+}
+
+function readCookie(req, name) {
+  const cookies = (req.headers.cookie || "").split(";");
+
+  for (const cookie of cookies) {
+    const separator = cookie.indexOf("=");
+
+    if (separator < 0) continue;
+
+    const key = cookie.slice(0, separator).trim();
+    const value = cookie.slice(separator + 1).trim();
+
+    if (key === name) return value;
+  }
+
+  return null;
+}
+
+async function requireAuth(req, res, next) {
+  try {
+    const token = readCookie(req, COOKIE_NAME);
+
+    if (!token) {
+      return res.status(401).json({
+        error: "Not authenticated"
+      });
+    }
+
+    const result = await pool.query(
+      `
+      SELECT u.*
+      FROM sessions s
+      JOIN users u
+      ON u.id = s.user_id
+      WHERE s.token_hash = $1
+      AND s.expires_at > NOW()
+      LIMIT 1
+      `,
+      [hashToken(token)]
+    );
+
+    const user = result.rows[0];
+
+    if (!user) {
+      return res.status(401).json({
+        error: "Session expired"
+      });
+    }
+
+    req.user = user;
+
+    next();
+
+  } catch (err) {
+    console.error(err);
+
+    res.status(500).json({
+      error: "Authentication failed"
+    });
+  }
+}
+
+module.exports = requireAuth;
