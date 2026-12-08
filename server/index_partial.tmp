@@ -1,0 +1,1 @@
+app.use("/api/video-feed", require("./video_feed"));
