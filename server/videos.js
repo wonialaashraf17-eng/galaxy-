@@ -1,19 +1,12 @@
-const multer = require("multer");
 const express = require("express");
 const crypto = require("crypto");
-const fs = require("fs");
-const path = require("path");
 const multer = require("multer");
 const pool = require("./database/db");
+const { v2: cloudinary } = require("cloudinary");
+const { Readable } = require("stream");
 
 const router = express.Router();
 const COOKIE_NAME = "galaxy_session";
-const uploadDirectory = path.join(__dirname, "../public/uploads");
-fs.mkdirSync(uploadDirectory, { recursive: true });
-
-const multer = require("multer");
-const { v2: cloudinary } = require("cloudinary");
-const { Readable } = require("stream");
 
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
