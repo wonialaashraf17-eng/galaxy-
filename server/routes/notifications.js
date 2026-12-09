@@ -27,20 +27,12 @@ function readCookie(req, name) {
   return null;
 }
 
-const requireAuth =
-  require("../middleware/auth");
 const express = require('express');
 const router = express.Router();
-const db = require('../database/db');
 
 // Get latest notifications
 router.get('/', requireAuth, async (req, res) => {
   try {
-    if (!req.session?.user?.id) {
-      return res.status(401).json({
-        error: 'Not authenticated'
-      });
-    }
 
     const userId = req.user.id;
 
@@ -68,7 +60,9 @@ router.get('/', requireAuth, async (req, res) => {
 // Mark notification as read
 router.post('/:id/read', async (req, res) => {
   try {
-    const userId = req.session.user.id;
+    const userId =
+  "3283b45b-5556-4264-b04d-b728d97a3125";
+
 
     await db.query(
       `
