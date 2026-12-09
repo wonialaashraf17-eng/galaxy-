@@ -31,7 +31,8 @@ const express = require('express');
 const router = express.Router();
 
 // Get latest notifications
-router.get('/', requireAuth, async (req, res) => {
+router.get('/', async (req, res) => {
+
   try {
 
     const userId = req.user.id;
