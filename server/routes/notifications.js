@@ -1,3 +1,32 @@
+const crypto = require("crypto");
+const db = require("../database/db");
+
+const COOKIE_NAME = "galaxy_session";
+
+function hashToken(token) {
+  return crypto
+    .createHash("sha256")
+    .update(token)
+    .digest("hex");
+}
+
+function readCookie(req, name) {
+  const cookies = (req.headers.cookie || "").split(";");
+
+  for (const cookie of cookies) {
+    const separator = cookie.indexOf("=");
+
+    if (separator < 0) continue;
+
+    const key = cookie.slice(0, separator).trim();
+    const value = cookie.slice(separator + 1).trim();
+
+    if (key === name) return value;
+  }
+
+  return null;
+}
+
 const requireAuth =
   require("../middleware/auth");
 const express = require('express');
