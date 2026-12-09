@@ -77,12 +77,12 @@ router.post('/:id/read', async (req, res) => {
 
     res.json({ success: true });
 
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({
-      error: 'Failed to update notification'
-    });
-  }
-});
+  catch (err) {
+  console.error('Notifications Error:', err);
+
+  res.status(500).json({
+    error: err.message
+  });
+}
 
 module.exports = router;
