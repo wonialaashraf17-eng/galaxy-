@@ -10,20 +10,41 @@ const COOKIE_NAME = "galaxy_session";
 const uploadDirectory = path.join(__dirname, "../public/uploads");
 fs.mkdirSync(uploadDirectory, { recursive: true });
 
+const multer = require("multer");
+const { v2: cloudinary } = require("cloudinary");
+const { Readable } = require("stream");
+
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
+  secure: true
+});
+
 const upload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, _file, callback) => callback(null, uploadDirectory),
-    filename: (_req, file, callback) => {
-      const extension = path.extname(file.originalname).toLowerCase().replace(/[^.a-z0-9]/g, "").slice(0, 10);
-      callback(null, `${crypto.randomUUID()}${extension}`);
-    }
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 100 * 1024 * 1024 },
   fileFilter: (_req, file, callback) => {
-    if (!file.mimetype || !file.mimetype.startsWith("video/")) return callback(new Error("Choose a valid video file."));
+    if (!file.mimetype || !file.mimetype.startsWith("video/")) {
+      return callback(new Error("Choose a valid video file."));
+    }
     callback(null, true);
   }
 });
+
+function uploadVideoToCloudinary(buffer) {
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      { resource_type: "video", folder: "galaxy/videos" },
+      (error, result) => {
+        if (error) return reject(error);
+        resolve(result);
+      }
+    );
+
+    Readable.from(buffer).pipe(stream);
+  });
+}
 
 function hashToken(token) { return crypto.createHash("sha256").update(token).digest("hex"); }
 function getCookie(req, name) {
@@ -100,25 +121,49 @@ router.get("/", async (req, res) => {
 router.post("/", requireUser, (req, res, next) => {
   upload.single("video")(req, res, (error) => {
     if (!error) return next();
-    return res.status(400).json({ error: error.code === "LIMIT_FILE_SIZE" ? "Video must be 100 MB or smaller." : error.message });
+
+    return res.status(400).json({
+      error: error.code === "LIMIT_FILE_SIZE"
+        ? "Video must be 100 MB or smaller."
+        : error.message
+    });
   });
 }, async (req, res) => {
   const caption = String(req.body.caption || "").trim();
-  if (!req.file) return res.status(400).json({ error: "Choose a video to upload." });
-  if (caption.length > 500) {
-    fs.unlink(req.file.path, () => {});
-    return res.status(400).json({ error: "Caption must be 500 characters or fewer." });
+
+  if (!req.file) {
+    return res.status(400).json({ error: "Choose a video to upload." });
   }
+
+  if (caption.length > 500) {
+    return res.status(400).json({
+      error: "Caption must be 500 characters or fewer."
+    });
+  }
+
   try {
-    const videoUrl = `/uploads/${req.file.filename}`;
+    const uploaded = await uploadVideoToCloudinary(req.file.buffer);
+    const videoUrl = uploaded.secure_url;
+
     const result = await pool.query(
-      `INSERT INTO videos (user_id, video_url, caption) VALUES ($1, $2, $3)
+      `INSERT INTO videos (user_id, video_url, caption)
+       VALUES ($1, $2, $3)
        RETURNING id, user_id, video_url, caption, created_at`,
       [req.user.id, videoUrl, caption]
     );
-    res.status(201).json({ video: { ...result.rows[0], username: req.user.username, display_name: req.user.display_name, like_count: 0, comment_count: 0, liked_by_me: false, is_following: false } });
+
+    res.status(201).json({
+      video: {
+        ...result.rows[0],
+        username: req.user.username,
+        display_name: req.user.display_name,
+        like_count: 0,
+        comment_count: 0,
+        liked_by_me: false,
+        is_following: false
+      }
+    });
   } catch (error) {
-    fs.unlink(req.file.path, () => {});
     console.error("Upload video failed:", error.message);
     res.status(500).json({ error: "Could not publish video." });
   }
