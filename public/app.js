@@ -1,6 +1,27 @@
 const welcome = document.querySelector(".welcome");
 let currentUser = null;
 
+async function restoreGalaxySession() {
+  try {
+    const result = await apiRequest("/api/auth/me");
+
+    if (result.user) {
+      currentUser = result.user;
+      showSignedInScreen();
+      console.log("Galaxy session restored.");
+      return true;
+    }
+
+    currentUser = null;
+    return false;
+  } catch (error) {
+    currentUser = null;
+    console.log("No active Galaxy session:", error.message);
+    return false;
+  }
+}
+
+
 // =====================================
 // GALAXY OFFLINE DATABASE
 // =====================================
@@ -742,3 +763,12 @@ if (profileBtn) {
 }
 
 console.log("Galaxy homepage buttons connected.");
+
+// =====================================
+// RESTORE GALAXY LOGIN SESSION
+// =====================================
+
+document.addEventListener("DOMContentLoaded", () => {
+  restoreGalaxySession();
+});
+
