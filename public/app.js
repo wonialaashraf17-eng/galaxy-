@@ -857,39 +857,46 @@ async function openConversation(conversation) {
         return;
       }
 
-      try {
-        const queuedMessage = await saveGalaxyOutboxMessage(
-          conversation.id,
-          content
-        );
+      
+try {
+  console.log("STEP 1: Saving message locally...");
 
-        input.value = "";
-        formMessage.textContent = "Message saved as pending.";
+  const queuedMessage = await saveGalaxyOutboxMessage(
+    conversation.id,
+    content
+  );
 
-        await renderMessages(serverMessages);
+  console.log("STEP 2: Local save successful:", queuedMessage);
 
-        if (navigator.onLine) {
-          await syncGalaxyOutbox();
-          await refreshMessages();
+  input.value = "";
+  formMessage.textContent = "Message saved as pending.";
 
-          const updated = await offlineGet("outbox", queuedMessage.id);
+  await renderMessages(serverMessages);
 
-          if (updated?.status === "sent") {
-            formMessage.textContent = "Message sent.";
-          } else if (updated?.status === "failed") {
-            formMessage.textContent =
-              "Message saved, but sending failed. It can be retried.";
-          }
-        }
+  console.log("STEP 3: Message rendered.");
 
-      } catch (error) {
-  console.error("GALAXY OFFLINE MESSAGE ERROR:", error);
+  if (navigator.onLine) {
+    console.log("STEP 4: Attempting synchronization...");
+
+    await syncGalaxyOutbox();
+    await refreshMessages();
+
+    const updated = await offlineGet("outbox", queuedMessage.id);
+
+    console.log("STEP 5: Sync result:", updated);
+
+    formMessage.textContent =
+      updated?.status === "sent"
+        ? "Message sent."
+        : "Message saved, but sending has not completed.";
+  }
+
+} catch (error) {
+  console.error("GALAXY MESSAGE FAILURE:", error);
 
   formMessage.textContent =
-    "Message save/send error: " + error.message;
+    "Error: " + error.message;
 }
-    }
-  );
 
   // Replace the previous chat's online handler.
   if (window.galaxyChatOnlineHandler) {
