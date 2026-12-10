@@ -883,8 +883,11 @@ async function openConversation(conversation) {
         }
 
       } catch (error) {
-        formMessage.textContent = error.message;
-      }
+  console.error("GALAXY OFFLINE MESSAGE ERROR:", error);
+
+  formMessage.textContent =
+    "Message save/send error: " + error.message;
+}
     }
   );
 
