@@ -691,3 +691,54 @@ async function openConversation(conversation) {
 
   window.addEventListener("online", refreshMessages);
 }
+
+// =====================================
+// GALAXY HOMEPAGE BUTTON CONNECTIONS
+// =====================================
+
+const exploreBtn = document.getElementById("exploreBtn");
+const chatBtn = document.getElementById("chatBtn");
+const accountBtn = document.getElementById("accountBtn");
+const profileBtn = document.getElementById("profileBtn");
+
+// Explore videos
+if (exploreBtn) {
+  exploreBtn.addEventListener("click", () => {
+    showVideoFeed();
+  });
+}
+
+// Log in
+if (accountBtn) {
+  accountBtn.addEventListener("click", () => {
+    if (currentUser) {
+      showSignedInScreen();
+    } else {
+      showAccountForm("login");
+    }
+  });
+}
+
+// Open chats
+if (chatBtn) {
+  chatBtn.addEventListener("click", () => {
+    if (currentUser) {
+      loadChats();
+    } else {
+      showAccountForm("login");
+    }
+  });
+}
+
+// My profile
+if (profileBtn) {
+  profileBtn.addEventListener("click", () => {
+    if (currentUser) {
+      showSignedInScreen();
+    } else {
+      showAccountForm("login");
+    }
+  });
+}
+
+console.log("Galaxy homepage buttons connected.");
