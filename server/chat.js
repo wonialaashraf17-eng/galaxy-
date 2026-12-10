@@ -267,6 +267,7 @@ router.get("/:id/messages", async (req, res) => {
          m.id,
          m.conversation_id,
          m.sender_id,
+         m.client_message_id,
          u.username AS sender_username,
          u.display_name AS sender_display_name,
          m.message_type,
