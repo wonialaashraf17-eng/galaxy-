@@ -572,6 +572,102 @@ async function loadChats() {
   });
 }
 
+let galaxySyncInProgress = false;
+
+async function getGalaxyOutbox() {
+  if (!currentUser?.id) return [];
+
+  const records = await offlineGetAll("outbox");
+
+  return records.filter(
+    (item) => String(item.accountId) === String(currentUser.id)
+  );
+}
+
+async function saveGalaxyOutboxMessage(conversationId, content) {
+  if (!currentUser?.id) {
+    throw new Error("Please log in before sending messages.");
+  }
+
+  const message = {
+    id: crypto.randomUUID(),
+    accountId: String(currentUser.id),
+    conversationId: String(conversationId),
+    content,
+    createdAt: Date.now(),
+    status: "pending",
+    attempts: 0,
+    lastError: null
+  };
+
+  await offlineSave("outbox", message);
+  return message;
+}
+
+async function updateGalaxyOutboxMessage(id, changes) {
+  const existing = await offlineGet("outbox", id);
+  if (!existing) return;
+
+  await offlineSave("outbox", {
+    ...existing,
+    ...changes
+  });
+}
+
+async function syncGalaxyOutbox() {
+  if (galaxySyncInProgress || !navigator.onLine || !currentUser?.id) {
+    return;
+  }
+
+  galaxySyncInProgress = true;
+
+  try {
+    const messages = await getGalaxyOutbox();
+
+    for (const message of messages) {
+      if (message.status === "sent") continue;
+
+      await updateGalaxyOutboxMessage(message.id, {
+        status: "sending",
+        lastError: null
+      });
+
+      try {
+        await apiRequest(
+          `/api/chats/${encodeURIComponent(message.conversationId)}/messages`,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              content: message.content,
+              client_message_id: message.id
+            })
+          }
+        );
+
+        await updateGalaxyOutboxMessage(message.id, {
+          status: "sent",
+          attempts: (message.attempts || 0) + 1,
+          sentAt: Date.now(),
+          lastError: null
+        });
+
+      } catch (error) {
+        await updateGalaxyOutboxMessage(message.id, {
+          status: "failed",
+          attempts: (message.attempts || 0) + 1,
+          lastError: error.message
+        });
+
+        // Stop if the connection has failed.
+        if (!navigator.onLine) break;
+      }
+    }
+  } finally {
+    galaxySyncInProgress = false;
+  }
+}
+
+
 
 async function openConversation(conversation) {
   const person = conversation.other_user;
@@ -604,29 +700,89 @@ async function openConversation(conversation) {
 
   const list = document.getElementById("messageList");
   const offlineStatus = document.getElementById("chatOfflineStatus");
+  const formMessage = document.getElementById("formMessage");
 
-  function renderMessages(messages) {
+  let serverMessages = [];
+
+  async function renderMessages(messages) {
     if (!list.isConnected) return;
 
-    if (!messages.length) {
+    const queued = await getGalaxyOutbox();
+
+    const chatQueue = queued.filter(
+      (item) =>
+        String(item.conversationId) === String(conversation.id)
+    );
+
+    const serverIds = new Set(
+      messages
+        .map((message) => message.client_message_id)
+        .filter(Boolean)
+    );
+
+    // Remove locally saved sent messages once the server confirms them.
+    for (const item of chatQueue) {
+      if (item.status === "sent" && serverIds.has(item.id)) {
+        await updateGalaxyOutboxMessage(item.id, {
+          removeAfterConfirmation: true
+        });
+
+        // Keep the sent record available for this render only.
+      }
+    }
+
+    const combined = messages.map((message) => ({
+      ...message,
+      local: false
+    }));
+
+    for (const item of chatQueue) {
+      if (serverIds.has(item.id)) continue;
+
+      combined.push({
+        id: item.id,
+        client_message_id: item.id,
+        sender_id: currentUser?.id,
+        content: item.content,
+        created_at: new Date(item.createdAt).toISOString(),
+        local: true,
+        localStatus: item.status
+      });
+    }
+
+    combined.sort(
+      (a, b) =>
+        new Date(a.created_at).getTime() -
+        new Date(b.created_at).getTime()
+    );
+
+    if (!combined.length) {
       list.textContent = "No messages yet. Send the first one.";
       return;
     }
 
-    list.innerHTML = messages.map((message) => {
+    list.innerHTML = combined.map((message) => {
+      const ownMessage =
+        message.local ||
+        message.is_own === true ||
+        String(message.sender_id) === String(currentUser?.id);
+
       const sender =
         message.sender_display_name ||
         message.sender_username ||
         "User";
 
-      const ownMessage =
-        message.is_own === true ||
-        String(message.sender_id) === String(currentUser?.id);
+      const status = message.local
+        ? `<small class="message-status">${escapeHtml(
+            message.localStatus || "pending"
+          )}</small>`
+        : "";
 
       return `
         <div class="chat-message ${ownMessage ? "own" : ""}">
           <strong>${ownMessage ? "You" : escapeHtml(sender)}</strong>
           <p>${escapeHtml(message.content || "")}</p>
+          ${status}
         </div>
       `;
     }).join("");
@@ -646,25 +802,39 @@ async function openConversation(conversation) {
         throw new Error("Invalid messages response.");
       }
 
-      await cacheGalaxyMessages(conversation.id, result.messages);
+      serverMessages = result.messages;
 
-      renderMessages(result.messages);
+      // Cache failures should not hide messages fetched from the server.
+      try {
+        await cacheGalaxyMessages(conversation.id, serverMessages);
+      } catch (cacheError) {
+        console.warn("Could not cache messages:", cacheError.message);
+      }
+
+      await renderMessages(serverMessages);
 
       offlineStatus.textContent = "Online";
 
     } catch (error) {
       console.log("Loading saved messages:", error.message);
 
-      const cached = await getCachedGalaxyMessages(conversation.id);
+      try {
+        const cached = await getCachedGalaxyMessages(conversation.id);
 
-      if (cached !== null) {
-        renderMessages(cached);
-        offlineStatus.textContent =
-          "Offline mode — showing previously saved messages.";
-      } else {
-        list.textContent =
-          "No saved messages. Connect to the internet to load this conversation.";
+        if (cached !== null) {
+          serverMessages = cached;
+          await renderMessages(cached);
 
+          offlineStatus.textContent =
+            "Offline mode — showing saved messages.";
+        } else {
+          serverMessages = [];
+          await renderMessages([]);
+
+          offlineStatus.textContent = "Offline — no saved messages yet.";
+        }
+      } catch (cacheError) {
+        list.textContent = "Could not load saved messages.";
         offlineStatus.textContent = "Offline";
       }
     }
@@ -682,35 +852,61 @@ async function openConversation(conversation) {
 
       if (!content) return;
 
-      if (!navigator.onLine) {
-        showMessage(
-          "Offline sending is not enabled yet. Your message has not been sent."
-        );
+      if (content.length > 4000) {
+        formMessage.textContent = "Message is too long.";
         return;
       }
 
       try {
-        await apiRequest(
-          `/api/chats/${encodeURIComponent(conversation.id)}/messages`,
-          {
-            method: "POST",
-            body: JSON.stringify({ content })
-          }
+        const queuedMessage = await saveGalaxyOutboxMessage(
+          conversation.id,
+          content
         );
 
         input.value = "";
-        showMessage("");
+        formMessage.textContent = "Message saved as pending.";
 
-        await refreshMessages();
+        await renderMessages(serverMessages);
+
+        if (navigator.onLine) {
+          await syncGalaxyOutbox();
+          await refreshMessages();
+
+          const updated = await offlineGet("outbox", queuedMessage.id);
+
+          if (updated?.status === "sent") {
+            formMessage.textContent = "Message sent.";
+          } else if (updated?.status === "failed") {
+            formMessage.textContent =
+              "Message saved, but sending failed. It can be retried.";
+          }
+        }
 
       } catch (error) {
-        showMessage(error.message);
+        formMessage.textContent = error.message;
       }
     }
   );
 
-  window.addEventListener("online", refreshMessages);
+  // Replace the previous chat's online handler.
+  if (window.galaxyChatOnlineHandler) {
+    window.removeEventListener("online", window.galaxyChatOnlineHandler);
+  }
+
+  window.galaxyChatOnlineHandler = async () => {
+    await syncGalaxyOutbox();
+    await refreshMessages();
+  };
+
+  window.addEventListener("online", window.galaxyChatOnlineHandler);
+
+  // Try syncing any messages already waiting in the outbox.
+  if (navigator.onLine) {
+    await syncGalaxyOutbox();
+    await refreshMessages();
+  }
 }
+
 
 // =====================================
 // GALAXY HOMEPAGE BUTTON CONNECTIONS
