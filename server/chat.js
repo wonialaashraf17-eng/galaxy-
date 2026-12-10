@@ -290,9 +290,11 @@ router.get("/:id/messages", async (req, res) => {
   }
 });
 
-// Send a text message.
+
+// Send a text message with duplicate protection.
 router.post("/:id/messages", async (req, res) => {
   const content = String(req.body.content || "").trim();
+  const clientMessageId = String(req.body.client_message_id || "");
 
   if (!content || content.length > 4000) {
     return res.status(400).json({
@@ -300,25 +302,82 @@ router.post("/:id/messages", async (req, res) => {
     });
   }
 
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(clientMessageId)
+  ) {
+    return res.status(400).json({
+      error: "A valid client message ID is required."
+    });
+  }
+
   try {
     const member = await isMember(req.params.id, req.user.id);
 
     if (!member) {
-      return res.status(404).json({ error: "Conversation not found." });
+      return res.status(404).json({
+        error: "Conversation not found."
+      });
     }
 
     const result = await pool.query(
-      `INSERT INTO messages (conversation_id, sender_id, message_type, content)
-       VALUES ($1, $2, 'text', $3)
-       RETURNING id, conversation_id, sender_id, message_type, content, created_at`,
-      [req.params.id, req.user.id, content]
+      `INSERT INTO messages
+         (conversation_id, sender_id, message_type, content, client_message_id)
+       VALUES ($1, $2, 'text', $3, $4)
+       ON CONFLICT (sender_id, client_message_id)
+       DO NOTHING
+       RETURNING id, conversation_id, sender_id,
+                 message_type, content, created_at`,
+      [
+        req.params.id,
+        req.user.id,
+        content,
+        clientMessageId
+      ]
     );
 
-    res.status(201).json({ message: result.rows[0] });
+    if (result.rows[0]) {
+      return res.status(201).json({
+        message: result.rows[0],
+        duplicate: false
+      });
+    }
+
+    // This ID was already used. Return the original message.
+    const existing = await pool.query(
+      `SELECT id, conversation_id, sender_id,
+              message_type, content, created_at
+       FROM messages
+       WHERE sender_id = $1
+         AND client_message_id = $2
+       LIMIT 1`,
+      [req.user.id, clientMessageId]
+    );
+
+    if (!existing.rows[0]) {
+      return res.status(409).json({
+        error: "Message could not be confirmed. Please retry."
+      });
+    }
+
+    if (String(existing.rows[0].conversation_id) !== String(req.params.id)) {
+      return res.status(409).json({
+        error: "This message ID was already used."
+      });
+    }
+
+    return res.json({
+      message: existing.rows[0],
+      duplicate: true
+    });
+
   } catch (error) {
     console.error("Send message failed:", error.message);
-    res.status(500).json({ error: "Could not send message." });
+
+    return res.status(500).json({
+      error: "Could not send message."
+    });
   }
 });
+
 
 module.exports = router;
