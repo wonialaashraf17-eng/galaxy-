@@ -1,5 +1,165 @@
 const welcome = document.querySelector(".welcome");
 let currentUser = null;
+
+// =====================================
+// GALAXY OFFLINE DATABASE
+// =====================================
+
+const GALAXY_DB_NAME = "galaxy_offline";
+const GALAXY_DB_VERSION = 1;
+
+let galaxyDBPromise = null;
+
+function openGalaxyDB() {
+  if (galaxyDBPromise) return galaxyDBPromise;
+
+  galaxyDBPromise = new Promise((resolve, reject) => {
+    const request = indexedDB.open(
+      GALAXY_DB_NAME,
+      GALAXY_DB_VERSION
+    );
+
+    request.onupgradeneeded = () => {
+      const db = request.result;
+
+      if (!db.objectStoreNames.contains("conversations")) {
+        db.createObjectStore("conversations", {
+          keyPath: "cacheKey"
+        });
+      }
+
+      if (!db.objectStoreNames.contains("messages")) {
+        db.createObjectStore("messages", {
+          keyPath: "cacheKey"
+        });
+      }
+
+      if (!db.objectStoreNames.contains("outbox")) {
+        db.createObjectStore("outbox", {
+          keyPath: "id"
+        });
+      }
+    };
+
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => {
+      galaxyDBPromise = null;
+      reject(request.error);
+    };
+  });
+
+  return galaxyDBPromise;
+}
+
+function offlineAccountId() {
+  if (!currentUser?.id) {
+    throw new Error("Please sign in to access your conversations.");
+  }
+
+  return String(currentUser.id);
+}
+
+async function offlineSave(storeName, value) {
+  const db = await openGalaxyDB();
+
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(storeName, "readwrite");
+
+    transaction.objectStore(storeName).put(value);
+
+    transaction.oncomplete = () => resolve(true);
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error);
+  });
+}
+
+async function offlineGet(storeName, key) {
+  const db = await openGalaxyDB();
+
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(storeName, "readonly");
+    const request = transaction.objectStore(storeName).get(key);
+
+    request.onsuccess = () => resolve(request.result || null);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function offlineGetAll(storeName) {
+  const db = await openGalaxyDB();
+
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(storeName, "readonly");
+    const request = transaction.objectStore(storeName).getAll();
+
+    request.onsuccess = () => resolve(request.result || []);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function cacheGalaxyConversations(conversations) {
+  const accountId = offlineAccountId();
+
+  for (const conversation of conversations) {
+    await offlineSave("conversations", {
+      cacheKey: `${accountId}:${conversation.id}`,
+      accountId,
+      conversationId: String(conversation.id),
+      conversation,
+      savedAt: Date.now()
+    });
+  }
+}
+
+async function getCachedGalaxyConversations() {
+  const accountId = offlineAccountId();
+  const records = await offlineGetAll("conversations");
+
+  return records
+    .filter(record => record.accountId === accountId)
+    .map(record => record.conversation);
+}
+
+async function cacheGalaxyMessages(conversationId, messages) {
+  const accountId = offlineAccountId();
+
+  await offlineSave("messages", {
+    cacheKey: `${accountId}:${conversationId}`,
+    accountId,
+    conversationId: String(conversationId),
+    messages,
+    savedAt: Date.now()
+  });
+}
+
+async function getCachedGalaxyMessages(conversationId) {
+  const accountId = offlineAccountId();
+
+  const record = await offlineGet(
+    "messages",
+    `${accountId}:${conversationId}`
+  );
+
+  return record?.messages || null;
+}
+
+// =====================================
+// GALAXY OFFLINE STATUS
+// =====================================
+
+function galaxyIsOnline() {
+  return navigator.onLine;
+}
+
+window.addEventListener("online", () => {
+  console.log("Galaxy connection restored.");
+  window.dispatchEvent(new Event("galaxy:online"));
+});
+
+window.addEventListener("offline", () => {
+  console.log("Galaxy is now offline.");
+});
+
 const VAPID_PUBLIC_KEY = "BGusyu7zzlnOySixY4ZqFQLWE3vf2G9tTO0lDiP5tnaVKucwjgv-PsYrH08_yeO5nYkWsfs9rKlX3wncOWyzYpo";
 
 function escapeHtml(value) {
@@ -270,115 +430,264 @@ async function enablePushNotifications() {
   }
 }
 
+
 async function loadChats() {
   showScreen("Galaxy Chats", `
     <form id="newChatForm">
       <label for="chatUsername">Start a chat by username</label>
-      <input id="chatUsername" name="username" minlength="3" maxlength="30" required>
-      <button class="primary-button" type="submit">Start chat</button>
+      <input id="chatUsername" name="username"
+        minlength="3" maxlength="30" required>
+      <button class="primary-button" type="submit">
+        Start chat
+      </button>
     </form>
-    <p id="formMessage" class="status-message" role="status"></p>
+
+    <p id="offlineStatus" class="status-message"></p>
+    <p id="formMessage" class="status-message"></p>
+
     <h2>Your conversations</h2>
     <div id="conversationList">Loading conversations…</div>
   `);
 
-  document.getElementById("newChatForm").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const username = document.getElementById("chatUsername").value.trim();
-    try {
-      const result = await apiRequest("/api/chats", { method: "POST", body: JSON.stringify({ username }) });
-      await openConversation(result.conversation);
-    } catch (error) { showMessage(error.message); }
-  });
+  const list = document.getElementById("conversationList");
+  const status = document.getElementById("offlineStatus");
+
+  if (!navigator.onLine) {
+    status.textContent = "Offline mode — showing saved conversations.";
+  }
+
+  document.getElementById("newChatForm").addEventListener(
+    "submit",
+    async (event) => {
+      event.preventDefault();
+
+      if (!navigator.onLine) {
+        showMessage("You need internet to start a new conversation.");
+        return;
+      }
+
+      const username = document.getElementById("chatUsername").value.trim();
+
+      try {
+        const result = await apiRequest("/api/chats", {
+          method: "POST",
+          body: JSON.stringify({ username })
+        });
+
+        await openConversation(result.conversation);
+      } catch (error) {
+        showMessage(error.message);
+      }
+    }
+  );
+
+  let conversations = [];
 
   try {
+    if (!navigator.onLine) throw new Error("Offline");
+
     const result = await apiRequest("/api/chats");
-    const list = document.getElementById("conversationList");
-    if (!Array.isArray(result.conversations) || result.conversations.length === 0) {
-      list.textContent = "No conversations yet. Start one using a username above.";
-      return;
+
+    if (!Array.isArray(result.conversations)) {
+      throw new Error("Invalid conversations response.");
     }
-    list.innerHTML = result.conversations.map((conversation) => {
-      const person = conversation.other_user;
-      const name = person?.display_name || person?.username || conversation.title || "Conversation";
-      const preview = conversation.last_message?.content || "No messages yet";
-      return `<button class="secondary conversation-button" type="button" data-conversation-id="${escapeHtml(conversation.id)}"><strong>${escapeHtml(name)}</strong><span>${escapeHtml(preview)}</span></button>`;
-    }).join("");
-    list.querySelectorAll("[data-conversation-id]").forEach((button) => {
-      button.addEventListener("click", () => {
-        const conversation = result.conversations.find((item) => String(item.id) === button.dataset.conversationId);
-        if (conversation) openConversation(conversation);
-      });
-    });
+
+    conversations = result.conversations;
+
+    await cacheGalaxyConversations(conversations);
+
   } catch (error) {
-    const list = document.getElementById("conversationList");
-    if (list) list.textContent = error.message;
+    console.log("Using cached conversations:", error.message);
+
+    try {
+      conversations = await getCachedGalaxyConversations();
+    } catch (cacheError) {
+      console.error(cacheError);
+      conversations = [];
+    }
   }
+
+  if (!list.isConnected) return;
+
+  if (conversations.length === 0) {
+    list.textContent = navigator.onLine
+      ? "No conversations yet. Start one using a username above."
+      : "No saved conversations are available offline.";
+
+    return;
+  }
+
+  list.innerHTML = conversations.map((conversation) => {
+    const person = conversation.other_user;
+
+    const name =
+      person?.display_name ||
+      person?.username ||
+      conversation.title ||
+      "Conversation";
+
+    const preview =
+      conversation.last_message?.content ||
+      "No messages yet";
+
+    return `
+      <button class="secondary conversation-button"
+        type="button"
+        data-conversation-id="${escapeHtml(conversation.id)}">
+
+        <strong>${escapeHtml(name)}</strong>
+        <span>${escapeHtml(preview)}</span>
+      </button>
+    `;
+  }).join("");
+
+  list.querySelectorAll("[data-conversation-id]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const conversation = conversations.find(
+        item => String(item.id) === button.dataset.conversationId
+      );
+
+      if (conversation) openConversation(conversation);
+    });
+  });
 }
+
 
 async function openConversation(conversation) {
   const person = conversation.other_user;
-  const name = person?.username || person?.display_name || conversation.title || "Conversation";
+
+  const name =
+    person?.username ||
+    person?.display_name ||
+    conversation.title ||
+    "Conversation";
+
   showScreen(name, `
+    <p id="chatOfflineStatus" class="status-message"></p>
     <div id="messageList">Loading messages…</div>
+
     <form id="sendMessageForm">
       <label for="messageContent">Message</label>
-      <textarea id="messageContent" name="content" maxlength="4000" rows="3" required></textarea>
-      <button class="primary-button" type="submit">Send message</button>
+      <textarea id="messageContent"
+        name="content"
+        maxlength="4000"
+        rows="3"
+        required></textarea>
+
+      <button class="primary-button" type="submit">
+        Send message
+      </button>
     </form>
-    <p id="formMessage" class="status-message" role="status"></p>
+
+    <p id="formMessage" class="status-message"></p>
   `);
 
+  const list = document.getElementById("messageList");
+  const offlineStatus = document.getElementById("chatOfflineStatus");
+
+  function renderMessages(messages) {
+    if (!list.isConnected) return;
+
+    if (!messages.length) {
+      list.textContent = "No messages yet. Send the first one.";
+      return;
+    }
+
+    list.innerHTML = messages.map((message) => {
+      const sender =
+        message.sender_display_name ||
+        message.sender_username ||
+        "User";
+
+      const ownMessage =
+        message.is_own === true ||
+        String(message.sender_id) === String(currentUser?.id);
+
+      return `
+        <div class="chat-message ${ownMessage ? "own" : ""}">
+          <strong>${ownMessage ? "You" : escapeHtml(sender)}</strong>
+          <p>${escapeHtml(message.content || "")}</p>
+        </div>
+      `;
+    }).join("");
+
+    list.scrollTop = list.scrollHeight;
+  }
+
   async function refreshMessages() {
-    const list = document.getElementById("messageList");
-    if (!list) return;
     try {
-      const result = await apiRequest(`/api/chats/${encodeURIComponent(conversation.id)}/messages`);
-      if (!list.isConnected) return;
-      if (!Array.isArray(result.messages)) throw new Error("Invalid messages response from server.");
-      if (result.messages.length === 0) {
-        list.textContent = "No messages yet. Send the first one.";
-        return;
+      if (!navigator.onLine) throw new Error("Offline");
+
+      const result = await apiRequest(
+        `/api/chats/${encodeURIComponent(conversation.id)}/messages`
+      );
+
+      if (!Array.isArray(result.messages)) {
+        throw new Error("Invalid messages response.");
       }
-      list.innerHTML = result.messages.map((message) => {
-        const sender = message.sender_display_name || message.sender_username || "User";
-        const ownMessage = message.is_own === true || (currentUser && String(message.sender_id) === String(currentUser.id));
-        return `<div class="chat-message ${ownMessage ? "own" : ""}"><strong>${ownMessage ? "You" : escapeHtml(sender)}</strong><p>${escapeHtml(message.content || "")}</p></div>`;
-      }).join("");
-      list.scrollTop = list.scrollHeight;
+
+      await cacheGalaxyMessages(conversation.id, result.messages);
+
+      renderMessages(result.messages);
+
+      offlineStatus.textContent = "Online";
+
     } catch (error) {
-      console.error("Failed to load messages:", error);
-      if (list.isConnected) list.textContent = error.message || "Could not load messages. Please try again.";
-      throw error;
+      console.log("Loading saved messages:", error.message);
+
+      const cached = await getCachedGalaxyMessages(conversation.id);
+
+      if (cached !== null) {
+        renderMessages(cached);
+        offlineStatus.textContent =
+          "Offline mode — showing previously saved messages.";
+      } else {
+        list.textContent =
+          "No saved messages. Connect to the internet to load this conversation.";
+
+        offlineStatus.textContent = "Offline";
+      }
     }
   }
 
-  try { await refreshMessages(); } catch (error) { showMessage(error.message); }
-  document.getElementById("sendMessageForm").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const input = document.getElementById("messageContent");
-    const content = input.value.trim();
-    if (!content) return;
-    try {
-      await apiRequest(`/api/chats/${encodeURIComponent(conversation.id)}/messages`, { method: "POST", body: JSON.stringify({ content }) });
-      input.value = "";
-      showMessage("");
-      await refreshMessages();
-    } catch (error) { showMessage(error.message); }
-  });
-}
+  await refreshMessages();
 
-const exploreBtn = document.getElementById("exploreBtn");
-if (exploreBtn) exploreBtn.addEventListener("click", showVideoFeed);
-const chatBtn = document.getElementById("chatBtn");
-if (chatBtn) chatBtn.addEventListener("click", loadChats);
-const accountBtn = document.getElementById("accountBtn");
-if (accountBtn) accountBtn.addEventListener("click", () => showAccountForm("login"));
-const profileBtn = document.getElementById("profileBtn");
-if (profileBtn) profileBtn.addEventListener("click", () => currentUser ? showSignedInScreen() : showAccountForm("login"));
+  document.getElementById("sendMessageForm").addEventListener(
+    "submit",
+    async (event) => {
+      event.preventDefault();
 
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/service_worker.js")
-    .then((registration) => console.log("Service worker registered:", registration.scope))
-    .catch((error) => console.error("Service worker registration failed:", error));
+      const input = document.getElementById("messageContent");
+      const content = input.value.trim();
+
+      if (!content) return;
+
+      if (!navigator.onLine) {
+        showMessage(
+          "Offline sending is not enabled yet. Your message has not been sent."
+        );
+        return;
+      }
+
+      try {
+        await apiRequest(
+          `/api/chats/${encodeURIComponent(conversation.id)}/messages`,
+          {
+            method: "POST",
+            body: JSON.stringify({ content })
+          }
+        );
+
+        input.value = "";
+        showMessage("");
+
+        await refreshMessages();
+
+      } catch (error) {
+        showMessage(error.message);
+      }
+    }
+  );
+
+  window.addEventListener("online", refreshMessages);
 }
