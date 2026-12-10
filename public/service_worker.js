@@ -1,21 +1,110 @@
-const CACHE_NAME = "galaxy-v1";
 
+const CACHE_NAME = "galaxy-v2";
+
+const APP_FILES = [
+  "/",
+  "/manifest.webmanifest",
+  "/icon.svg",
+  "/app.js"
+];
+
+// Install and cache the application shell
 self.addEventListener("install", (event) => {
-  event.waitUntil(self.skipWaiting());
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(CACHE_NAME);
+
+      await Promise.allSettled(
+        APP_FILES.map(async (file) => {
+          const response = await fetch(file);
+
+          if (response.ok) {
+            await cache.put(file, response);
+          }
+        })
+      );
+
+      await self.skipWaiting();
+    })()
+  );
 });
 
+// Activate and remove old caches
 self.addEventListener("activate", (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    (async () => {
+      const keys = await caches.keys();
+
+      await Promise.all(
+        keys
+          .filter((key) => key.startsWith("galaxy-") && key !== CACHE_NAME)
+          .map((key) => caches.delete(key))
+      );
+
+      await self.clients.claim();
+    })()
+  );
 });
 
+// Offline request handling
 self.addEventListener("fetch", (event) => {
-  const url = new URL(event.request.url);
+  const request = event.request;
+  const url = new URL(request.url);
 
   if (url.origin !== self.location.origin) return;
-  if (event.request.method !== "GET") return;
+  if (request.method !== "GET") return;
   if (url.pathname.startsWith("/api/")) return;
+  if (request.headers.has("range")) return;
 
+  // Pages: network first, cached page as fallback
+  if (request.mode === "navigate") {
+    event.respondWith(
+      (async () => {
+        try {
+          const response = await fetch(request);
+
+          if (response.ok) {
+            const cache = await caches.open(CACHE_NAME);
+            await cache.put(request, response.clone());
+          }
+
+          return response;
+        } catch {
+          return (
+            await caches.match(request) ||
+            await caches.match("/") ||
+            new Response("You are offline. Please reconnect to the internet.", {
+              headers: { "Content-Type": "text/plain" }
+            })
+          );
+        }
+      })()
+    );
+
+    return;
+  }
+
+  // Static resources: network first, cache fallback
   event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request))
+    (async () => {
+      try {
+        const response = await fetch(request);
+
+        if (response.ok) {
+          const cache = await caches.open(CACHE_NAME);
+          await cache.put(request, response.clone());
+        }
+
+        return response;
+      } catch {
+        return (
+          await caches.match(request) ||
+          new Response("Resource unavailable offline.", {
+            status: 503,
+            headers: { "Content-Type": "text/plain" }
+          })
+        );
+      }
+    })()
   );
 });
