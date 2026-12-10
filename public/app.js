@@ -897,6 +897,8 @@ try {
   formMessage.textContent =
     "Error: " + error.message;
 }
+  }
+};
 
   // Replace the previous chat's online handler.
   if (window.galaxyChatOnlineHandler) {
