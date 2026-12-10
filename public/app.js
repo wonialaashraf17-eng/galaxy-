@@ -5,12 +5,11 @@ async function restoreGalaxySession() {
   try {
     const result = await apiRequest("/api/auth/me");
 
-    if (result.user) {
-      currentUser = result.user;
-      showSignedInScreen();
-      console.log("Galaxy session restored.");
-      return true;
-    }
+     if (result.user) {
+  currentUser = result.user;
+  console.log("Galaxy session restored.");
+  return true;
+}
 
     currentUser = null;
     return false;
