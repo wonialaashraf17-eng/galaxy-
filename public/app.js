@@ -795,38 +795,88 @@ async function syncGalaxyOutbox() {
 }
 
 
+
 async function openConversation(conversation) {
   const person = conversation.other_user;
 
   const name =
-    person?.username ||
     person?.display_name ||
+    person?.username ||
     conversation.title ||
     "Conversation";
 
-  showScreen(name, `
-    <p id="chatOfflineStatus" class="status-message"></p>
-    <div id="messageList">Loading messages…</div>
+  const shell = document.getElementById("waChatShell");
+  const threadPanel = document.getElementById("waThreadPanel");
 
-    <form id="sendMessageForm">
-      <label for="messageContent">Message</label>
-      <textarea id="messageContent"
-        name="content"
-        maxlength="4000"
-        rows="3"
-        required></textarea>
+  if (!shell || !threadPanel) {
+    console.error("Galaxy chat layout could not be found.");
+    return;
+  }
 
-      <button class="primary-button" type="submit">
-        Send message
-      </button>
-    </form>
+  shell.classList.add("has-conversation");
 
-    <p id="formMessage" class="status-message"></p>
-  `);
+  const safeName = escapeHtml(name);
+  const initial = escapeHtml(name.charAt(0).toUpperCase());
 
-  const list = document.getElementById("messageList");
-  const offlineStatus = document.getElementById("chatOfflineStatus");
-  const formMessage = document.getElementById("formMessage");
+  threadPanel.innerHTML = `
+    <section class="wa-thread">
+      <header class="wa-thread-header">
+        <button
+          class="wa-back-to-list"
+          id="waBackToList"
+          type="button"
+          aria-label="Back to conversations"
+        >‹</button>
+
+        <span class="wa-avatar">${initial}</span>
+
+        <div class="wa-thread-name">
+          <strong>${safeName}</strong>
+          <small>Galaxy conversation</small>
+        </div>
+      </header>
+
+      <div class="wa-message-list" id="waMessageList">
+        <p class="wa-empty-thread">Loading messages…</p>
+      </div>
+
+      <p class="wa-status" id="waChatStatus" aria-live="polite"></p>
+
+      <form class="wa-composer" id="waComposer">
+        <textarea
+          id="waMessageInput"
+          name="content"
+          maxlength="4000"
+          rows="1"
+          placeholder="Message"
+          aria-label="Write a message"
+          required
+        ></textarea>
+
+        <button class="wa-send" type="submit" aria-label="Send message">
+          ➤
+        </button>
+      </form>
+    </section>
+  `;
+
+  const list = document.getElementById("waMessageList");
+  const input = document.getElementById("waMessageInput");
+  const composer = document.getElementById("waComposer");
+  const status = document.getElementById("waChatStatus");
+  const sendButton = composer.querySelector(".wa-send");
+
+  document.getElementById("waBackToList").addEventListener("click", () => {
+    shell.classList.remove("has-conversation");
+
+    threadPanel.innerHTML = `
+      <div class="wa-welcome">
+        <div class="wa-welcome-icon">✦</div>
+        <h2>Welcome to Galaxy Chats</h2>
+        <p>Select a conversation to start messaging. Your conversations are all in one place.</p>
+      </div>
+    `;
+  });
 
   let serverMessages = [];
 
@@ -836,28 +886,22 @@ async function openConversation(conversation) {
     const queued = await getGalaxyOutbox();
 
     const chatQueue = queued.filter(
-      (item) =>
-        String(item.conversationId) === String(conversation.id)
+      item => String(item.conversationId) === String(conversation.id)
     );
 
     const serverIds = new Set(
-      messages
-        .map((message) => message.client_message_id)
-        .filter(Boolean)
+      messages.map(message => message.client_message_id).filter(Boolean)
     );
 
-    // Remove locally saved sent messages once the server confirms them.
     for (const item of chatQueue) {
       if (item.status === "sent" && serverIds.has(item.id)) {
         await updateGalaxyOutboxMessage(item.id, {
           removeAfterConfirmation: true
         });
-
-        // Keep the sent record available for this render only.
       }
     }
 
-    const combined = messages.map((message) => ({
+    const combined = messages.map(message => ({
       ...message,
       local: false
     }));
@@ -883,11 +927,15 @@ async function openConversation(conversation) {
     );
 
     if (!combined.length) {
-      list.textContent = "No messages yet. Send the first one.";
+      list.innerHTML = `
+        <p class="wa-empty-thread">
+          No messages yet. Send the first one.
+        </p>
+      `;
       return;
     }
 
-    list.innerHTML = combined.map((message) => {
+    list.innerHTML = combined.map(message => {
       const ownMessage =
         message.local ||
         message.is_own === true ||
@@ -898,18 +946,30 @@ async function openConversation(conversation) {
         message.sender_username ||
         "User";
 
-      const status = message.local
-        ? `<small class="message-status">${escapeHtml(
-            message.localStatus || "pending"
-          )}</small>`
+      const time = message.created_at
+        ? new Date(message.created_at).toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit"
+          })
+        : "";
+
+      const localStatus = message.local
+        ? escapeHtml(message.localStatus || "Pending")
         : "";
 
       return `
-        <div class="chat-message ${ownMessage ? "own" : ""}">
-          <strong>${ownMessage ? "You" : escapeHtml(sender)}</strong>
+        <article class="wa-message ${ownMessage ? "own" : ""}">
+          ${ownMessage ? "" : `
+            <strong class="wa-sender">${escapeHtml(sender)}</strong>
+          `}
+
           <p>${escapeHtml(message.content || "")}</p>
-          ${status}
-        </div>
+
+          <footer>
+            ${localStatus ? `<small>${localStatus}</small>` : ""}
+            <time>${escapeHtml(time)}</time>
+          </footer>
+        </article>
       `;
     }).join("");
 
@@ -918,7 +978,9 @@ async function openConversation(conversation) {
 
   async function refreshMessages() {
     try {
-      if (!navigator.onLine) throw new Error("Offline");
+      if (!navigator.onLine) {
+        throw new Error("Offline");
+      }
 
       const result = await apiRequest(
         `/api/chats/${encodeURIComponent(conversation.id)}/messages`
@@ -930,16 +992,17 @@ async function openConversation(conversation) {
 
       serverMessages = result.messages;
 
-      // Cache failures should not hide messages fetched from the server.
       try {
         await cacheGalaxyMessages(conversation.id, serverMessages);
       } catch (cacheError) {
-        console.warn("Could not cache messages:", cacheError.message);
+        console.warn(
+          "Could not cache messages:",
+          cacheError.message
+        );
       }
 
       await renderMessages(serverMessages);
-
-      offlineStatus.textContent = "Online";
+      status.textContent = "Online";
 
     } catch (error) {
       console.log("Loading saved messages:", error.message);
@@ -950,85 +1013,86 @@ async function openConversation(conversation) {
         if (cached !== null) {
           serverMessages = cached;
           await renderMessages(cached);
-
-          offlineStatus.textContent =
+          status.textContent =
             "Offline mode — showing saved messages.";
         } else {
           serverMessages = [];
           await renderMessages([]);
-
-          offlineStatus.textContent = "Offline — no saved messages yet.";
+          status.textContent =
+            "Offline — no saved messages yet.";
         }
+
       } catch (cacheError) {
         list.textContent = "Could not load saved messages.";
-        offlineStatus.textContent = "Offline";
+        status.textContent = "Offline";
       }
     }
   }
 
-  await refreshMessages();
+  composer.addEventListener("submit", async event => {
+    event.preventDefault();
 
-  document.getElementById("sendMessageForm").addEventListener(
-    "submit",
-    async (event) => {
-      event.preventDefault();
+    const content = input.value.trim();
 
-      const input = document.getElementById("messageContent");
-      const content = input.value.trim();
+    if (!content) return;
 
-      if (!content) return;
+    if (content.length > 4000) {
+      status.textContent = "Message is too long.";
+      return;
+    }
 
-      if (content.length > 4000) {
-        formMessage.textContent = "Message is too long.";
-        return;
+    sendButton.disabled = true;
+
+    try {
+      const queuedMessage = await saveGalaxyOutboxMessage(
+        conversation.id,
+        content
+      );
+
+      input.value = "";
+      status.textContent = "Message saved as pending.";
+
+      await renderMessages(serverMessages);
+
+      if (navigator.onLine) {
+        await syncGalaxyOutbox();
+        await refreshMessages();
+
+        const updated = await offlineGet(
+          "outbox",
+          queuedMessage.id
+        );
+
+        status.textContent =
+          updated?.status === "sent"
+            ? "Message sent."
+            : "Message saved, but sending has not completed.";
       }
 
-      
-try {
-  console.log("STEP 1: Saving message locally...");
+    } catch (error) {
+      console.error("GALAXY MESSAGE FAILURE:", error);
+      status.textContent = "Error: " + error.message;
 
-  const queuedMessage = await saveGalaxyOutboxMessage(
-    conversation.id,
-    content
-  );
+    } finally {
+      sendButton.disabled = false;
+      input.focus();
+    }
+  });
 
-  console.log("STEP 2: Local save successful:", queuedMessage);
+  // Allow Enter to send; use Shift + Enter for a new line.
+  input.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      composer.requestSubmit();
+    }
+  });
 
-  input.value = "";
-  formMessage.textContent = "Message saved as pending.";
-
-  await renderMessages(serverMessages);
-
-  console.log("STEP 3: Message rendered.");
-
-  if (navigator.onLine) {
-    console.log("STEP 4: Attempting synchronization...");
-
-    await syncGalaxyOutbox();
-    await refreshMessages();
-
-    const updated = await offlineGet("outbox", queuedMessage.id);
-
-    console.log("STEP 5: Sync result:", updated);
-
-    formMessage.textContent =
-      updated?.status === "sent"
-        ? "Message sent."
-        : "Message saved, but sending has not completed.";
-  }
-
-} catch (error) {
-  console.error("GALAXY MESSAGE FAILURE:", error);
-
-  formMessage.textContent =
-    "Error: " + error.message;
-}
-     }
-  );
-
-  // Replace the previous chat's online handler.
+  // Remove the previous online handler before adding a new one.
   if (window.galaxyChatOnlineHandler) {
-    window.removeEventListener("online", window.galaxyChatOnlineHandler);
+    window.removeEventListener(
+      "online",
+      window.galaxyChatOnlineHandler
+    );
   }
 
   window.galaxyChatOnlineHandler = async () => {
@@ -1036,9 +1100,13 @@ try {
     await refreshMessages();
   };
 
-  window.addEventListener("online", window.galaxyChatOnlineHandler);
+  window.addEventListener(
+    "online",
+    window.galaxyChatOnlineHandler
+  );
 
-  // Try syncing any messages already waiting in the outbox.
+  await refreshMessages();
+
   if (navigator.onLine) {
     await syncGalaxyOutbox();
     await refreshMessages();
