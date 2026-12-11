@@ -237,3 +237,9 @@ body:has(.wa-chat-shell) .wa-chat-shell {
   height: 100%;
   border-radius: 0;
 }
+
+/* Hide the main Back button while a conversation is open */
+body:has(.wa-chat-shell.has-conversation)
+.welcome > #backBtn {
+  display: none !important;
+}
