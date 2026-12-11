@@ -1,3 +1,4 @@
+alert("GALAXY APP.JS IS LOADING");
 console.log("GALAXY APP.JS LOADED");
 const welcome = document.querySelector(".welcome");
 let currentUser = null;
