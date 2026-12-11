@@ -350,3 +350,27 @@ body:has(.wa-chat-shell.has-conversation)
 .wa-reaction.mine {
   border-color: #a34ce0 !important;
 }
+/* Remove remaining WhatsApp-green accents */
+.wa-sender,
+.wa-typing {
+  color: #c77aff !important;
+}
+
+.wa-back-to-list {
+  color: #c77aff !important;
+}
+
+.wa-reaction,
+.wa-add-reaction,
+.wa-reaction-picker button {
+  border-color: #7135a0 !important;
+}
+
+.wa-reaction.mine {
+  border-color: #bd45ff !important;
+}
+
+.wa-reaction-picker {
+  border-color: #7135a0 !important;
+  background: #160b25 !important;
+}
