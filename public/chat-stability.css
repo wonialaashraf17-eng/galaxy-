@@ -19,3 +19,162 @@
 .wa-image-link img { display:block; max-width:min(360px,60vw); max-height:320px; border-radius:6px; object-fit:contain; }.wa-file-link { display:block; padding:10px; border-radius:6px; background:#132c30; color:#e9edef; overflow-wrap:anywhere; }.wa-file-caption { margin:4px 0 0!important; }.wa-empty-thread { align-self:center; margin:auto; padding:12px 18px; border-radius:10px; background:#18252d; color:#c1cbd0; font-size:12px; }
 .wa-status { min-height:18px; margin:0; padding:2px 18px; color:#ffb4a9; font-size:11px; }.wa-composer { display:flex; align-items:flex-end; gap:10px; margin:0; padding:10px clamp(10px,3vw,30px) max(10px,env(safe-area-inset-bottom)); border-top:1px solid #26343b; background:#202c33; }.wa-composer textarea { flex:1; min-height:44px; max-height:120px; padding:12px 15px; border:0; border-radius:22px; background:#2a3942; color:#e9edef; resize:none; }.wa-attach,.wa-send { display:grid; flex:0 0 42px; width:42px; min-height:42px; place-items:center; padding:0; border:0; border-radius:50%; background:transparent; color:#aebac1; font-size:22px; }.wa-send { background:#00a884; color:#06231d; font-size:17px; }.wa-composer button:disabled { opacity:.5; cursor:wait; }
 @media(max-width:700px){.welcome:has(.wa-chat-shell){inset:66px 0 0}.wa-chat-shell{grid-template-columns:1fr}.wa-thread-panel{display:none}.wa-chat-shell.has-conversation .wa-sidebar{display:none}.wa-chat-shell.has-conversation .wa-thread-panel{display:grid}.wa-thread{grid-template-rows:60px minmax(0,1fr) auto 64px}.wa-thread-header::before{content:"‹";color:#80e7d4;font-size:30px}.wa-message-list{padding:16px 12px}.wa-message{max-width:86%}.wa-image-link img{max-width:68vw;max-height:250px}}
+
+/* =====================================
+   GALAXY SPACE THEME — CHATS ONLY
+   ===================================== */
+
+.wa-chat-shell {
+  background: #080511;
+  color: #f5efff;
+}
+
+.wa-sidebar {
+  background: #10091d;
+  border-right-color: #302044;
+}
+
+.wa-sidebar-header,
+.wa-thread-header {
+  background: #160d25;
+  border-color: #35204d;
+}
+
+.wa-brand-mark,
+.wa-welcome-icon,
+.wa-thread-header::before {
+  color: #c58aff;
+}
+
+.wa-new-chat input,
+.wa-search,
+.wa-search input {
+  background: #1b1229;
+  color: #f5efff;
+  border-color: #38234f;
+}
+
+.wa-new-chat button {
+  background: linear-gradient(135deg, #a020f0, #6500a8);
+  color: #ffffff;
+  box-shadow: 0 0 14px #9b32ed55;
+}
+
+.wa-chat-row {
+  border-bottom-color: #302044;
+}
+
+.wa-chat-row:hover,
+.wa-chat-row.selected {
+  background: #211331;
+}
+
+.wa-chat-copy strong,
+.wa-thread-name strong,
+.wa-welcome h2 {
+  color: #f5efff;
+}
+
+.wa-chat-copy small,
+.wa-chat-row time,
+.wa-thread-name small {
+  color: #aa9abf;
+}
+
+.wa-avatar {
+  background: linear-gradient(145deg, #8436d9, #343a9b);
+  color: #ffffff;
+}
+
+.wa-thread-panel {
+  background-color: #090511;
+  background-image:
+    radial-gradient(circle at 15% 20%, #ffffff 0 1px, transparent 1.7px),
+    radial-gradient(circle at 75% 35%, #bd76ff 0 1px, transparent 2px),
+    radial-gradient(circle at 45% 75%, #ffffff 0 1px, transparent 1.8px),
+    radial-gradient(circle at 90% 85%, #a85aff 0 1px, transparent 2px),
+    radial-gradient(ellipse at center, #241039 0%, #10091d 48%, #080511 100%);
+  background-size: 170px 190px, 230px 250px, 190px 220px, 260px 280px, 100% 100%;
+}
+
+.wa-thread {
+  background: transparent;
+}
+
+.wa-message {
+  background: #191023;
+  color: #f5efff;
+  border: 1px solid #39234f;
+  border-radius: 16px 16px 16px 4px;
+}
+
+.wa-message.own {
+  background: linear-gradient(145deg, #7620b8, #40106e);
+  color: #ffffff;
+  border: 1px solid #a34cdd;
+  border-radius: 16px 16px 4px 16px;
+  box-shadow: 0 0 15px #8d28c533;
+}
+
+.wa-sender {
+  color: #d39aff;
+}
+
+.wa-message footer {
+  color: #c0afcf;
+}
+
+.wa-reaction,
+.wa-add-reaction,
+.wa-reaction-picker,
+.wa-reaction-picker button {
+  background: #21142f;
+  border-color: #65418a;
+  color: #f5efff;
+}
+
+.wa-reaction.mine {
+  border-color: #bd78ff;
+}
+
+.wa-composer {
+  background: #160d25;
+  border-color: #593477;
+  box-shadow: 0 0 18px #8d28c522;
+}
+
+#waMessageInput {
+  color: #ffffff;
+}
+
+#waMessageInput::placeholder {
+  color: #a997bd;
+}
+
+.wa-composer .wa-attach,
+.wa-composer .wa-send {
+  color: #ffffff;
+}
+
+.wa-composer .wa-send {
+  background: linear-gradient(135deg, #c04aff, #7200c7);
+  color: #ffffff;
+  box-shadow: 0 0 16px #a020f066;
+}
+
+.wa-status {
+  color: #d5a6ff;
+}
+
+.wa-empty-list,
+.wa-empty-thread {
+  color: #b8a5cb;
+}
+
+.wa-empty-thread {
+  background: #21142f;
+}
+
+.wa-online-dot {
+  background: #bd78ff;
+}
