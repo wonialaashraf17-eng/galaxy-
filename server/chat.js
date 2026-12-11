@@ -296,7 +296,11 @@ router.get("/:id/messages", async (req, res) => {
 router.post("/:id/messages", async (req, res) => {
   const content = String(req.body.content || "").trim();
   const clientMessageId = String(req.body.client_message_id || "");
-
+console.log("CHAT MESSAGE ID CHECK:", {
+  bodyKeys: Object.keys(req.body || {}),
+  clientMessageId,
+  contentType: req.get("content-type")
+});
   if (!content || content.length > 4000) {
     return res.status(400).json({
       error: "Message must be between 1 and 4000 characters."
