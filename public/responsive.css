@@ -282,3 +282,16 @@ body:has(.wa-chat-shell.has-conversation)
   color: #c77aff !important;
   background-color: #a43cff !important;
 }
+/* Keep the Galaxy star glowing without a square background */
+.wa-brand-mark {
+  color: #d58aff !important;
+  background: transparent !important;
+  text-shadow:
+    0 0 6px #bd45ff,
+    0 0 14px #8b2cff,
+    0 0 22px #7020b8;
+}
+
+.wa-online-dot {
+  background-color: #bd45ff !important;
+}
