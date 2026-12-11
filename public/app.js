@@ -1,3 +1,4 @@
+console.log("GALAXY APP.JS LOADED");
 const welcome = document.querySelector(".welcome");
 let currentUser = null;
 
@@ -987,4 +988,4 @@ console.log("Galaxy homepage buttons connected.");
 document.addEventListener("DOMContentLoaded", () => {
   restoreGalaxySession();
 });
-
+console.log("GALAXY APP.JS FINISHED");
