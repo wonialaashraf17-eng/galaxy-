@@ -631,41 +631,42 @@ async function syncGalaxyOutbox() {
         status: "sending",
         lastError: null
       });
+      
+try {
+  console.log("MESSAGE ID CHECK:", {
+    id: message.id,
+    validUUID: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(message.id)
+  });
 
-      try {
-        await apiRequest(
-          `/api/chats/${encodeURIComponent(message.conversationId)}/messages`,
-          {
-            method: "POST",
-            body: JSON.stringify({
-              content: message.content,
-              client_message_id: message.id
-            })
-          }
-        );
-     console.log("MESSAGE ID CHECK:", {
-  id: message.id,
-  validUUID: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(message.id)
-});
-
-        await updateGalaxyOutboxMessage(message.id, {
-          status: "sent",
-          attempts: (message.attempts || 0) + 1,
-          sentAt: Date.now(),
-          lastError: null
-        });
-
-      } catch (error) {
-        await updateGalaxyOutboxMessage(message.id, {
-          status: "failed",
-          attempts: (message.attempts || 0) + 1,
-          lastError: error.message
-        });
-
-        // Stop if the connection has failed.
-        if (!navigator.onLine) break;
-      }
+  await apiRequest(
+    `/api/chats/${encodeURIComponent(message.conversationId)}/messages`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        content: message.content,
+        client_message_id: message.id
+      })
     }
+  );
+
+  await updateGalaxyOutboxMessage(message.id, {
+    status: "sent",
+    attempts: (message.attempts || 0) + 1,
+    sentAt: Date.now(),
+    lastError: null
+  });
+
+} catch (error) {
+  console.error("MESSAGE SYNC ERROR:", error);
+
+  await updateGalaxyOutboxMessage(message.id, {
+    status: "failed",
+    attempts: (message.attempts || 0) + 1,
+    lastError: error.message
+  });
+
+  if (!navigator.onLine) break;
+}
   } finally {
     galaxySyncInProgress = false;
   }
