@@ -106,6 +106,20 @@ async function offlineGet(storeName, key) {
   });
 }
 
+async function offlineDelete(storeName, key) {
+  const db = await openGalaxyDB();
+
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(storeName, "readwrite");
+
+    transaction.objectStore(storeName).delete(key);
+
+    transaction.oncomplete = () => resolve(true);
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error);
+  });
+}
+
 async function offlineGetAll(storeName) {
   const db = await openGalaxyDB();
 
@@ -704,13 +718,41 @@ async function getGalaxyOutbox() {
   );
 }
 
+function isValidGalaxyMessageId(id) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(id || ""));
+}
+
+function createGalaxyMessageId() {
+  if (crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+
+  const hex = Array.from(bytes, byte =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
+
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    hex.slice(12, 16),
+    hex.slice(16, 20),
+    hex.slice(20)
+  ].join("-");
+}
+
 async function saveGalaxyOutboxMessage(conversationId, content) {
   if (!currentUser?.id) {
     throw new Error("Please log in before sending messages.");
   }
 
   const message = {
-    id: crypto.randomUUID(),
+    id: createGalaxyMessageId(),
     accountId: String(currentUser.id),
     conversationId: String(conversationId),
     content,
@@ -745,7 +787,22 @@ async function syncGalaxyOutbox() {
   try {
     const messages = await getGalaxyOutbox();
 
-    for (const message of messages) {
+    for (let message of messages) {
+  if (message.status === "sent") continue;
+
+  // Repair older queued messages with invalid IDs.
+  if (!isValidGalaxyMessageId(message.id)) {
+    const oldId = message.id;
+
+    message = {
+      ...message,
+      id: createGalaxyMessageId(),
+      status: "pending"
+    };
+
+    await offlineSave("outbox", message);
+    await offlineDelete("outbox", oldId);
+  }
       if (message.status === "sent") continue;
 
       await updateGalaxyOutboxMessage(message.id, {
