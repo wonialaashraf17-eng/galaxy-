@@ -1,5 +1,3 @@
-alert("GALAXY APP.JS IS LOADING");
-console.log("GALAXY APP.JS LOADED");
 const welcome = document.querySelector(".welcome");
 let currentUser = null;
 
@@ -616,6 +614,7 @@ async function updateGalaxyOutboxMessage(id, changes) {
   });
 }
 
+
 async function syncGalaxyOutbox() {
   if (galaxySyncInProgress || !navigator.onLine || !currentUser?.id) {
     return;
@@ -633,51 +632,47 @@ async function syncGalaxyOutbox() {
         status: "sending",
         lastError: null
       });
-      
-try {
-  console.log("MESSAGE ID CHECK:", {
-    id: message.id,
-    validUUID: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(message.id)
-  });
-console.log("FRONTEND MESSAGE ID:", {
-  id: message.id,
-  validUUID: /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(message.id)
-});
 
-  await apiRequest(
-    `/api/chats/${encodeURIComponent(message.conversationId)}/messages`,
-    {
-      method: "POST",
-      body: JSON.stringify({
-        content: message.content,
-        client_message_id: message.id
-      })
+      try {
+        console.log("FRONTEND MESSAGE ID:", {
+          id: message.id,
+          validUUID: /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(message.id)
+        });
+
+        await apiRequest(
+          `/api/chats/${encodeURIComponent(message.conversationId)}/messages`,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              content: message.content,
+              client_message_id: message.id
+            })
+          }
+        );
+
+        await updateGalaxyOutboxMessage(message.id, {
+          status: "sent",
+          attempts: (message.attempts || 0) + 1,
+          sentAt: Date.now(),
+          lastError: null
+        });
+
+      } catch (error) {
+        console.error("MESSAGE SYNC ERROR:", error);
+
+        await updateGalaxyOutboxMessage(message.id, {
+          status: "failed",
+          attempts: (message.attempts || 0) + 1,
+          lastError: error.message
+        });
+
+        if (!navigator.onLine) break;
+      }
     }
-  );
-
-  await updateGalaxyOutboxMessage(message.id, {
-    status: "sent",
-    attempts: (message.attempts || 0) + 1,
-    sentAt: Date.now(),
-    lastError: null
-  });
-
-} catch (error) {
-  console.error("MESSAGE SYNC ERROR:", error);
-
-  await updateGalaxyOutboxMessage(message.id, {
-    status: "failed",
-    attempts: (message.attempts || 0) + 1,
-    lastError: error.message
-  });
-
-  if (!navigator.onLine) break;
-}
   } finally {
     galaxySyncInProgress = false;
   }
 }
-
 
 
 async function openConversation(conversation) {
@@ -989,4 +984,3 @@ console.log("Galaxy homepage buttons connected.");
 document.addEventListener("DOMContentLoaded", () => {
   restoreGalaxySession();
 });
-console.log("GALAXY APP.JS FINISHED");
