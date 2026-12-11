@@ -301,9 +301,10 @@ console.log("GALAXY MESSAGE REQUEST:", {
 });
   const content = String(req.body.content || "").trim();
   const clientMessageId = String(
+  const clientMessageId = String(
   req.body?.client_message_id ||
   req.body?.clientMessageId ||
-  ""
+  crypto.randomUUID()
 ).trim();
 
   if (!content || content.length > 4000) {
@@ -312,9 +313,12 @@ console.log("GALAXY MESSAGE REQUEST:", {
     });
   }
 
-  if (
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(clientMessageId)
-  ) {
+  if (!clientMessageId) {
+  return res.status(400).json({
+    error: "Message ID missing."
+  });
+}
+
 console.error("GALAXY INVALID MESSAGE ID:", {
   received: req.body?.client_message_id,
   type: typeof req.body?.client_message_id,
