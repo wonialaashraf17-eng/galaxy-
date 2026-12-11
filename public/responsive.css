@@ -261,3 +261,74 @@ body:has(.wa-chat-shell.has-conversation)
 .wa-composer {
   flex-shrink: 0;
 }
+
+/* =====================================
+   GALAXY COSMIC PURPLE THEME
+   ===================================== */
+
+:root {
+  --galaxy-purple: #8b2cff;
+  --galaxy-violet: #bd45ff;
+  --galaxy-pink: #f04bff;
+  --galaxy-star: #ffffff;
+}
+
+/* New chat button */
+.wa-new-chat button {
+  background:
+    radial-gradient(circle at 20% 25%, white 1px, transparent 2px),
+    radial-gradient(circle at 80% 70%, #ffffff 1px, transparent 2px),
+    radial-gradient(circle at 55% 15%, #e9baff 1px, transparent 2px),
+    linear-gradient(135deg, #401078, #902bdb 55%, #4b168c) !important;
+  background-size: 45px 40px, 55px 45px, 38px 35px, cover;
+  color: white !important;
+  border: 1px solid #bd70ff !important;
+  box-shadow: 0 0 15px #912cff55;
+}
+
+/* Galaxy brand symbol */
+.wa-brand-mark {
+  color: #e8b4ff !important;
+  text-shadow: 0 0 8px #bd45ff, 0 0 18px #8b2cff;
+}
+
+/* Sent messages */
+.wa-message.own {
+  background:
+    radial-gradient(circle at 15% 20%, #ffffff 1px, transparent 2px),
+    radial-gradient(circle at 85% 75%, #e9baff 1px, transparent 2px),
+    linear-gradient(135deg, #401078, #7020b8 60%, #35105e) !important;
+  background-size: 50px 45px, 60px 50px, cover;
+  border: 1px solid #8d42c7;
+}
+
+/* Send button */
+.wa-composer .wa-send {
+  background:
+    radial-gradient(circle at 25% 25%, white 1px, transparent 2px),
+    radial-gradient(circle at 75% 70%, #e9baff 1px, transparent 2px),
+    linear-gradient(135deg, #7523c9, #b13cff) !important;
+  color: white !important;
+  box-shadow: 0 0 12px #a13cff66;
+}
+
+/* Avatar accents */
+.wa-avatar {
+  background:
+    radial-gradient(circle at 25% 25%, #ffffff 1px, transparent 2px),
+    radial-gradient(circle at 75% 70%, #e9baff 1px, transparent 2px),
+    linear-gradient(135deg, #401078, #a32cff, #39116c) !important;
+  border: 1px solid #a85bff;
+  box-shadow: 0 0 12px #8b2cff44;
+}
+
+/* Chat header accents */
+.wa-online-dot {
+  background: #bd45ff !important;
+  box-shadow: 0 0 8px #bd45ff;
+}
+
+/* Composer focus accent */
+#waMessageInput:focus {
+  outline: none;
+}
