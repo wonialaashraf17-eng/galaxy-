@@ -306,6 +306,11 @@ router.post("/:id/messages", async (req, res) => {
   if (
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(clientMessageId)
   ) {
+console.error("GALAXY INVALID MESSAGE ID:", {
+  received: req.body?.client_message_id,
+  type: typeof req.body?.client_message_id,
+  bodyKeys: Object.keys(req.body || {})
+});
     return res.status(400).json({
       error: "A valid client message ID is required."
     });
