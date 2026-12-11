@@ -637,6 +637,10 @@ try {
     id: message.id,
     validUUID: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(message.id)
   });
+console.log("FRONTEND MESSAGE ID:", {
+  id: message.id,
+  validUUID: /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(message.id)
+});
 
   await apiRequest(
     `/api/chats/${encodeURIComponent(message.conversationId)}/messages`,
