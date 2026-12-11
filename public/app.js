@@ -973,7 +973,8 @@ async function openConversation(conversation) {
       `;
     }).join("");
 
-    requestAnimationFrame(() => {
+    
+requestAnimationFrame(() => {
   if (list.isConnected) {
     list.scrollTo({
       top: list.scrollHeight,
@@ -981,9 +982,10 @@ async function openConversation(conversation) {
     });
   }
 });
-  
 
-  async function refreshMessages() {
+} // End of renderMessages()
+
+async function refreshMessages() {
     try {
       if (!navigator.onLine) {
         throw new Error("Offline");
