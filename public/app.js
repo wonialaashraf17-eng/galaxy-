@@ -643,6 +643,10 @@ async function syncGalaxyOutbox() {
             })
           }
         );
+     console.log("MESSAGE ID CHECK:", {
+  id: message.id,
+  validUUID: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(message.id)
+});
 
         await updateGalaxyOutboxMessage(message.id, {
           status: "sent",
