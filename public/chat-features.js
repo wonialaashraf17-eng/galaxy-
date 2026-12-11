@@ -125,7 +125,16 @@
       if (!text) return;
       const submit = form.querySelector("[type=submit]"); submit.disabled = true;
       try {
-        await apiRequest(`/api/chats/${encodeURIComponent(activeConversation)}/messages`, { method: "POST", body: JSON.stringify({ content: text }) });
+        await apiRequest(
+  `/api/chats/${encodeURIComponent(activeConversation)}/messages`,
+  {
+    method: "POST",
+    body: JSON.stringify({
+      content: text,
+      clientMessageId: crypto.randomUUID()
+    })
+  }
+);
         input.value = "";
         await apiRequest(endpoint("/typing"), { method: "POST", body: JSON.stringify({ typing: false }) });
         await renderMessages();
