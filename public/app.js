@@ -452,60 +452,119 @@ async function enablePushNotifications() {
 }
 
 
+
 async function loadChats() {
   showScreen("Galaxy Chats", `
-    <form id="newChatForm">
-      <label for="chatUsername">Start a chat by username</label>
-      <input id="chatUsername" name="username"
-        minlength="3" maxlength="30" required>
-      <button class="primary-button" type="submit">
-        Start chat
-      </button>
-    </form>
+    <div class="wa-chat-shell" id="waChatShell">
 
-    <p id="offlineStatus" class="status-message"></p>
-    <p id="formMessage" class="status-message"></p>
+      <aside class="wa-sidebar">
 
-    <h2>Your conversations</h2>
-    <div id="conversationList">Loading conversations…</div>
+        <header class="wa-sidebar-header">
+          <div>
+            <span class="wa-brand-mark">✦</span>
+            <strong>Galaxy Chats</strong>
+          </div>
+          <span>Messages</span>
+        </header>
+
+        <form class="wa-new-chat" id="newChatForm">
+          <input
+            id="chatUsername"
+            name="username"
+            placeholder="Username to start a chat"
+            minlength="3"
+            maxlength="30"
+            required
+          >
+          <button type="submit">New chat</button>
+        </form>
+
+        <p id="formMessage" class="status-message"></p>
+        <p id="offlineStatus" class="status-message"></p>
+
+        <div class="wa-search">
+          <span aria-hidden="true">⌕</span>
+          <input
+            id="chatSearch"
+            type="search"
+            placeholder="Search conversations"
+            aria-label="Search conversations"
+          >
+        </div>
+
+        <div class="wa-conversation-list" id="conversationList">
+          <p class="wa-empty-list">Loading conversations…</p>
+        </div>
+
+      </aside>
+
+      <section class="wa-thread-panel" id="waThreadPanel">
+        <div class="wa-welcome">
+          <div class="wa-welcome-icon">✦</div>
+          <h2>Welcome to Galaxy Chats</h2>
+          <p>
+            Select a conversation to start messaging.
+            Your conversations are all in one place.
+          </p>
+        </div>
+      </section>
+
+    </div>
   `);
 
   const list = document.getElementById("conversationList");
+  const search = document.getElementById("chatSearch");
   const status = document.getElementById("offlineStatus");
+  const newChatForm = document.getElementById("newChatForm");
 
   if (!navigator.onLine) {
-    status.textContent = "Offline mode — showing saved conversations.";
+    status.textContent =
+      "Offline mode — showing saved conversations.";
   }
 
-  document.getElementById("newChatForm").addEventListener(
-    "submit",
-    async (event) => {
-      event.preventDefault();
+  // Start a new conversation.
+  newChatForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
 
-      if (!navigator.onLine) {
-        showMessage("You need internet to start a new conversation.");
-        return;
-      }
-
-      const username = document.getElementById("chatUsername").value.trim();
-
-      try {
-        const result = await apiRequest("/api/chats", {
-          method: "POST",
-          body: JSON.stringify({ username })
-        });
-
-        await openConversation(result.conversation);
-      } catch (error) {
-        showMessage(error.message);
-      }
+    if (!navigator.onLine) {
+      showMessage("You need internet to start a new conversation.");
+      return;
     }
-  );
+
+    const username =
+      document.getElementById("chatUsername").value.trim();
+
+    if (!username) return;
+
+    const submitButton = newChatForm.querySelector("button");
+    submitButton.disabled = true;
+
+    try {
+      const result = await apiRequest("/api/chats", {
+        method: "POST",
+        body: JSON.stringify({ username })
+      });
+
+      if (!result.conversation) {
+        throw new Error("Conversation could not be created.");
+      }
+
+      await openConversation(result.conversation);
+
+    } catch (error) {
+      showMessage(error.message);
+    } finally {
+      submitButton.disabled = false;
+    }
+  });
 
   let conversations = [];
 
+  // Load conversations from the server or offline storage.
   try {
-    if (!navigator.onLine) throw new Error("Offline");
+    if (!navigator.onLine) {
+      throw new Error("Offline");
+    }
 
     const result = await apiRequest("/api/chats");
 
@@ -515,7 +574,14 @@ async function loadChats() {
 
     conversations = result.conversations;
 
-    await cacheGalaxyConversations(conversations);
+    try {
+      await cacheGalaxyConversations(conversations);
+    } catch (cacheError) {
+      console.warn(
+        "Conversation caching failed:",
+        cacheError.message
+      );
+    }
 
   } catch (error) {
     console.log("Using cached conversations:", error.message);
@@ -530,47 +596,100 @@ async function loadChats() {
 
   if (!list.isConnected) return;
 
-  if (conversations.length === 0) {
-    list.textContent = navigator.onLine
-      ? "No conversations yet. Start one using a username above."
-      : "No saved conversations are available offline.";
+  // Render the conversation sidebar.
+  function renderConversationList(filter = "") {
+    const query = filter.trim().toLowerCase();
 
-    return;
-  }
+    const filtered = conversations.filter((conversation) => {
+      const person = conversation.other_user;
 
-  list.innerHTML = conversations.map((conversation) => {
-    const person = conversation.other_user;
+      const name =
+        person?.display_name ||
+        person?.username ||
+        conversation.title ||
+        "Conversation";
 
-    const name =
-      person?.display_name ||
-      person?.username ||
-      conversation.title ||
-      "Conversation";
+      return name.toLowerCase().includes(query);
+    });
 
-    const preview =
-      conversation.last_message?.content ||
-      "No messages yet";
+    if (!filtered.length) {
+      list.innerHTML = `
+        <div class="wa-empty-list">
+          ${
+            conversations.length
+              ? "No matching conversations found."
+              : "No conversations yet. Start one above."
+          }
+        </div>
+      `;
+      return;
+    }
 
-    return `
-      <button class="secondary conversation-button"
-        type="button"
-        data-conversation-id="${escapeHtml(conversation.id)}">
+    list.innerHTML = filtered.map((conversation) => {
+      const person = conversation.other_user;
 
-        <strong>${escapeHtml(name)}</strong>
-        <span>${escapeHtml(preview)}</span>
-      </button>
-    `;
-  }).join("");
+      const name =
+        person?.display_name ||
+        person?.username ||
+        conversation.title ||
+        "Conversation";
 
-  list.querySelectorAll("[data-conversation-id]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const conversation = conversations.find(
-        item => String(item.id) === button.dataset.conversationId
+      const preview =
+        conversation.last_message?.content ||
+        "No messages yet";
+
+      const initial = escapeHtml(
+        name.charAt(0).toUpperCase()
       );
 
-      if (conversation) openConversation(conversation);
-    });
+      const time = conversation.last_message?.created_at
+        ? new Date(
+            conversation.last_message.created_at
+          ).toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit"
+          })
+        : "";
+
+      return `
+        <button
+          class="wa-chat-row"
+          type="button"
+          data-conversation-id="${escapeHtml(conversation.id)}"
+        >
+          <span class="wa-avatar">${initial}</span>
+
+          <span class="wa-chat-copy">
+            <strong>${escapeHtml(name)}</strong>
+            <small>${escapeHtml(preview)}</small>
+          </span>
+
+          <time>${escapeHtml(time)}</time>
+        </button>
+      `;
+    }).join("");
+
+    list.querySelectorAll("[data-conversation-id]")
+      .forEach((button) => {
+        button.addEventListener("click", () => {
+          const conversation = conversations.find(
+            (item) =>
+              String(item.id) === button.dataset.conversationId
+          );
+
+          if (conversation) {
+            openConversation(conversation);
+          }
+        });
+      });
+  }
+
+  // Search conversations.
+  search.addEventListener("input", () => {
+    renderConversationList(search.value);
   });
+
+  renderConversationList();
 }
 
 let galaxySyncInProgress = false;
