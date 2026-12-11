@@ -207,3 +207,33 @@ body .welcome:has(.wa-chat-shell) > #backBtn {
     min-height: 0;
   }
 }
+
+/* Force Galaxy Chats to fill the entire phone screen */
+body:has(.wa-chat-shell) {
+  margin: 0;
+  overflow: hidden;
+}
+
+body:has(.wa-chat-shell) .welcome {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  max-width: none !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  overflow: hidden !important;
+}
+
+body:has(.wa-chat-shell) .wa-chat-shell {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
