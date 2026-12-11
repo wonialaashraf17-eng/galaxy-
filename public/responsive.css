@@ -263,35 +263,90 @@ body:has(.wa-chat-shell.has-conversation)
 }
 
 
-/* GALAXY THEME ONLY — preserve existing layout and styling */
 
-.wa-new-chat button,
-.wa-composer .wa-send,
-.wa-message.own {
-  background-color: #7020b8 !important;
+/* =========================================
+   GALAXY SPACE THEME
+   Deep space • Purple nebula • Stars
+   ========================================= */
+
+/* Main chat backgrounds */
+.wa-chat-shell,
+.wa-sidebar,
+.wa-thread-panel {
+  background-color: #080511 !important;
   background-image:
-    radial-gradient(circle at 15% 25%, #fff 1px, transparent 2px),
-    radial-gradient(circle at 80% 20%, #e8c5ff 1px, transparent 2px),
-    radial-gradient(circle at 65% 80%, #fff 1px, transparent 2px),
-    linear-gradient(135deg, #31065e, #8626d6 55%, #4a087d) !important;
-  background-size: 47px 43px, 59px 51px, 67px 58px, cover;
+    radial-gradient(circle at 15% 20%, #ffffff 1px, transparent 1.5px),
+    radial-gradient(circle at 75% 15%, #d9a5ff 1px, transparent 1.7px),
+    radial-gradient(circle at 45% 65%, #ffffff 1px, transparent 1.5px),
+    radial-gradient(circle at 88% 80%, #b86cff 1px, transparent 1.7px),
+    radial-gradient(ellipse at 50% 45%, #24103d 0%, #10091e 48%, #080511 100%) !important;
+  background-size:
+    170px 190px,
+    230px 210px,
+    190px 230px,
+    260px 240px,
+    cover !important;
 }
 
-.wa-brand-mark,
-.wa-online-dot {
-  color: #c77aff !important;
-  background-color: #a43cff !important;
+/* Headers and composer */
+.wa-sidebar-header,
+.wa-thread-header,
+.wa-composer {
+  background-color: #130b20 !important;
+  border-color: #38204e !important;
 }
-/* Keep the Galaxy star glowing without a square background */
+
+/* Sent messages: deep purple nebula */
+.wa-message.own {
+  background-color: #35105c !important;
+  background-image:
+    radial-gradient(circle at 18% 25%, #ffffff 1px, transparent 1.6px),
+    radial-gradient(circle at 82% 72%, #dca5ff 1px, transparent 1.7px),
+    linear-gradient(145deg, #481078, #30104f 65%, #1c0a32) !important;
+  background-size: 95px 110px, 130px 120px, cover !important;
+  border: 1px solid #7135a0 !important;
+}
+
+/* Received messages */
+.wa-message:not(.own) {
+  background-color: #171020 !important;
+  border: 1px solid #38204e !important;
+}
+
+/* Purple action buttons */
+.wa-new-chat button,
+.wa-composer .wa-send {
+  background-color: #7625b8 !important;
+  background-image:
+    radial-gradient(circle at 25% 25%, #ffffff 1px, transparent 1.5px),
+    linear-gradient(135deg, #8c32d2, #501080) !important;
+  color: #ffffff !important;
+  border: 1px solid #a75bdf !important;
+  box-shadow: 0 0 12px #8b2cff44 !important;
+}
+
+/* Galaxy star and online indicator */
 .wa-brand-mark {
-  color: #d58aff !important;
+  color: #d9a5ff !important;
   background: transparent !important;
-  text-shadow:
-    0 0 6px #bd45ff,
-    0 0 14px #8b2cff,
-    0 0 22px #7020b8;
+  text-shadow: 0 0 8px #a13cff, 0 0 18px #7020b8;
 }
 
 .wa-online-dot {
   background-color: #bd45ff !important;
+  box-shadow: 0 0 8px #bd45ff;
+}
+
+/* Composer */
+.wa-composer {
+  border-color: #49305e !important;
+}
+
+#waMessageInput {
+  caret-color: #d9a5ff;
+}
+
+/* Reaction accents */
+.wa-reaction.mine {
+  border-color: #a34ce0 !important;
 }
