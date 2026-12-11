@@ -319,16 +319,6 @@ console.log("GALAXY MESSAGE REQUEST:", {
   });
 }
 
-console.error("GALAXY INVALID MESSAGE ID:", {
-  received: req.body?.client_message_id,
-  type: typeof req.body?.client_message_id,
-  bodyKeys: Object.keys(req.body || {})
-});
-    return res.status(400).json({
-      error: "A valid client message ID is required."
-    });
-  }
-
   try {
     const member = await isMember(req.params.id, req.user.id);
 
