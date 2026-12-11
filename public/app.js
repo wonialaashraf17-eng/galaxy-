@@ -973,8 +973,15 @@ async function openConversation(conversation) {
       `;
     }).join("");
 
-    list.scrollTop = list.scrollHeight;
+    requestAnimationFrame(() => {
+  if (list.isConnected) {
+    list.scrollTo({
+      top: list.scrollHeight,
+      behavior: "auto"
+    });
   }
+});
+  
 
   async function refreshMessages() {
     try {
