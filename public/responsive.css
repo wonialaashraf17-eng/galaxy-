@@ -243,3 +243,21 @@ body:has(.wa-chat-shell.has-conversation)
 .welcome > #backBtn {
   display: none !important;
 }
+/* Improve message history scrolling */
+.wa-message-list {
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 32px;
+  scroll-padding-bottom: 32px;
+  overscroll-behavior: contain;
+}
+
+.wa-thread {
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.wa-composer {
+  flex-shrink: 0;
+}
