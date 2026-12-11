@@ -390,3 +390,4 @@ console.log("GALAXY MESSAGE REQUEST:", {
 
 
 module.exports = router;
+module.exports.requireUser = requireUser;
