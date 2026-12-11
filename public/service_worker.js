@@ -117,3 +117,77 @@ self.addEventListener("fetch", (event) => {
     })()
   );
 });
+
+// =====================================
+// GALAXY PUSH NOTIFICATIONS
+// =====================================
+
+self.addEventListener("push", (event) => {
+  event.waitUntil(
+    (async () => {
+      let data = {};
+
+      try {
+        data = event.data ? event.data.json() : {};
+      } catch {
+        data = {
+          body: event.data ? event.data.text() : ""
+        };
+      }
+
+      const title = data.title || "Galaxy";
+      const options = {
+        body: data.body || "You have a new notification.",
+        icon: "/icon.svg",
+        badge: "/icon.svg",
+        tag: data.tag || "galaxy-notification",
+        data: {
+          url: data.url || "/",
+          notificationId: data.notificationId || null
+        }
+      };
+
+      await self.registration.showNotification(
+        title,
+        options
+      );
+    })()
+  );
+});
+
+// =====================================
+// GALAXY NOTIFICATION CLICK
+// =====================================
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+
+  event.waitUntil(
+    (async () => {
+      const targetUrl = new URL(
+        event.notification.data?.url || "/",
+        self.location.origin
+      );
+
+      if (targetUrl.origin !== self.location.origin) {
+        return;
+      }
+
+      const clientsList = await self.clients.matchAll({
+        type: "window",
+        includeUncontrolled: true
+      });
+
+      for (const client of clientsList) {
+        if (new URL(client.url).origin === self.location.origin) {
+          await client.navigate(targetUrl.href);
+          return client.focus();
+        }
+      }
+
+      return self.clients.openWindow(targetUrl.href);
+    })()
+  );
+});
+
+console.log("Galaxy push notification handlers loaded.");
