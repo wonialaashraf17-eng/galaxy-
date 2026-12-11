@@ -301,11 +301,11 @@ console.log("GALAXY MESSAGE REQUEST:", {
 });
   const content = String(req.body.content || "").trim();
   const clientMessageId = String(
-  const clientMessageId = String(
   req.body?.client_message_id ||
   req.body?.clientMessageId ||
   crypto.randomUUID()
 ).trim();
+
 
   if (!content || content.length > 4000) {
     return res.status(400).json({
