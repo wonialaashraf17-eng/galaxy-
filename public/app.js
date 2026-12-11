@@ -442,7 +442,13 @@ async function enablePushNotifications() {
     if (!("Notification" in window)) throw new Error("The Notification API is unavailable.");
 
     showMessage("Registering service worker…");
-    const registration = await navigator.serviceWorker.register("/service_worker.js");
+    const registration = await navigator.serviceWorker.register(
+  "/service_worker.js?v=3",
+  { updateViaCache: "none" }
+);
+
+await registration.update();
+await navigator.serviceWorker.ready;
     await navigator.serviceWorker.ready;
     if (!VAPID_PUBLIC_KEY || /[^A-Za-z0-9_-]/.test(VAPID_PUBLIC_KEY)) {
       throw new Error("The VAPID public key is invalid. Check its configured value.");
