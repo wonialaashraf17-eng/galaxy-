@@ -295,7 +295,11 @@ router.get("/:id/messages", async (req, res) => {
 // Send a text message with duplicate protection.
 router.post("/:id/messages", async (req, res) => {
   const content = String(req.body.content || "").trim();
-  const clientMessageId = String(req.body.client_message_id || "");
+  const clientMessageId = String(
+  req.body?.client_message_id ||
+  req.body?.clientMessageId ||
+  ""
+).trim();
 
   if (!content || content.length > 4000) {
     return res.status(400).json({
