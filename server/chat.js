@@ -1,7 +1,7 @@
 const express = require("express");
 const crypto = require("crypto");
 const pool = require("./database/db");
-
+const { sendPushNotification } = require("./push");
 const router = express.Router();
 const COOKIE_NAME = "galaxy_session";
 
@@ -344,12 +344,36 @@ console.log("GALAXY MESSAGE REQUEST:", {
       ]
     );
 
-    if (result.rows[0]) {
-      return res.status(201).json({
-        message: result.rows[0],
-        duplicate: false
+    
+if (result.rows[0]) {
+  try {
+    const recipients = await pool.query(
+      `SELECT u.id, u.username, u.display_name
+       FROM conversation_members cm
+       JOIN users u ON u.id = cm.user_id
+       WHERE cm.conversation_id = $1
+         AND cm.user_id <> $2`,
+      [req.params.id, req.user.id]
+    );
+
+    for (const recipient of recipients.rows) {
+      await sendPushNotification(recipient.id, {
+        title: `New message from ${req.user.display_name || req.user.username}`,
+        body: content,
+        tag: `galaxy-chat-${req.params.id}`,
+        url: "/"
       });
     }
+  } catch (pushError) {
+    console.error("Chat push notification failed:", pushError.message);
+  }
+
+  return res.status(201).json({
+    message: result.rows[0],
+    duplicate: false
+  });
+}
+
 
     // This ID was already used. Return the original message.
     const existing = await pool.query(
