@@ -357,12 +357,14 @@ if (result.rows[0]) {
     );
 
     for (const recipient of recipients.rows) {
-      await sendPushNotification(recipient.id, {
+      sendPushNotification(recipient.id, {
         title: `New message from ${req.user.display_name || req.user.username}`,
         body: content,
         tag: `galaxy-chat-${req.params.id}`,
         url: "/"
-      });
+}).catch(error => {
+  console.error("Push delivery failed:", error.message);
+});
     }
   } catch (pushError) {
     console.error("Chat push notification failed:", pushError.message);
