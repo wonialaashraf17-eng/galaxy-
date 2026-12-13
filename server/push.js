@@ -1,4 +1,3 @@
-
 const webpush = require("web-push");
 const pool = require("./database/db");
 
