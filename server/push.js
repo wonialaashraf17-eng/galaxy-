@@ -1,7 +1,7 @@
 const webpush = require("web-push");
 const pool = require("./database/db");
 
-const publicKey = process.env.VAPID_PUBLIC_KEY;BF0Q0RT6PdTHDQXuXugvNnBQsKtTvZCwwjDw_Ia1SpUmltqStZpMVpqclhg1Dxbz08Q55GKAY_VGDSFRaoEnvP0
+const publicKey = process.env.VAPID_PUBLIC_KEY;
 const privateKey = process.env.VAPID_PRIVATE_KEY;
 const subject = process.env.VAPID_SUBJECT;
 
