@@ -1,9 +1,20 @@
 const webpush = require("web-push");
 const pool = require("./database/db");
 
-const publicKey = process.env.VAPID_PUBLIC_KEY;
-const privateKey = process.env.VAPID_PRIVATE_KEY;
-const subject = process.env.VAPID_SUBJECT;
+
+const publicKey = (process.env.VAPID_PUBLIC_KEY || "").trim();
+const privateKey = (process.env.VAPID_PRIVATE_KEY || "").trim();
+const subject = (process.env.VAPID_SUBJECT || "").trim();
+
+// Safe diagnostics: never print the actual keys.
+console.log("GALAXY VAPID CHECK:", {
+  publicLength: publicKey.length,
+  publicDecodedBytes: Buffer.from(publicKey, "base64url").length,
+  publicFormatValid: /^[A-Za-z0-9_-]+$/.test(publicKey),
+  privateLength: privateKey.length,
+  privateFormatValid: /^[A-Za-z0-9_-]+$/.test(privateKey)
+});
+
 
 if (!publicKey || !privateKey || !subject) {
   throw new Error("Galaxy VAPID environment variables are missing.");
