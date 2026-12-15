@@ -159,7 +159,7 @@
   }
 
   async function showPersonalizedVideoFeed() {
-    await videoSessionReady;
+      await restoreGalaxySession();
     showScreen("Videos", `<div class="video-feed" id="videoFeed" aria-label="Personalized vertical video feed">
       <div class="video-feed-tabs" role="tablist" aria-label="Video feed">
         <button type="button" role="tab" data-feed-mode="following" aria-selected="${mode === "following"}">Following</button>
