@@ -9,21 +9,48 @@
     return;
   }
 
+  let currentFeed = null;
+  let scrollHandler = null;
+
   window.showVideoFeed = async function (...args) {
+    // Clean up the previous feed controller.
+    if (currentFeed && scrollHandler) {
+      currentFeed.removeEventListener("scroll", scrollHandler);
+    }
+
     await originalShowVideoFeed.apply(this, args);
 
     const feed = document.getElementById("videoFeed");
     if (!feed) return;
 
+    currentFeed = feed;
+
     feed.classList.add("galaxy-horizontal-feed");
-    feed.setAttribute(
-      "aria-label",
-      "Galaxy horizontal video feed"
-    );
+    feed.setAttribute("aria-label", "Galaxy horizontal video feed");
 
-    let soundEnabled = false;
+    // Keep the feed horizontal and allow touch swiping.
+    feed.style.display = "flex";
+    feed.style.flexDirection = "row";
+    feed.style.overflowX = "auto";
+    feed.style.overflowY = "hidden";
+    feed.style.scrollSnapType = "x mandatory";
+    feed.style.touchAction = "pan-x";
 
-    // Create the sound activation button.
+    function updateCards() {
+      feed.querySelectorAll(
+        ".video-card, [data-personalized-video]"
+      ).forEach((card) => {
+        card.style.flex = "0 0 100%";
+        card.style.width = "100%";
+        card.style.minWidth = "100%";
+        card.style.height = "100%";
+        card.style.scrollSnapAlign = "start";
+      });
+    }
+
+    updateCards();
+
+    // Add sound activation button.
     const toolbar = feed.querySelector(".video-feed-toolbar");
 
     if (toolbar && !toolbar.querySelector(".galaxy-sound-enable")) {
@@ -33,100 +60,39 @@
       soundButton.className = "galaxy-sound-enable";
       soundButton.textContent = "♫ Enable sound";
 
-      soundButton.addEventListener("click", async () => {
-        soundEnabled = true;
-
+      soundButton.addEventListener("click", () => {
         feed.querySelectorAll("video").forEach((video) => {
           video.muted = false;
           video.volume = 1;
         });
 
         soundButton.textContent = "♫ Sound enabled";
-
-        const active = getActiveVideo();
-
-        if (active) {
-          try {
-            await active.play();
-          } catch (error) {
-            console.warn("Playback needs another interaction:", error);
-          }
-        }
       });
 
       toolbar.appendChild(soundButton);
     }
 
-    function getActiveVideo() {
-      const cards = [...feed.querySelectorAll("[data-video-card]")];
-
-      if (!cards.length) return null;
-
-      const center = feed.scrollLeft + feed.clientWidth / 2;
-
-      const activeCard = cards.reduce((closest, card) => {
-        const distance = Math.abs(
-          card.offsetLeft + card.offsetWidth / 2 - center
-        );
-
-        return !closest || distance < closest.distance
-          ? { card, distance }
-          : closest;
-      }, null);
-
-      return activeCard?.card.querySelector("video") || null;
-    }
-
-    // Observe active videos.
-    const observer = new IntersectionObserver((entries) => {
-      entries.forEach(async (entry) => {
-        const video = entry.target;
-
-        if (entry.isIntersecting) {
-          video.muted = !soundEnabled;
-
-          try {
-            await video.play();
-          } catch (error) {
-            console.log("Video playback requires interaction.");
-          }
-        } else {
-          video.pause();
-        }
-      });
-    }, {
-      root: feed,
-      threshold: 0.65
-    });
-
-    function observeVideos() {
-      feed.querySelectorAll(".video-card video").forEach((video) => {
-        if (video.dataset.galaxyObserved) return;
-
-        video.dataset.galaxyObserved = "true";
-        video.muted = !soundEnabled;
-        observer.observe(video);
-      });
-    }
-
-    observeVideos();
-
-    // Observe newly uploaded videos too.
-    const mutationObserver = new MutationObserver(observeVideos);
+    // Reapply card sizing when new videos are inserted.
+    const mutationObserver = new MutationObserver(updateCards);
 
     mutationObserver.observe(feed, {
       childList: true,
       subtree: true
     });
 
-    // Pause videos when leaving the feed.
-    window.addEventListener("pagehide", () => {
-      feed.querySelectorAll("video").forEach((video) => {
-        video.pause();
-      });
+    // Keep scrolling responsive.
+    scrollHandler = () => {
+      // The existing feed observer controls video playback.
+    };
 
-      observer.disconnect();
+    feed.addEventListener("scroll", scrollHandler, {
+      passive: true
+    });
+
+    window.addEventListener("pagehide", () => {
       mutationObserver.disconnect();
+      feed.querySelectorAll("video").forEach((video) => video.pause());
     }, { once: true });
   };
 })();
+
