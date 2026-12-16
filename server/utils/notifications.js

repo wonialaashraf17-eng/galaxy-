@@ -1,4 +1,4 @@
-const db = require('../database/db');
+const pool = require("../database/db");
 
 async function createNotification(
   userId,
@@ -6,7 +6,7 @@ async function createNotification(
   type,
   data = {}
 ) {
-  await db.query(
+  await pool.query(
     `
     INSERT INTO notifications (
       user_id,
@@ -14,7 +14,7 @@ async function createNotification(
       type,
       data
     )
-    VALUES ($1,$2,$3,$4)
+    VALUES ($1, $2, $3, $4)
     `,
     [
       userId,
