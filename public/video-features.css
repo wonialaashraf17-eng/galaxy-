@@ -277,3 +277,108 @@ body.video-mode .galaxy-horizontal-feed .video-feed-tabs {
 body.video-mode .galaxy-horizontal-feed .video-feed-toolbar {
   z-index: 31 !important;
 }
+
+/* GALAXY FULL-SCREEN VIDEO MODE */
+
+body.video-mode .welcome > #backBtn,
+body.video-mode .welcome > .eyebrow,
+body.video-mode .welcome > h1 {
+  display: none !important;
+}
+
+body.video-mode .welcome {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+
+body.video-mode #videoFeed.galaxy-horizontal-feed {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  display: flex !important;
+  flex-flow: row nowrap !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  scroll-snap-type: x mandatory !important;
+  scroll-behavior: smooth;
+  touch-action: pan-x !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+body.video-mode #videoFeed .video-card {
+  box-sizing: border-box !important;
+  position: relative !important;
+  flex: 0 0 100vw !important;
+  width: 100vw !important;
+  min-width: 100vw !important;
+  height: 100dvh !important;
+  min-height: 100dvh !important;
+  margin: 0 !important;
+  scroll-snap-align: start !important;
+  overflow: hidden !important;
+}
+
+body.video-mode #videoFeed .video-card video {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+  background: #05050b;
+}
+
+body.video-mode #videoFeed .video-meta {
+  position: absolute !important;
+  left: 16px !important;
+  right: 85px !important;
+  bottom: calc(env(safe-area-inset-bottom) + 25px) !important;
+  z-index: 50 !important;
+  display: block !important;
+  visibility: visible !important;
+  color: white !important;
+}
+
+body.video-mode #videoFeed .video-controls {
+  position: absolute !important;
+  right: 14px !important;
+  bottom: calc(env(safe-area-inset-bottom) + 30px) !important;
+  z-index: 60 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 16px !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+body.video-mode #videoFeed .video-action {
+  display: flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  min-width: 48px !important;
+  min-height: 48px !important;
+  color: white !important;
+  background: rgba(15,15,30,.8) !important;
+}
+
+body.video-mode #videoFeed .video-feed-tabs {
+  position: absolute !important;
+  top: calc(env(safe-area-inset-top) + 12px) !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  z-index: 80 !important;
+}
+
+body.video-mode #videoFeed .video-feed-toolbar {
+  position: absolute !important;
+  top: calc(env(safe-area-inset-top) + 12px) !important;
+  right: 12px !important;
+  z-index: 80 !important;
+}
