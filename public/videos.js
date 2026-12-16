@@ -26,6 +26,12 @@
     currentFeed = feed;
 
     feed.classList.add("galaxy-horizontal-feed");
+const counter = document.createElement("div");
+counter.textContent = "Cards: " +
+  feed.querySelectorAll("[data-personalized-video]").length;
+counter.style.cssText =
+  "position:fixed;top:70px;left:12px;z-index:99999;background:#111;color:#fff;padding:8px 12px;border-radius:8px;font-size:14px;";
+feed.appendChild(counter);
 console.log(
   "Galaxy video cards:",
   feed.querySelectorAll("[data-personalized-video]").length
