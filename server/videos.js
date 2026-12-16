@@ -2,6 +2,7 @@ const express = require("express");
 const crypto = require("crypto");
 const multer = require("multer");
 const pool = require("./database/db");
+const { createNotification } = require("./utils/notifications");
 const { v2: cloudinary } = require("cloudinary");
 const { Readable } = require("stream");
 
@@ -163,21 +164,72 @@ router.post("/", requireUser, (req, res, next) => {
   }
 });
 
+
 router.post("/:id/like", requireUser, async (req, res) => {
-  if (!validId(req.params.id)) return res.status(400).json({ error: "Invalid video." });
+  if (!validId(req.params.id)) {
+    return res.status(400).json({ error: "Invalid video." });
+  }
+
   try {
-    const video = await pool.query("SELECT id FROM videos WHERE id = $1", [req.params.id]);
-    if (!video.rowCount) return res.status(404).json({ error: "Video not found." });
-    const removed = await pool.query("DELETE FROM video_likes WHERE video_id = $1 AND user_id = $2 RETURNING user_id", [req.params.id, req.user.id]);
+    const video = await pool.query(
+      "SELECT id, user_id FROM videos WHERE id = $1",
+      [req.params.id]
+    );
+
+    if (!video.rowCount) {
+      return res.status(404).json({ error: "Video not found." });
+    }
+
+    const removed = await pool.query(
+      `DELETE FROM video_likes
+       WHERE video_id = $1 AND user_id = $2
+       RETURNING user_id`,
+      [req.params.id, req.user.id]
+    );
+
     const liked = !removed.rowCount;
-    if (liked) await pool.query("INSERT INTO video_likes (video_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [req.params.id, req.user.id]);
-    const countResult = await pool.query("SELECT COUNT(*)::int AS count FROM video_likes WHERE video_id = $1", [req.params.id]);
-    res.json({ liked, like_count: countResult.rows[0].count });
+
+    if (liked) {
+      await pool.query(
+        `INSERT INTO video_likes (video_id, user_id)
+         VALUES ($1, $2)
+         ON CONFLICT DO NOTHING`,
+        [req.params.id, req.user.id]
+      );
+
+      // Notify the video creator, but not the creator themselves.
+      if (video.rows[0].user_id !== req.user.id) {
+        try {
+          await createNotification(
+            video.rows[0].user_id,
+            req.user.id,
+            "video_like",
+            {
+              videoId: req.params.id,
+              message: `${req.user.username} liked your video.`
+            }
+          );
+        } catch (notificationError) {
+          console.error("Like notification failed:", notificationError.message);
+        }
+      }
+    }
+
+    const countResult = await pool.query(
+      "SELECT COUNT(*)::int AS count FROM video_likes WHERE video_id = $1",
+      [req.params.id]
+    );
+
+    res.json({
+      liked,
+      like_count: countResult.rows[0].count
+    });
   } catch (error) {
     console.error("Toggle video like failed:", error.message);
     res.status(500).json({ error: "Could not update like." });
   }
 });
+
 
 router.get("/:id/comments", async (req, res) => {
   if (!validId(req.params.id)) return res.status(400).json({ error: "Invalid video." });
@@ -193,17 +245,62 @@ router.get("/:id/comments", async (req, res) => {
   }
 });
 
+
 router.post("/:id/comments", requireUser, async (req, res) => {
-  if (!validId(req.params.id)) return res.status(400).json({ error: "Invalid video." });
+  if (!validId(req.params.id)) {
+    return res.status(400).json({ error: "Invalid video." });
+  }
+
   const content = String(req.body.content || "").trim();
-  if (!content || content.length > 1000) return res.status(400).json({ error: "Comment must be between 1 and 1000 characters." });
+
+  if (!content || content.length > 1000) {
+    return res.status(400).json({
+      error: "Comment must be between 1 and 1000 characters."
+    });
+  }
+
   try {
+    const video = await pool.query(
+      "SELECT id, user_id FROM videos WHERE id = $1",
+      [req.params.id]
+    );
+
+    if (!video.rowCount) {
+      return res.status(404).json({ error: "Video not found." });
+    }
+
     const result = await pool.query(
       `INSERT INTO video_comments (video_id, user_id, content)
-       SELECT v.id, $2, $3 FROM videos v WHERE v.id = $1
-       RETURNING id, video_id, content, created_at`, [req.params.id, req.user.id, content]);
-    if (!result.rowCount) return res.status(404).json({ error: "Video not found." });
-    res.status(201).json({ comment: { ...result.rows[0], username: req.user.username, display_name: req.user.display_name } });
+       VALUES ($1, $2, $3)
+       RETURNING id, video_id, content, created_at`,
+      [req.params.id, req.user.id, content]
+    );
+
+    // Notify the creator, but not when they comment on their own video.
+    if (video.rows[0].user_id !== req.user.id) {
+      try {
+        await createNotification(
+          video.rows[0].user_id,
+          req.user.id,
+          "video_comment",
+          {
+            videoId: req.params.id,
+            commentId: result.rows[0].id,
+            message: `${req.user.username} commented on your video.`
+          }
+        );
+      } catch (notificationError) {
+        console.error("Comment notification failed:", notificationError.message);
+      }
+    }
+
+    res.status(201).json({
+      comment: {
+        ...result.rows[0],
+        username: req.user.username,
+        display_name: req.user.display_name
+      }
+    });
   } catch (error) {
     console.error("Post video comment failed:", error.message);
     res.status(500).json({ error: "Could not post comment." });
