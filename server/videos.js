@@ -2,7 +2,10 @@ const express = require("express");
 const crypto = require("crypto");
 const multer = require("multer");
 const pool = require("./database/db");
-const { createNotification } = require("./utils/notifications.js");
+console.log("Loading notifications utility...");
+const { createNotification } =
+  require("./utils/notifications");
+
 const { v2: cloudinary } = require("cloudinary");
 const { Readable } = require("stream");
 
