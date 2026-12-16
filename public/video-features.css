@@ -159,3 +159,44 @@ body.video-mode .welcome {
     object-fit: contain;
   }
 }
+
+/* GALAXY HORIZONTAL FEED FIX */
+
+body.video-mode {
+  overflow: hidden !important;
+}
+
+body.video-mode .video-feed.galaxy-horizontal-feed {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  display: flex !important;
+  flex-direction: row !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  scroll-snap-type: x mandatory;
+  touch-action: pan-x;
+  -webkit-overflow-scrolling: touch;
+}
+
+.galaxy-horizontal-feed .video-card {
+  box-sizing: border-box !important;
+  flex: 0 0 100vw !important;
+  width: 100vw !important;
+  min-width: 100vw !important;
+  height: 100% !important;
+  min-height: 100% !important;
+  margin: 0 !important;
+  scroll-snap-align: start;
+  overflow: hidden !important;
+  position: relative !important;
+}
+
+.galaxy-horizontal-feed .video-card video {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+  background: #05050b;
+}
