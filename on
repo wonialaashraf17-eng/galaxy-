@@ -1,0 +1,26 @@
+[1mdiff --cc package.json[m
+[1mindex c06b333,0752a6e..0000000[m
+[1m--- a/package.json[m
+[1m+++ b/package.json[m
+[36m@@@ -9,13 -9,11 +9,20 @@@[m
+      "dev": "node --watch server/index.js"[m
+    },[m
+    "dependencies": {[m
+[32m++<<<<<<< HEAD[m
+[32m +    "cloudinary": "^2.7.0",[m
+[32m++=======[m
+[32m+     "dotenv": "^16.4.7",[m
+[32m++>>>>>>> c8db396 (up)[m
+      "express": "^5.1.0",[m
+      "helmet": "^8.1.0",[m
+[31m-     "dotenv": "^16.4.7",[m
+      "pg": "^8.16.3",[m
+      "socket.io": "^4.8.1",[m
+[32m++<<<<<<< HEAD[m
+[32m +    "multer": "^2.0.2",[m
+[32m +    "stripe": "^18.5.0"[m
+[32m++=======[m
+[32m+     "web-push": "^4.0.0"[m
+[32m++>>>>>>> c8db396 (up)[m
+    }[m
+  }[m
