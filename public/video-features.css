@@ -200,3 +200,80 @@ body.video-mode .video-feed.galaxy-horizontal-feed {
   object-fit: contain !important;
   background: #05050b;
 }
+
+/* GALAXY VIDEO FEED - FINAL LAYOUT OVERRIDES */
+
+body.video-mode .video-feed.galaxy-horizontal-feed {
+  z-index: 1000 !important;
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  display: flex !important;
+  flex-direction: row !important;
+  overflow-x: scroll !important;
+  overflow-y: hidden !important;
+  scroll-snap-type: x mandatory !important;
+  touch-action: pan-x !important;
+  -webkit-overflow-scrolling: touch !important;
+}
+
+body.video-mode .video-feed.galaxy-horizontal-feed .video-card {
+  position: relative !important;
+  flex: 0 0 100vw !important;
+  width: 100vw !important;
+  min-width: 100vw !important;
+  height: 100% !important;
+  min-height: 100% !important;
+  overflow: hidden !important;
+  scroll-snap-align: start !important;
+}
+
+body.video-mode .galaxy-horizontal-feed .video-card video {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+  z-index: 1 !important;
+}
+
+body.video-mode .galaxy-horizontal-feed .video-meta {
+  position: absolute !important;
+  left: 16px !important;
+  right: 85px !important;
+  bottom: calc(env(safe-area-inset-bottom) + 25px) !important;
+  z-index: 10 !important;
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+body.video-mode .galaxy-horizontal-feed .video-controls {
+  position: absolute !important;
+  right: 14px !important;
+  bottom: calc(env(safe-area-inset-bottom) + 30px) !important;
+  z-index: 20 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+
+body.video-mode .galaxy-horizontal-feed .video-action {
+  display: flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  position: relative !important;
+  z-index: 21 !important;
+}
+
+body.video-mode .galaxy-horizontal-feed .video-feed-tabs {
+  z-index: 30 !important;
+}
+
+body.video-mode .galaxy-horizontal-feed .video-feed-toolbar {
+  z-index: 31 !important;
+}
