@@ -28,3 +28,4 @@ async function createNotification(
 module.exports = {
   createNotification
 };
+// Galaxy notification utility.
