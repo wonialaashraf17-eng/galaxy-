@@ -26,6 +26,10 @@
     currentFeed = feed;
 
     feed.classList.add("galaxy-horizontal-feed");
+console.log(
+  "Galaxy video cards:",
+  feed.querySelectorAll("[data-personalized-video]").length
+);
     feed.setAttribute("aria-label", "Galaxy horizontal video feed");
 
     // Keep the feed horizontal and allow touch swiping.
