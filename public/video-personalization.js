@@ -2,6 +2,7 @@
 (function () {
   let mode = "popular";
   let feedRequest = 0;
+let playbackObserver = null;
   let activeCommentVideo = null;
 
   const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -97,41 +98,112 @@
     finally { button.disabled = false; }
   }
 
-  function bindCards(feed) {
-    feed.querySelectorAll("[data-personalized-video]").forEach((card) => {
-      const video = card.querySelector("video");
-      video.addEventListener("click", () => video.paused ? video.play().catch(() => {}) : video.pause());
-      card.querySelector("[data-feed-mute]")?.addEventListener("click", (event) => {
-        video.muted = !video.muted; event.currentTarget.querySelector("span").textContent = video.muted ? "♫" : "♪";
-      });
-      card.querySelector("[data-feed-like]")?.addEventListener("click", async (event) => {
-        if (!currentUser) return showAccountForm("login");
-        const button = event.currentTarget; button.disabled = true;
-        try {
-          const result = await apiRequest(`/api/videos/${encodeURIComponent(card.dataset.personalizedVideo)}/like`, { method: "POST" });
-          button.classList.toggle("liked", result.liked); button.querySelector("span").textContent = result.liked ? "♥" : "♡";
-          button.querySelector(".video-action-count").textContent = count(result.like_count);
-        } catch (error) { window.alert(error.message); }
-        finally { button.disabled = false; }
-      });
-      card.querySelector("[data-feed-comments]")?.addEventListener("click", () => openComments(card.dataset.personalizedVideo));
-      card.querySelector("[data-follow]")?.addEventListener("click", (event) => toggleFollow(event.currentTarget, true));
-      card.querySelector("[data-unfollow]")?.addEventListener("click", (event) => toggleFollow(event.currentTarget, false));
-    });
-    if ("IntersectionObserver" in window) {
-      const observer = new IntersectionObserver((entries) => entries.forEach((entry) => {
-        const video = entry.target.querySelector("video");
-        if (entry.isIntersecting) video?.play().catch(() => {}); else video?.pause();
-      }), { root: feed, threshold: 0.65 });
-      feed.querySelectorAll("[data-personalized-video]").forEach((card) => observer.observe(card));
-    }
+  
+function bindCards(feed) {
+  // Remove the previous observer before creating another.
+  if (playbackObserver) {
+    playbackObserver.disconnect();
+    playbackObserver = null;
   }
+
+  feed.querySelectorAll("[data-personalized-video]").forEach((card) => {
+    const video = card.querySelector("video");
+    if (!video) return;
+
+    video.preload = "none";
+
+    video.addEventListener("click", () => {
+      if (video.paused) {
+        video.play().catch(() => {});
+      } else {
+        video.pause();
+      }
+    });
+
+    card.querySelector("[data-feed-mute]")?.addEventListener("click", (event) => {
+      video.muted = !video.muted;
+      event.currentTarget.querySelector("span").textContent =
+        video.muted ? "♫" : "♪";
+    });
+
+    card.querySelector("[data-feed-like]")?.addEventListener("click", async (event) => {
+      if (!currentUser) return showAccountForm("login");
+
+      const button = event.currentTarget;
+      button.disabled = true;
+
+      try {
+        const result = await apiRequest(
+          `/api/videos/${encodeURIComponent(card.dataset.personalizedVideo)}/like`,
+          { method: "POST" }
+        );
+
+        button.classList.toggle("liked", result.liked);
+        button.querySelector("span").textContent = result.liked ? "♥" : "♡";
+        button.querySelector(".video-action-count").textContent =
+          count(result.like_count);
+      } catch (error) {
+        window.alert(error.message);
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    card.querySelector("[data-feed-comments]")?.addEventListener(
+      "click",
+      () => openComments(card.dataset.personalizedVideo)
+    );
+
+    card.querySelector("[data-follow]")?.addEventListener(
+      "click",
+      (event) => toggleFollow(event.currentTarget, true)
+    );
+
+    card.querySelector("[data-unfollow]")?.addEventListener(
+      "click",
+      (event) => toggleFollow(event.currentTarget, false)
+    );
+  });
+
+  if (!("IntersectionObserver" in window)) return;
+
+  playbackObserver = new IntersectionObserver((entries) => {
+    const visible = entries
+      .filter((entry) => entry.isIntersecting)
+      .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+
+    const activeEntry = visible.find(
+      (entry) => entry.intersectionRatio >= 0.75
+    );
+
+    const activeVideo = activeEntry
+      ? activeEntry.target.querySelector("video")
+      : null;
+
+    feed.querySelectorAll("video").forEach((video) => {
+      if (video !== activeVideo) {
+        video.pause();
+      }
+    });
+
+    if (activeVideo && activeVideo.paused) {
+      activeVideo.play().catch(() => {});
+    }
+  }, {
+    root: feed,
+    threshold: [0, 0.5, 0.75, 1]
+  });
+
+  feed.querySelectorAll("[data-personalized-video]").forEach((card) => {
+    playbackObserver.observe(card);
+  });
+}
 
   async function loadFeed(resetScroll = false) {
     const requestId = ++feedRequest;
     const feed = document.getElementById("videoFeed");
     if (!feed) return;
-    const scrollPosition = resetScroll ? 0 : feed.scrollTop;
+    const scrollPosition = resetScroll ? 0 : feed.scrollLeft;
     feed.querySelectorAll(".video-card").forEach((card) => card.remove());
     const loading = document.createElement("section");
     loading.className = "video-card video-empty";
@@ -150,7 +222,7 @@
       }
       feed.insertAdjacentHTML("beforeend", result.videos.map(cardMarkup).join(""));
       bindCards(feed);
-      if (!resetScroll) feed.scrollTop = scrollPosition;
+      if (!resetScroll) feed.scrollLeft = scrollPosition;
     } catch (error) {
       if (requestId !== feedRequest) return;
       loading.innerHTML = `<div class="video-empty-content"><h2>Could not load videos</h2><p>${escape(error.message)}</p><button class="secondary" type="button" id="retryPersonalizedFeed">Try again</button></div>`;
