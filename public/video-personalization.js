@@ -187,7 +187,7 @@
     if (!button) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    showPersonalizedVideoFeed();
+    window.showVideoFeed();
   }, true);
   window.showVideoFeed = showPersonalizedVideoFeed;
 })();
