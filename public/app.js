@@ -82,6 +82,71 @@ if (!db.objectStoreNames.contains("videoFiles")) {
 
   return galaxyDBPromise;
 }
+// =====================================
+// GALAXY OFFLINE VIDEO STORAGE
+// =====================================
+
+async function saveOfflineVideos(mode, videos) {
+  const db = await openGalaxyDB();
+
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction("videos", "readwrite");
+
+    transaction.objectStore("videos").put({
+      mode,
+      videos,
+      savedAt: Date.now()
+    });
+
+    transaction.oncomplete = () => resolve(true);
+    transaction.onerror = () => reject(transaction.error);
+  });
+}
+
+async function getOfflineVideos(mode = "popular") {
+  const db = await openGalaxyDB();
+
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction("videos", "readonly");
+    const request = transaction.objectStore("videos").get(mode);
+
+    request.onsuccess = () => {
+      resolve(request.result?.videos || []);
+    };
+
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function saveOfflineVideoFile(videoId, videoUrl, blob) {
+  const db = await openGalaxyDB();
+
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction("videoFiles", "readwrite");
+
+    transaction.objectStore("videoFiles").put({
+      videoId,
+      videoUrl,
+      blob,
+      savedAt: Date.now()
+    });
+
+    transaction.oncomplete = () => resolve(true);
+    transaction.onerror = () => reject(transaction.error);
+  });
+}
+
+async function getOfflineVideoFile(videoId) {
+  const db = await openGalaxyDB();
+
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction("videoFiles", "readonly");
+    const request = transaction.objectStore("videoFiles").get(videoId);
+
+    request.onsuccess = () => resolve(request.result || null);
+    request.onerror = () => reject(request.error);
+  });
+}
 
 function offlineAccountId() {
   if (!currentUser?.id) {
