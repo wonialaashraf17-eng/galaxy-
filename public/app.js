@@ -31,6 +31,12 @@ const GALAXY_DB_VERSION = 2;
 
 let galaxyDBPromise = null;
 
+
+const GALAXY_DB_NAME = "galaxy_offline";
+const GALAXY_DB_VERSION = 3;
+
+let galaxyDBPromise = null;
+
 function openGalaxyDB() {
   if (galaxyDBPromise) return galaxyDBPromise;
 
@@ -60,20 +66,24 @@ function openGalaxyDB() {
           keyPath: "id"
         });
       }
+
+      if (!db.objectStoreNames.contains("videos")) {
+        db.createObjectStore("videos", {
+          keyPath: "mode"
+        });
+      }
+
+      if (!db.objectStoreNames.contains("videoFiles")) {
+        db.createObjectStore("videoFiles", {
+          keyPath: "videoId"
+        });
+      }
     };
-if (!db.objectStoreNames.contains("videos")) {
-  db.createObjectStore("videos", {
-    keyPath: "mode"
-  });
-}
 
-if (!db.objectStoreNames.contains("videoFiles")) {
-  db.createObjectStore("videoFiles", {
-    keyPath: "videoId"
-  });
-}
+    request.onsuccess = () => {
+      resolve(request.result);
+    };
 
-    request.onsuccess = () => resolve(request.result);
     request.onerror = () => {
       galaxyDBPromise = null;
       reject(request.error);
@@ -82,6 +92,7 @@ if (!db.objectStoreNames.contains("videoFiles")) {
 
   return galaxyDBPromise;
 }
+
 // =====================================
 // GALAXY OFFLINE VIDEO STORAGE
 // =====================================
