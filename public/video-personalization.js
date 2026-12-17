@@ -5,6 +5,49 @@
 let playbackObserver = null;
   let activeCommentVideo = null;
 
+  // =====================================
+  // GALAXY OFFLINE VIDEO DOWNLOADER
+  // =====================================
+
+  async function cacheOfflineVideo(video) {
+    try {
+      if (!video || !video.id || !video.video_url) return;
+
+      // Keep only a small number of downloaded videos.
+      const cached = await getOfflineVideoFile(String(video.id));
+      if (cached) return;
+
+      const response = await fetch(video.video_url, {
+        mode: "cors",
+        credentials: "omit"
+      });
+
+      // Only save complete video files.
+      if (!response.ok || response.status !== 200) return;
+
+      const contentLength = Number(
+        response.headers.get("content-length") || 0
+      );
+
+      // Skip files larger than 20 MB.
+      if (contentLength > 20 * 1024 * 1024) return;
+
+      const blob = await response.blob();
+
+      if (!blob.size || blob.size > 20 * 1024 * 1024) return;
+
+      await saveOfflineVideoFile(
+        String(video.id),
+        video.video_url,
+        blob
+      );
+
+      console.log("Galaxy saved an offline video:", video.id);
+    } catch (error) {
+      console.log("Galaxy video caching skipped:", error.message);
+    }
+  }
+
   const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const count = (value) => {
     const number = Number(value) || 0;
