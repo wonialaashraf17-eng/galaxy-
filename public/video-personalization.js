@@ -242,49 +242,119 @@ function bindCards(feed) {
   });
 }
 
-  async function loadFeed(resetScroll = false) {
-    const requestId = ++feedRequest;
-    const feed = document.getElementById("videoFeed");
-    if (!feed) return;
-    const scrollPosition = resetScroll ? 0 : feed.scrollLeft;
-    feed.querySelectorAll(".video-card").forEach((card) => card.remove());
-    const loading = document.createElement("section");
-    loading.className = "video-card video-empty";
-    loading.innerHTML = '<div class="video-empty-content"><div class="video-empty-icon">✦</div><h2>Loading your Galaxy…</h2><p>Finding videos for this feed.</p></div>';
-    feed.append(loading);
-    try {
-      const result = await apiRequest(`/api/videos?mode=${encodeURIComponent(mode)}`);
+  
+async function loadFeed(resetScroll = false) {
+  const requestId = ++feedRequest;
+  const feed = document.getElementById("videoFeed");
+  if (!feed) return;
 
-// Save video information for offline browsing.
-await saveOfflineVideos(mode, result.videos || []);
+  const scrollPosition = resetScroll ? 0 : feed.scrollLeft;
 
-// Download up to 3 videos in the background.
-if (navigator.onLine && Array.isArray(result.videos)) {
-  (async () => {
-    for (const video of result.videos.slice(0, 3)) {
-      await cacheOfflineVideo(video);
+  feed.querySelectorAll(".video-card").forEach((card) => card.remove());
+
+  const loading = document.createElement("section");
+  loading.className = "video-card video-empty";
+  loading.innerHTML = `
+    <div class="video-empty-content">
+      <div class="video-empty-icon">✦</div>
+      <h2>Loading your Galaxy…</h2>
+      <p>Finding videos for this feed.</p>
+    </div>`;
+  feed.append(loading);
+
+  try {
+    let videos = [];
+    let signedIn = Boolean(currentUser);
+
+    if (navigator.onLine) {
+      const result = await apiRequest(
+        `/api/videos?mode=${encodeURIComponent(mode)}`
+      );
+
+      videos = result.videos || [];
+      signedIn = result.signed_in;
+
+      await saveOfflineVideos(mode, videos);
+
+      // Cache up to 3 videos in the background.
+      (async () => {
+        for (const video of videos.slice(0, 3)) {
+          await cacheOfflineVideo(video);
+        }
+      })();
+    } else {
+      videos = await getOfflineVideos(mode);
+
+      // Following and Recent may not have been cached.
+      if (!videos.length && mode !== "popular") {
+        videos = await getOfflineVideos("popular");
+      }
     }
-  })();
+
+    if (requestId !== feedRequest || !feed.isConnected) return;
+
+    loading.remove();
+
+    if (!videos.length) {
+      feed.insertAdjacentHTML("beforeend", `
+        <section class="video-card video-empty">
+          <div class="video-empty-content">
+            <div class="video-empty-icon">✦</div>
+            <h2>No saved videos yet</h2>
+            <p>Connect to the internet and browse videos first. Galaxy can then save some for offline viewing.</p>
+          </div>
+        </section>`);
+      return;
+    }
+
+    feed.insertAdjacentHTML(
+      "beforeend",
+      videos.map(cardMarkup).join("")
+    );
+
+    bindCards(feed);
+
+    // Restore saved video files when offline.
+    if (!navigator.onLine) {
+      const cards = feed.querySelectorAll(
+        "[data-personalized-video]"
+      );
+
+      for (const card of cards) {
+        const video = card.querySelector("video");
+        const videoId = card.dataset.personalizedVideo;
+
+        if (!video || !videoId) continue;
+
+        const saved = await getOfflineVideoFile(String(videoId));
+
+        if (saved?.blob) {
+          video.src = URL.createObjectURL(saved.blob);
+          video.load();
+        } else {
+          video.poster = "";
+        }
+      }
+    }
+
+    if (!resetScroll) feed.scrollLeft = scrollPosition;
+
+  } catch (error) {
+    if (requestId !== feedRequest) return;
+
+    loading.innerHTML = `
+      <div class="video-empty-content">
+        <h2>Could not load videos</h2>
+        <p>${escape(error.message)}</p>
+        <button class="secondary" type="button"
+          id="retryPersonalizedFeed">Try again</button>
+      </div>`;
+
+    document.getElementById("retryPersonalizedFeed")
+      ?.addEventListener("click", () => loadFeed(true));
+  }
 }
 
-      if (requestId !== feedRequest || !feed.isConnected) return;
-      loading.remove();
-      if (!result.videos?.length) {
-        const title = mode === "following" ? (result.signed_in ? "Your Following feed is ready" : "Log in to see Following") : "No videos yet";
-        const message = mode === "following" && result.signed_in ? "Follow creators from Popular to see their new videos here." : "Try another feed or come back when creators share videos.";
-        feed.insertAdjacentHTML("beforeend", `<section class="video-card video-empty"><div class="video-empty-content"><div class="video-empty-icon">✦</div><h2>${title}</h2><p>${message}</p>${mode === "following" && !result.signed_in ? '<button type="button" class="primary-button" id="personalizedLogin">Log in</button>' : ""}</div></section>`);
-        document.getElementById("personalizedLogin")?.addEventListener("click", () => showAccountForm("login"));
-        return;
-      }
-      feed.insertAdjacentHTML("beforeend", result.videos.map(cardMarkup).join(""));
-      bindCards(feed);
-      if (!resetScroll) feed.scrollLeft = scrollPosition;
-    } catch (error) {
-      if (requestId !== feedRequest) return;
-      loading.innerHTML = `<div class="video-empty-content"><h2>Could not load videos</h2><p>${escape(error.message)}</p><button class="secondary" type="button" id="retryPersonalizedFeed">Try again</button></div>`;
-      document.getElementById("retryPersonalizedFeed")?.addEventListener("click", () => loadFeed(true));
-    }
-  }
 
   async function showPersonalizedVideoFeed() {
       await restoreGalaxySession();
