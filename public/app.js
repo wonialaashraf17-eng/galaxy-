@@ -1317,6 +1317,13 @@ console.log("Galaxy homepage buttons connected.");
 // RESTORE GALAXY LOGIN SESSION
 // =====================================
 
-document.addEventListener("DOMContentLoaded", () => {
-  restoreGalaxySession();
+document.addEventListener("DOMContentLoaded", async () => {
+  if (!navigator.onLine) {
+    if (typeof window.showVideoFeed === "function") {
+      await window.showVideoFeed();
+    }
+    return;
+  }
+
+  await restoreGalaxySession();
 });
