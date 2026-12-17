@@ -1,11 +1,32 @@
 
-const CACHE_NAME = "galaxy-v3";
+const CACHE_NAME = "galaxy-v4";
 
 const APP_FILES = [
   "/",
-  "/manifest.webmanifest",
+  "/manifest.json",
   "/icon.svg",
-  "/app.js"
+
+  // Stylesheets
+  "/styles.css",
+  "/back-arrow.css",
+  "/video-features.css",
+  "/video-feed-tabs.css",
+  "/creator-profiles.css",
+  "/chat-features.css",
+  "/chat-stability.css?v=2",
+  "/chat-composer.css?v=1",
+  "/responsive.css",
+  "/galaxy-videos.css?v=1",
+
+  // Application scripts
+  "/app.js?v=3",
+  "/chat-stability.js?v=2",
+  "/chat-features.js?v=1",
+  "/video-personalization.js?v=2",
+  "/videos.js?v=2",
+  "/community.js?v=1",
+  "/video-playback.js",
+  "/notifications.js"
 ];
 
 self.addEventListener("install", (event) => {
