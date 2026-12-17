@@ -254,6 +254,19 @@ function bindCards(feed) {
     feed.append(loading);
     try {
       const result = await apiRequest(`/api/videos?mode=${encodeURIComponent(mode)}`);
+
+// Save video information for offline browsing.
+await saveOfflineVideos(mode, result.videos || []);
+
+// Download up to 3 videos in the background.
+if (navigator.onLine && Array.isArray(result.videos)) {
+  (async () => {
+    for (const video of result.videos.slice(0, 3)) {
+      await cacheOfflineVideo(video);
+    }
+  })();
+}
+
       if (requestId !== feedRequest || !feed.isConnected) return;
       loading.remove();
       if (!result.videos?.length) {
