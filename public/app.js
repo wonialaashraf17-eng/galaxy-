@@ -27,7 +27,7 @@ async function restoreGalaxySession() {
 // =====================================
 
 const GALAXY_DB_NAME = "galaxy_offline";
-const GALAXY_DB_VERSION = 1;
+const GALAXY_DB_VERSION = 2;
 
 let galaxyDBPromise = null;
 
@@ -61,6 +61,17 @@ function openGalaxyDB() {
         });
       }
     };
+if (!db.objectStoreNames.contains("videos")) {
+  db.createObjectStore("videos", {
+    keyPath: "mode"
+  });
+}
+
+if (!db.objectStoreNames.contains("videoFiles")) {
+  db.createObjectStore("videoFiles", {
+    keyPath: "videoId"
+  });
+}
 
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => {
