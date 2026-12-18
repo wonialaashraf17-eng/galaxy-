@@ -42,3 +42,24 @@ body.video-mode .welcome:has(.video-feed) > #backBtn.back-arrow,
     left: max(10px, env(safe-area-inset-left));
   }
 }
+
+/* GALAXY VIDEO BACK BUTTON VISIBILITY */
+
+body.video-mode .welcome > #backBtn.back-arrow {
+  position: fixed !important;
+  top: max(12px, env(safe-area-inset-top)) !important;
+  left: max(10px, env(safe-area-inset-left)) !important;
+  z-index: 6001 !important;
+
+  width: 40px !important;
+  height: 40px !important;
+  min-height: 40px !important;
+
+  display: grid !important;
+  place-items: center !important;
+
+  color: white !important;
+  background: rgba(30,30,45,.95) !important;
+  border: 1px solid rgba(255,255,255,.25) !important;
+  border-radius: 50% !important;
+}
