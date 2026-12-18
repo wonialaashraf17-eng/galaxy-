@@ -26,7 +26,6 @@
     currentFeed = feed;
 
     feed.classList.add("galaxy-horizontal-feed");
-const counter = document.createElement("div");
 counter.textContent = "Cards: " +
   feed.querySelectorAll("[data-personalized-video]").length;
 counter.style.cssText =
