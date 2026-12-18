@@ -382,3 +382,16 @@ body.video-mode #videoFeed .video-feed-toolbar {
   right: 12px !important;
   z-index: 80 !important;
 }
+
+/* GALAXY FASTER HORIZONTAL SWIPING */
+
+body.video-mode #videoFeed.galaxy-horizontal-feed {
+  scroll-behavior: auto !important;
+  scroll-snap-type: x mandatory !important;
+  -webkit-overflow-scrolling: touch !important;
+  touch-action: pan-x !important;
+}
+
+body.video-mode #videoFeed .video-card {
+  scroll-snap-stop: normal !important;
+}
