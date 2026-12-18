@@ -297,104 +297,105 @@ body.video-mode .welcome {
   overflow: hidden !important;
 }
 
-body.video-mode #videoFeed.galaxy-horizontal-feed {
+
+/* =====================================
+   GALAXY HEADER + VIDEO SCREEN FIX
+   ===================================== */
+
+body.video-mode .welcome:has(.galaxy-video-header) {
   position: fixed !important;
   inset: 0 !important;
-  width: 100vw !important;
+
+  width: 100% !important;
+  height: 100vh !important;
   height: 100dvh !important;
+
+  display: flex !important;
+  flex-direction: column !important;
+
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+
+/* Header occupies only the space it needs */
+body.video-mode .galaxy-video-header {
+  position: relative !important;
+  flex: 0 0 auto !important;
+  width: 100% !important;
+  z-index: 5000 !important;
+}
+
+/* Feed uses all remaining screen space */
+body.video-mode #videoFeed {
+  position: relative !important;
+  inset: auto !important;
+
+  flex: 1 1 0 !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+
   display: flex !important;
   flex-flow: row nowrap !important;
+
   overflow-x: auto !important;
   overflow-y: hidden !important;
+
   scroll-snap-type: x mandatory !important;
-  scroll-behavior: smooth;
+  scroll-behavior: auto !important;
   touch-action: pan-x !important;
-  -webkit-overflow-scrolling: touch;
+
+  -webkit-overflow-scrolling: touch !important;
 }
 
+/* Each video fills the available feed height */
 body.video-mode #videoFeed .video-card {
-  box-sizing: border-box !important;
   position: relative !important;
-  flex: 0 0 100vw !important;
-  width: 100vw !important;
-  min-width: 100vw !important;
-  height: 100dvh !important;
-  min-height: 100dvh !important;
+
+  flex: 0 0 100% !important;
+  width: 100% !important;
+  min-width: 100% !important;
+
+  height: 100% !important;
+  min-height: 0 !important;
+
   margin: 0 !important;
-  scroll-snap-align: start !important;
+  box-sizing: border-box !important;
+
   overflow: hidden !important;
+  scroll-snap-align: start !important;
 }
 
+/* Fill the video area */
 body.video-mode #videoFeed .video-card video {
   position: absolute !important;
   inset: 0 !important;
+
   width: 100% !important;
   height: 100% !important;
-  object-fit: contain !important;
+
+  object-fit: cover !important;
   background: #05050b;
 }
 
+/* Preserve creator information */
 body.video-mode #videoFeed .video-meta {
-  position: absolute !important;
-  left: 16px !important;
-  right: 85px !important;
-  bottom: calc(env(safe-area-inset-bottom) + 25px) !important;
+  bottom: calc(env(safe-area-inset-bottom) + 20px) !important;
   z-index: 50 !important;
-  display: block !important;
-  visibility: visible !important;
-  color: white !important;
 }
 
+/* Preserve action buttons */
 body.video-mode #videoFeed .video-controls {
-  position: absolute !important;
-  right: 14px !important;
-  bottom: calc(env(safe-area-inset-bottom) + 30px) !important;
+  bottom: calc(env(safe-area-inset-bottom) + 25px) !important;
   z-index: 60 !important;
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 16px !important;
-  visibility: visible !important;
-  opacity: 1 !important;
 }
 
-body.video-mode #videoFeed .video-action {
-  display: flex !important;
-  visibility: visible !important;
-  opacity: 1 !important;
-  pointer-events: auto !important;
-  min-width: 48px !important;
-  min-height: 48px !important;
-  color: white !important;
-  background: rgba(15,15,30,.8) !important;
+/* Keep back button visible */
+body.video-mode .welcome:has(.galaxy-video-header) > #backBtn {
+  position: fixed !important;
+  z-index: 6000 !important;
 }
 
-body.video-mode #videoFeed .video-feed-tabs {
-  position: absolute !important;
-  top: calc(env(safe-area-inset-top) + 12px) !important;
-  left: 50% !important;
-  transform: translateX(-50%) !important;
-  z-index: 80 !important;
-}
-
-body.video-mode #videoFeed .video-feed-toolbar {
-  position: absolute !important;
-  top: calc(env(safe-area-inset-top) + 12px) !important;
-  right: 12px !important;
-  z-index: 80 !important;
-}
-
-/* GALAXY FASTER HORIZONTAL SWIPING */
-
-body.video-mode #videoFeed.galaxy-horizontal-feed {
-  scroll-behavior: auto !important;
-  scroll-snap-type: x mandatory !important;
-  -webkit-overflow-scrolling: touch !important;
-  touch-action: pan-x !important;
-}
-
-body.video-mode #videoFeed .video-card {
-  scroll-snap-stop: normal !important;
-}
 
 /* GALAXY COMPACT PERSISTENT VIDEO HEADER */
 
