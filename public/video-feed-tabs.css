@@ -7,3 +7,193 @@
 .video-follow-button.following { border-color:rgba(137,240,208,.48); color:#bdf7e7; }
 .video-follow-button:disabled { opacity:.65; cursor:wait; }
 @media(max-width:520px){.video-feed-tabs{top:max(14px,env(safe-area-inset-top));}.video-feed-tabs button{padding:7px 9px}.video-meta{right:76px}}
+/* =====================================
+   GALAXY RESPONSIVE VIDEO HEADER
+   ===================================== */
+
+.galaxy-video-header {
+  display: grid !important;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    "brand actions"
+    "tabs tabs";
+
+  align-items: center;
+  gap: 12px;
+
+  padding: 14px 16px;
+  width: 100%;
+  box-sizing: border-box;
+
+  background: #090711;
+}
+
+/* Galaxy logo */
+.galaxy-video-brand {
+  grid-area: brand;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  color: white;
+  white-space: nowrap;
+}
+
+/* Popular / Following / Recent */
+.galaxy-video-navigation {
+  grid-area: tabs;
+
+  display: flex !important;
+  justify-content: center;
+  align-items: center;
+
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+/* Individual feed tabs */
+.galaxy-video-navigation button {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+
+  padding: 10px 8px;
+  border: none;
+  border-radius: 12px;
+
+  background: transparent;
+  color: #cfcbd8;
+  font-size: 14px;
+  font-weight: 600;
+
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* Selected tab */
+.galaxy-video-navigation button[aria-selected="true"] {
+  background: #30253f;
+  color: #ffffff;
+}
+
+/* Post button container */
+.galaxy-video-post {
+  grid-area: actions;
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Post button */
+.galaxy-video-post button {
+  min-height: 42px;
+  padding: 10px 16px;
+
+  border: 0;
+  border-radius: 14px;
+
+  background: linear-gradient(
+    135deg,
+    #a56bf2,
+    #dc94df
+  );
+
+  color: #1b1024;
+  font-size: 14px;
+  font-weight: 700;
+
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* Sound button */
+#galaxyEnableSound {
+  grid-column: 2;
+  grid-row: 2;
+
+  justify-self: end;
+
+  min-height: 40px;
+  padding: 8px 12px;
+
+  border: 1px solid #51465e;
+  border-radius: 14px;
+
+  background: #24202e;
+  color: white;
+  font-size: 13px;
+
+  cursor: pointer;
+}
+
+/* =====================================
+   SMALL MOBILE SCREENS
+   ===================================== */
+
+@media (max-width: 600px) {
+
+  .galaxy-video-header {
+    grid-template-columns: 1fr auto;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .galaxy-video-brand {
+    font-size: 18px;
+    letter-spacing: 1px;
+  }
+
+  .galaxy-video-navigation {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    gap: 4px;
+  }
+
+  .galaxy-video-navigation button {
+    font-size: 13px;
+    padding: 10px 4px;
+  }
+
+  #galaxyEnableSound {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+  }
+
+  .galaxy-video-post {
+    grid-column: 2;
+    grid-row: 2;
+  }
+}
+body:has(.galaxy-video-header) #backBtn {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 100;
+}
+
+body:has(.galaxy-video-header)
+.galaxy-video-brand {
+  padding-left: 50px;
+}
+.galaxy-video-navigation button,
+.galaxy-video-post button,
+#galaxyEnableSound {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 0.2s ease,
+    transform 0.2s ease;
+}
+
+.galaxy-video-navigation button:active,
+.galaxy-video-post button:active,
+#galaxyEnableSound:active {
+  transform: scale(0.96);
+}
+
+.galaxy-video-navigation button:focus-visible,
+.galaxy-video-post button:focus-visible,
+#galaxyEnableSound:focus-visible {
+  outline: 2px solid #c994ff;
+  outline-offset: 3px;
+}
