@@ -394,6 +394,11 @@ async function showPersonalizedVideoFeed() {
           ? '<button type="button" id="personalizedPost">＋ Post</button>'
           : '<button type="button" id="personalizedLoginTop">Log in</button>'}
       </div>
+<button type="button"
+  id="galaxyEnableSound"
+  class="galaxy-enable-sound">
+  ♫ Sound
+</button>
     </header>
 
     <div class="video-feed"
