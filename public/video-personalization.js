@@ -1,7 +1,8 @@
 /* Personalized Galaxy video feed: Following, Popular and Recent. */
 (function () {
   let mode = "popular";
-  let feedRequest = 0;
+let feedRequest = 0;
+let soundEnabled = false;
 let playbackObserver = null;
   let activeCommentVideo = null;
 
@@ -152,6 +153,7 @@ function bindCards(feed) {
   feed.querySelectorAll("[data-personalized-video]").forEach((card) => {
     const video = card.querySelector("video");
     if (!video) return;
+ video.muted = !soundEnabled;
 
     video.preload = "none";
 
@@ -414,7 +416,25 @@ async function showPersonalizedVideoFeed() {
   document.body.classList.add("video-mode");
 
   ensureDialogs();
+const soundButton = document.getElementById("galaxyEnableSound");
 
+soundButton?.addEventListener("click", async () => {
+  soundEnabled = !soundEnabled;
+
+  soundButton.textContent = soundEnabled
+    ? "♫ Sound on"
+    : "♫ Sound";
+
+  const videos = document.querySelectorAll("#videoFeed video");
+
+  videos.forEach((video) => {
+    video.muted = !soundEnabled;
+
+    if (soundEnabled) {
+      video.play().catch(() => {});
+    }
+  });
+});
   document.querySelectorAll("[data-feed-mode]").forEach((button) => {
     button.addEventListener("click", () => {
       mode = button.dataset.feedMode;
