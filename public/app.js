@@ -291,7 +291,7 @@ function escapeHtml(value) {
 function showScreen(title, content) {
   document.body.classList.remove("video-mode");
   welcome.innerHTML = `
-    <button id="backBtn" class="secondary" type="button">← Back</button>
+    <button id="backBtn" class="secondary back-arrow" type="button" aria-label="Go back">←</button>
     <p class="eyebrow">GALAXY</p>
     <h1>${escapeHtml(title)}</h1>
     ${content}
