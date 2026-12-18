@@ -366,43 +366,88 @@ async function showPersonalizedVideoFeed() {
 
   showScreen("Videos", `
     <header class="galaxy-video-header">
-      <div class="galaxy-video-brand">GALAXY</div>
 
-      <nav class="galaxy-video-navigation"
-           role="tablist"
-           aria-label="Video feeds">
+  <div class="galaxy-floating-top">
 
-        <button type="button" role="tab"
-          data-feed-mode="popular"
-          aria-selected="${mode === "popular"}">
-          Popular
-        </button>
+    <button
+      id="galaxyVideoClose"
+      class="galaxy-circle-btn"
+      type="button"
+      aria-label="Close video">
+      ✕
+    </button>
 
-        <button type="button" role="tab"
-          data-feed-mode="following"
-          aria-selected="${mode === "following"}">
-          Following
-        </button>
+    <div class="galaxy-top-actions">
 
-        <button type="button" role="tab"
-          data-feed-mode="recent"
-          aria-selected="${mode === "recent"}">
-          Recent
-        </button>
-      </nav>
+      <button
+        id="galaxyVideoMore"
+        class="galaxy-circle-btn"
+        type="button"
+        aria-label="More options"
+        aria-expanded="false">
+        ⋮
+      </button>
 
-      <div class="galaxy-video-post">
-  ${currentUser
-    ? '<button type="button" id="personalizedPost">＋ Post</button>'
-    : '<button type="button" id="personalizedLoginTop">Log in</button>'}
-</div>
+      <button
+        id="galaxyVideoDownload"
+        class="galaxy-circle-btn"
+        type="button"
+        aria-label="Download video">
+        ↓
+      </button>
 
-<button
-  type="button"
-  id="galaxyEnableSound"
-  class="galaxy-enable-sound">
-  ♫ Sound
-</button>
+      <button
+        id="galaxyVideoShare"
+        class="galaxy-share-btn"
+        type="button">
+        Share
+      </button>
+
+    </div>
+
+  </div>
+
+  <nav
+    class="galaxy-video-navigation"
+    role="tablist"
+    aria-label="Video feeds">
+
+    <button type="button" role="tab"
+      data-feed-mode="popular"
+      aria-selected="${mode === "popular"}">
+      Popular
+    </button>
+
+    <button type="button" role="tab"
+      data-feed-mode="following"
+      aria-selected="${mode === "following"}">
+      Following
+    </button>
+
+    <button type="button" role="tab"
+      data-feed-mode="recent"
+      aria-selected="${mode === "recent"}">
+      Recent
+    </button>
+
+  </nav>
+
+  <div
+    id="galaxyVideoMenu"
+    class="galaxy-video-menu"
+    hidden>
+
+    ${currentUser
+      ? '<button id="personalizedPost" type="button">＋ Post video</button>'
+      : '<button id="personalizedLoginTop" type="button">Log in</button>'}
+
+    <button
+      type="button"
+      id="galaxyEnableSound">
+      ♫ Enable sound
+    </button>
+
+  </div>
 
 </header>
 
@@ -414,6 +459,123 @@ async function showPersonalizedVideoFeed() {
   `);
 
   document.body.classList.add("video-mode");
+// GALAXY FLOATING VIDEO CONTROLS
+
+const videoFeed = document.getElementById("videoFeed");
+
+function getActiveGalaxyVideo() {
+  if (!videoFeed) return null;
+
+  const cards = [
+    ...videoFeed.querySelectorAll("[data-personalized-video]")
+  ];
+
+  if (!cards.length) return null;
+
+  const feedRect = videoFeed.getBoundingClientRect();
+  const centreX = feedRect.left + feedRect.width / 2;
+
+  return cards.find((card) => {
+    const rect = card.getBoundingClientRect();
+    return rect.left <= centreX && rect.right >= centreX;
+  }) || cards[0];
+}
+
+// Close video
+document.getElementById("galaxyVideoClose")
+  ?.addEventListener("click", () => {
+    window.location.reload();
+  });
+
+// More options
+const moreButton = document.getElementById("galaxyVideoMore");
+const moreMenu = document.getElementById("galaxyVideoMenu");
+
+moreButton?.addEventListener("click", () => {
+  moreMenu.hidden = !moreMenu.hidden;
+  moreButton.setAttribute(
+    "aria-expanded",
+    String(!moreMenu.hidden)
+  );
+});
+
+// Share currently visible video
+document.getElementById("galaxyVideoShare")
+  ?.addEventListener("click", async () => {
+    const card = getActiveGalaxyVideo();
+    if (!card) return;
+
+    const video = card.querySelector("video");
+    if (!video?.src) return;
+
+    const shareData = {
+      title: "Watch this video on Galaxy",
+      url: new URL(video.src, location.href).href
+    };
+
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+      } else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareData.url);
+        alert("Video link copied!");
+      } else {
+        window.prompt("Copy video link:", shareData.url);
+      }
+    } catch (error) {
+      if (error.name !== "AbortError") {
+        console.error("Video sharing failed:", error);
+      }
+    }
+  });
+
+// Download current video
+document.getElementById("galaxyVideoDownload")
+  ?.addEventListener("click", () => {
+    const card = getActiveGalaxyVideo();
+    const video = card?.querySelector("video");
+    if (!video?.src) return;
+
+    const url = new URL(video.src, location.href);
+
+    if (
+      url.origin !== location.origin &&
+      url.protocol !== "blob:"
+    ) {
+      alert("Direct download is unavailable for this video.");
+      return;
+    }
+
+    const link = document.createElement("a");
+    link.href = url.href;
+    link.download = "galaxy-video.mp4";
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  });
+
+// Sound
+document.getElementById("galaxyEnableSound")
+  ?.addEventListener("click", async (event) => {
+    const card = getActiveGalaxyVideo();
+    const video = card?.querySelector("video");
+    if (!video) return;
+
+    video.muted = !video.muted;
+
+    event.currentTarget.textContent =
+      video.muted ? "♫ Enable sound" : "♫ Mute sound";
+
+    if (!video.muted) {
+      try {
+        await video.play();
+      } catch (error) {
+        console.warn("Could not start playback:", error);
+      }
+    }
+  });
+
 
   ensureDialogs();
 const soundButton = document.getElementById("galaxyEnableSound");
