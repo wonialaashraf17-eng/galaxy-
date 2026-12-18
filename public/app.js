@@ -27,12 +27,6 @@ async function restoreGalaxySession() {
 // =====================================
 
 const GALAXY_DB_NAME = "galaxy_offline";
-const GALAXY_DB_VERSION = 2;
-
-let galaxyDBPromise = null;
-
-
-const GALAXY_DB_NAME = "galaxy_offline";
 const GALAXY_DB_VERSION = 3;
 
 let galaxyDBPromise = null;
