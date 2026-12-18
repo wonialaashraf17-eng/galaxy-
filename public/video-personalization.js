@@ -390,48 +390,20 @@ async function showPersonalizedVideoFeed() {
       </nav>
 
       <div class="galaxy-video-post">
-        ${currentUser
-          ? '<button type="button" id="personalizedPost">＋ Post</button>'
+  ${currentUser
+    ? '<button type="button" id="personalizedPost">＋ Post</button>'
+    : '<button type="button" id="personalizedLoginTop">Log in</button>'}
+</div>
 
-document.getElementById("galaxyEnableSound")
-  ?.addEventListener("click", async (event) => {
-    const button = event.currentTarget;
-
-    const feed = document.getElementById("videoFeed");
-    if (!feed) return;
-
-    const videos = [...feed.querySelectorAll("video")];
-
-    const activeVideo = videos.find((video) => {
-      const rect = video.getBoundingClientRect();
-
-      return rect.width > 0 &&
-        rect.height > 0 &&
-        rect.left < window.innerWidth &&
-        rect.right > 0;
-    });
-
-    if (!activeVideo) return;
-
-    activeVideo.muted = false;
-    activeVideo.volume = 1;
-
-    try {
-      await activeVideo.play();
-      button.textContent = "♫ Sound enabled";
-    } catch (error) {
-      button.textContent = "Tap video for sound";
-    }
-  });
-
-          : '<button type="button" id="personalizedLoginTop">Log in</button>'}
-      </div>
-<button type="button"
+<button
+  type="button"
   id="galaxyEnableSound"
   class="galaxy-enable-sound">
   ♫ Sound
 </button>
-    </header>
+
+</header>
+
 
     <div class="video-feed"
          id="videoFeed"
