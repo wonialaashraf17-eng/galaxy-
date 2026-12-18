@@ -422,9 +422,10 @@ function showSignedInScreen() {
     `
   );
 
-  document.getElementById("profileVideosBtn").addEventListener("click", () => {
+  document.getElementById("profileVideosBtn").onclick = function () {
+  console.log("Galaxy: Opening personalized feed");
   window.showVideoFeed();
-});
+};
   document.getElementById("profileChatsBtn").addEventListener("click", loadChats);
   document.getElementById("enableNotificationsBtn").addEventListener("click", enablePushNotifications);
   document.getElementById("logoutBtn").addEventListener("click", async () => {
