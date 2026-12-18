@@ -512,3 +512,145 @@ body.video-mode .galaxy-video-header {
   font-weight: 700;
   white-space: nowrap;
 }
+
+/* =====================================
+   GALAXY FINAL MOBILE VIDEO HEADER
+   ===================================== */
+
+body.video-mode .galaxy-video-header {
+  position: relative !important;
+  top: auto;
+  left: auto;
+  right: auto;
+  z-index: 5000;
+
+  width: 100%;
+  box-sizing: border-box;
+
+  display: grid !important;
+
+  grid-template-columns: 1fr auto;
+
+  grid-template-areas:
+    "brand brand"
+    "sound post"
+    "tabs tabs";
+
+  align-items: center;
+  gap: 10px;
+
+  padding: max(12px, env(safe-area-inset-top)) 12px 12px;
+
+  background: rgba(5, 5, 15, 0.96);
+  border-bottom: 1px solid rgba(255,255,255,.12);
+}
+
+/* Logo */
+.galaxy-video-brand {
+  grid-area: brand;
+  padding-left: 54px;
+
+  color: white;
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: 2px;
+}
+
+/* Sound */
+#galaxyEnableSound {
+  grid-area: sound;
+  justify-self: start;
+
+  min-height: 42px;
+  padding: 9px 15px;
+
+  border: 1px solid rgba(255,255,255,.2);
+  border-radius: 18px;
+
+  background: #24202e;
+  color: white;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* Post */
+.galaxy-video-post {
+  grid-area: post;
+  justify-self: end;
+}
+
+.galaxy-video-post button {
+  min-height: 42px;
+  padding: 10px 17px;
+
+  border: 0;
+  border-radius: 18px;
+
+  background: linear-gradient(120deg, #a78bfa, #e9a0dc);
+  color: #171020;
+  font-weight: 800;
+}
+
+/* Feed navigation */
+.galaxy-video-navigation {
+  grid-area: tabs;
+
+  display: flex !important;
+  width: 100%;
+  justify-content: space-around;
+  align-items: center;
+  gap: 5px;
+}
+
+.galaxy-video-navigation button {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+
+  padding: 9px 5px;
+
+  border: 0;
+  border-radius: 13px;
+
+  background: transparent;
+  color: #d0cbd9;
+
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.galaxy-video-navigation button[aria-selected="true"] {
+  background: #30253f;
+  color: white;
+}
+
+/* Keep the back button above the header */
+body.video-mode .welcome:has(.galaxy-video-header) > #backBtn {
+  position: fixed !important;
+  z-index: 6000 !important;
+  top: max(12px, env(safe-area-inset-top));
+  left: 12px;
+}
+
+/* Video feed stays underneath the header */
+body.video-mode .video-feed {
+  position: relative;
+  width: 100%;
+  min-height: 0;
+}
+
+/* Mobile interaction */
+.galaxy-video-header button {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (max-width: 390px) {
+  .galaxy-video-brand {
+    font-size: 17px;
+  }
+
+  .galaxy-video-navigation button {
+    font-size: 12px;
+  }
+}
