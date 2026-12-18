@@ -4,8 +4,17 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0b0b14">
-  <meta name="description" content="Share videos, connect with your people, and find your place in the Galaxy.">
-  <title>Galaxy — your world, connected</title>
+  <title>Galaxy — Short Videos & Real-Time Chats</title>
+  <meta name="description" content="Watch trending short videos, join real-time chats, and connect with your community on Galaxy.">
+
+  <!-- Social Sharing (Open Graph / Twitter) -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Galaxy — Short Videos & Real-Time Chats">
+  <meta property="og:description" content="Watch trending short videos, join real-time chats, and connect with your community.">
+  <meta property="og:url" content="https://galaxy-i262.onrender.com">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <!-- Stylesheets -->
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/back-arrow.css">
   <link rel="stylesheet" href="/video-features.css">
@@ -20,43 +29,87 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="logo" href="/" aria-label="Galaxy home"><span class="logo-mark">✦</span> GALAXY</a>
-    <span class="status"><span class="status-dot"></span> Your world, connected.</span>
+    <a class="logo" href="/" aria-label="Galaxy home">
+      <span class="logo-mark" aria-hidden="true">✦</span> GALAXY
+    </a>
+    <div class="topbar-right">
+      <span class="status">
+        <span class="status-dot" aria-hidden="true"></span> Your world, connected.
+      </span>
+      <button id="notificationBtn" class="secondary icon-button" type="button" aria-label="Notifications">
+        <span aria-hidden="true">🔔</span> <span id="notificationCount">0</span>
+      </button>
+    </div>
+    <div id="notificationPanel" aria-live="polite"></div>
   </header>
+
   <main class="welcome">
     <section class="hero-copy">
-      <p class="eyebrow"><span class="eyebrow-line"></span> YOUR PEOPLE. YOUR UNIVERSE.</p>
+      <p class="eyebrow">
+        <span class="eyebrow-line" aria-hidden="true"></span> YOUR PEOPLE. YOUR UNIVERSE.
+      </p>
       <h1>Find your<br><span class="gradient-text">place in the galaxy.</span></h1>
-      <p class="hero-description">Share the moments that move you, find your people, and stay close wherever life takes you.</p>
-      <nav class="actions" aria-label="Main navigation">
-        <button id="exploreBtn" class="primary-button" type="button"><span aria-hidden="true">▶</span> Explore videos</button>
-        <button class="secondary" id="chatBtn" type="button"><span aria-hidden="true">◉</span> Open chats</button>
-        <button class="secondary" id="accountBtn" type="button"><span aria-hidden="true">↗</span> Log in</button>
-        <button class="secondary" id="profileBtn" type="button"><span aria-hidden="true">◎</span> My profile</button>
-<button id="notificationBtn">
-  🔔 <span id="notificationCount">0</span>
-</button>
+      <p class="hero-description">
+        Watch vertical videos from creators, jump into live chats, and stay close with your circle wherever life takes you.
+      </p>
 
-<div id="notificationPanel"></div>
+      <nav class="actions" aria-label="Main navigation">
+        <button id="exploreBtn" class="primary-button" type="button">
+          <span aria-hidden="true">▶</span> Explore videos
+        </button>
+        <button id="chatBtn" class="secondary" type="button">
+          <span aria-hidden="true">◉</span> Open chats
+        </button>
+        <button id="accountBtn" class="secondary" type="button">
+          <span aria-hidden="true">↗</span> Log in
+        </button>
+        <button id="profileBtn" class="secondary" type="button">
+          <span aria-hidden="true">◎</span> My profile
+        </button>
       </nav>
-      <p id="statusMessage" class="status-message" role="status"></p>
+
+      <p id="statusMessage" class="status-message" role="status" aria-live="polite"></p>
     </section>
+
     <aside class="hero-preview" aria-label="Galaxy community preview">
-      <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
-      <div class="planet planet-main"><span>✦</span></div><div class="planet planet-small"></div>
-      <div class="preview-card preview-card-top"><span class="preview-icon">◉</span><span><strong>Find your people</strong><small>Good things happen together</small></span><i>✦</i></div>
-      <div class="preview-card preview-card-bottom"><span class="preview-avatar">G</span><span><strong>Your next story</strong><small>Starts right here</small></span><span class="pulse-dot"></span></div>
-      <span class="star star-a">✧</span><span class="star star-b">·</span><span class="star star-c">✦</span>
+      <div class="orbit orbit-one" aria-hidden="true"></div>
+      <div class="orbit orbit-two" aria-hidden="true"></div>
+      <div class="planet planet-main" aria-hidden="true"><span>✦</span></div>
+      <div class="planet planet-small" aria-hidden="true"></div>
+
+      <div class="preview-card preview-card-top">
+        <span class="preview-icon" aria-hidden="true">◉</span>
+        <div class="preview-text">
+          <strong style="display: block;">Find your people</strong>
+          <small style="display: block;">Join live chats and real-time conversations</small>
+        </div>
+        <i aria-hidden="true">✦</i>
+      </div>
+
+      <div class="preview-card preview-card-bottom">
+        <span class="preview-avatar" aria-hidden="true">G</span>
+        <div class="preview-text">
+          <strong style="display: block;">Your next story</strong>
+          <small style="display: block;">Share vertical clips that move you</small>
+        </div>
+        <span class="pulse-dot" aria-hidden="true"></span>
+      </div>
+
+      <span class="star star-a" aria-hidden="true">✧</span>
+      <span class="star star-b" aria-hidden="true">·</span>
+      <span class="star star-c" aria-hidden="true">✦</span>
     </aside>
   </main>
-  <script src="/socket.io/socket.io.js"></script>
-  <script src="/app.js?v=3"></script>
-  <script src="/chat-stability.js?v=2"></script>
-  <script src="/chat-features.js?v=1"></script>
-  <script src="/video-personalization.js?v=3"></script>
-<script src="/videos.js?v=3"></script>
-  <script src="/community.js?v=1"></script>
-  <script src="/video-playback.js"></script>
-<script src="notifications.js"></script>
+
+  <!-- Deferred Scripts for Faster Initial Paint -->
+  <script src="/socket.io/socket.io.js" defer></script>
+  <script src="/app.js?v=3" defer></script>
+  <script src="/chat-stability.js?v=2" defer></script>
+  <script src="/chat-features.js?v=1" defer></script>
+  <script src="/video-personalization.js?v=3" defer></script>
+  <script src="/videos.js?v=3" defer></script>
+  <script src="/community.js?v=1" defer></script>
+  <script src="/video-playback.js" defer></script>
+  <script src="/notifications.js" defer></script>
 </body>
 </html>
