@@ -19,6 +19,41 @@ app.use(
   notificationsRoutes
 );
 
+
+/* GALAXY NATIVE AND WEB CORS */
+
+const GALAXY_ALLOWED_ORIGINS = [
+  "https://localhost",
+  "capacitor://localhost",
+  "https://galaxy-i262.onrender.com"
+];
+
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+
+  if (origin && GALAXY_ALLOWED_ORIGINS.includes(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Access-Control-Allow-Credentials", "true");
+    res.setHeader(
+      "Access-Control-Allow-Methods",
+      "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+    );
+    res.setHeader(
+      "Access-Control-Allow-Headers",
+      "Content-Type, Authorization"
+    );
+    res.setHeader("Vary", "Origin");
+  }
+
+  if (req.method === "OPTIONS") {
+    return res.sendStatus(
+      origin && GALAXY_ALLOWED_ORIGINS.includes(origin) ? 204 : 403
+    );
+  }
+
+  next();
+});
+
 app.use(helmet({ contentSecurityPolicy: false }));
 app.post("/api/payments/webhook", express.raw({ type: "application/json" }), payments.webhookHandler);
 app.use(express.json({ limit: "1mb" }));
