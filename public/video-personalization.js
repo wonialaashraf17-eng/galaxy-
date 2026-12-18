@@ -481,4 +481,6 @@ document.getElementById("galaxyEnableSound")
     window.showVideoFeed();
   }, true);
   window.showVideoFeed = showPersonalizedVideoFeed;
+window.galaxyPersonalizedFeedReady = true;
+console.log("Galaxy personalized video feed registered.");
 })();
