@@ -374,3 +374,52 @@ body:has(.wa-chat-shell.has-conversation)
   border-color: #7135a0 !important;
   background: #160b25 !important;
 }
+
+/* GALAXY — MOBILE CHAT RESPONSIVE FIX */
+@media (max-width: 700px) {
+  body:has(.wa-chat-shell) {
+    width: 100%;
+    overflow: hidden;
+  }
+
+  body:has(.wa-chat-shell) .welcome:has(.wa-chat-shell) {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+  }
+
+  .wa-chat-shell {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .wa-sidebar {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .wa-sidebar-header {
+    padding-left: 16px !important;
+    gap: 8px;
+  }
+
+  .wa-sidebar-header > div {
+    min-width: 0;
+    font-size: 16px;
+    white-space: nowrap;
+  }
+
+  .wa-thread-panel {
+    min-width: 0;
+    width: 100%;
+  }
+}
