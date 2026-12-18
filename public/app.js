@@ -307,10 +307,20 @@ function showMessage(message) {
   if (status) status.textContent = message;
 }
 
+
+const GALAXY_API_BASE =
+  window.location.hostname === "localhost"
+    ? "https://galaxy-i262.onrender.com"
+    : "";
+
 async function apiRequest(url, options = {}) {
-  const response = await fetch(url, {
-    credentials: "same-origin",
+  const apiUrl = /^https?:\/\//i.test(url)
+    ? url
+    : `${GALAXY_API_BASE}${url}`;
+
+  const response = await fetch(apiUrl, {
     ...options,
+    credentials: "include",
     headers: {
       ...(options.body ? { "Content-Type": "application/json" } : {}),
       ...(options.headers || {})
@@ -318,9 +328,16 @@ async function apiRequest(url, options = {}) {
   });
 
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.error || "Request failed. Please try again.");
+
+  if (!response.ok) {
+    throw new Error(
+      result.error || "Request failed. Please try again."
+    );
+  }
+
   return result;
 }
+
 
 function showAccountForm(mode = "login") {
   const registering = mode === "register";
