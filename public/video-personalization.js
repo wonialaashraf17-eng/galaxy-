@@ -356,29 +356,83 @@ async function loadFeed(resetScroll = false) {
 }
 
 
-  async function showPersonalizedVideoFeed() {
+  
+async function showPersonalizedVideoFeed() {
   if (navigator.onLine) {
     await restoreGalaxySession();
   }
-    showScreen("Videos", `<div class="video-feed" id="videoFeed" aria-label="Personalized vertical video feed">
-      <div class="video-feed-tabs" role="tablist" aria-label="Video feed">
-        <button type="button" role="tab" data-feed-mode="following" aria-selected="${mode === "following"}">Following</button>
-        <button type="button" role="tab" data-feed-mode="popular" aria-selected="${mode === "popular"}">Popular</button>
-        <button type="button" role="tab" data-feed-mode="recent" aria-selected="${mode === "recent"}">Recent</button>
+
+  showScreen("Videos", `
+    <header class="galaxy-video-header">
+      <div class="galaxy-video-brand">GALAXY</div>
+
+      <nav class="galaxy-video-navigation"
+           role="tablist"
+           aria-label="Video feeds">
+
+        <button type="button" role="tab"
+          data-feed-mode="popular"
+          aria-selected="${mode === "popular"}">
+          Popular
+        </button>
+
+        <button type="button" role="tab"
+          data-feed-mode="following"
+          aria-selected="${mode === "following"}">
+          Following
+        </button>
+
+        <button type="button" role="tab"
+          data-feed-mode="recent"
+          aria-selected="${mode === "recent"}">
+          Recent
+        </button>
+      </nav>
+
+      <div class="galaxy-video-post">
+        ${currentUser
+          ? '<button type="button" id="personalizedPost">＋ Post</button>'
+          : '<button type="button" id="personalizedLoginTop">Log in</button>'}
       </div>
-      <div class="video-feed-toolbar">${currentUser ? '<button type="button" class="primary-button" id="personalizedPost">＋ Post</button>' : '<button type="button" class="secondary" id="personalizedLoginTop">Log in</button>'}</div>
-      </div>`);
-    document.body.classList.add("video-mode");
-    ensureDialogs();
-    document.querySelectorAll("[data-feed-mode]").forEach((button) => button.addEventListener("click", () => {
+    </header>
+
+    <div class="video-feed"
+         id="videoFeed"
+         aria-label="Galaxy horizontal video feed">
+    </div>
+  `);
+
+  document.body.classList.add("video-mode");
+
+  ensureDialogs();
+
+  document.querySelectorAll("[data-feed-mode]").forEach((button) => {
+    button.addEventListener("click", () => {
       mode = button.dataset.feedMode;
-      document.querySelectorAll("[data-feed-mode]").forEach((tab) => tab.setAttribute("aria-selected", String(tab === button)));
+
+      document.querySelectorAll("[data-feed-mode]").forEach((tab) => {
+        tab.setAttribute(
+          "aria-selected",
+          String(tab === button)
+        );
+      });
+
       loadFeed(true);
-    }));
-    document.getElementById("personalizedPost")?.addEventListener("click", () => document.getElementById("personalizedUploadDialog").showModal());
-    document.getElementById("personalizedLoginTop")?.addEventListener("click", () => showAccountForm("login"));
-    await loadFeed(true);
-  }
+    });
+  });
+
+  document.getElementById("personalizedPost")
+    ?.addEventListener("click", () => {
+      document.getElementById("personalizedUploadDialog").showModal();
+    });
+
+  document.getElementById("personalizedLoginTop")
+    ?.addEventListener("click", () => {
+      showAccountForm("login");
+    });
+
+  await loadFeed(true);
+}
 
   // The home-page button has a legacy handler registered before this script loads.
   // Capture the click so the old demo feed cannot race with the personalized feed.
