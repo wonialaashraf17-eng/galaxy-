@@ -369,14 +369,6 @@ async function showPersonalizedVideoFeed() {
 
   <div class="galaxy-floating-top">
 
-    <button
-      id="galaxyVideoClose"
-      class="galaxy-circle-btn"
-      type="button"
-      aria-label="Close video">
-      ✕
-    </button>
-
     <div class="galaxy-top-actions">
 
       <button
