@@ -535,3 +535,38 @@ body.video-mode .video-meta {
   outline: 3px solid #d6adff;
   outline-offset: 2px;
 }
+/* =====================================
+   GALAXY CLEAN VIDEO HEADER
+   ===================================== */
+
+/* Remove header background and overlays */
+body.video-mode .galaxy-video-header {
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Remove dark filter behind video tabs */
+body.video-mode .galaxy-video-navigation {
+  background: transparent !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+/* Keep selected tab visible */
+body.video-mode
+.galaxy-video-navigation
+button[aria-selected="true"] {
+  background: #a96ce5 !important;
+  color: #170b24 !important;
+}
+
+/* Keep other tabs readable */
+body.video-mode .galaxy-video-navigation button {
+  color: white;
+  text-shadow: 0 1px 5px rgba(0,0,0,.6);
+}
