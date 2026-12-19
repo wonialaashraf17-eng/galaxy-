@@ -28,6 +28,41 @@
   <link rel="manifest" href="/manifest.json">
 </head>
 <body>
+<!-- Galaxy Swipe-Right Navigation Drawer -->
+<div id="galaxyDrawerBackdrop" class="galaxy-drawer-backdrop" aria-hidden="true"></div>
+<aside id="galaxyDrawer" class="galaxy-drawer" aria-label="Galaxy navigation drawer" aria-hidden="true">
+  <div class="galaxy-drawer-header">
+    <span class="logo"><span class="logo-mark">✦</span> GALAXY</span>
+    <button id="galaxyDrawerClose" type="button" class="icon-button" aria-label="Close menu">✕</button>
+  </div>
+
+  <nav class="galaxy-drawer-nav">
+    <button type="button" class="drawer-item" data-nav="home">
+      <span aria-hidden="true">⌂</span> Home
+    </button>
+    <button type="button" class="drawer-item" data-nav="videos">
+      <span aria-hidden="true">▶</span> Explore videos
+    </button>
+    <button type="button" class="drawer-item" data-nav="chats">
+      <span aria-hidden="true">◉</span> Chats
+    </button>
+    <button type="button" class="drawer-item" data-nav="profile">
+      <span aria-hidden="true">◎</span> My profile
+    </button>
+  </nav>
+
+  <div class="galaxy-drawer-divider"></div>
+  <p class="galaxy-drawer-label">RECENT CHATS</p>
+  <div id="drawerRecentChats" class="galaxy-drawer-chats">
+    <!-- Populated automatically or via app.js -->
+  </div>
+
+  <div class="galaxy-drawer-footer">
+    <button type="button" id="drawerNewChatBtn" class="primary-button">
+      <span aria-hidden="true">✎</span> New Chat
+    </button>
+  </div>
+</aside>
   <header class="topbar">
     <a class="logo" href="/" aria-label="Galaxy home">
       <span class="logo-mark" aria-hidden="true">✦</span> GALAXY
