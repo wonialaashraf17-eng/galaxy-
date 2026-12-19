@@ -208,6 +208,161 @@ router.get("/trash", async (req, res) => {
     });
   }
 });
+
+// Archive a conversation for the current user.
+router.post("/:id/archive", async (req, res) => {
+  try {
+    const member = await isMember(req.params.id, req.user.id);
+
+    if (!member) {
+      return res.status(404).json({
+        error: "Conversation not found."
+      });
+    }
+
+    await pool.query(
+      `INSERT INTO conversation_user_settings
+         (conversation_id, user_id, archived_at, trashed_at)
+       VALUES ($1, $2, NOW(), NULL)
+       ON CONFLICT (conversation_id, user_id)
+       DO UPDATE SET
+         archived_at = NOW(),
+         trashed_at = NULL,
+         updated_at = NOW()`,
+      [req.params.id, req.user.id]
+    );
+
+    res.json({ ok: true, archived: true });
+  } catch (error) {
+    console.error("Archive chat failed:", error.message);
+    res.status(500).json({
+      error: "Could not archive conversation."
+    });
+  }
+});
+
+// Restore an archived or trashed conversation.
+router.post("/:id/restore", async (req, res) => {
+  try {
+    const member = await isMember(req.params.id, req.user.id);
+
+    if (!member) {
+      return res.status(404).json({
+        error: "Conversation not found."
+      });
+    }
+
+    await pool.query(
+      `UPDATE conversation_user_settings
+       SET archived_at = NULL,
+           trashed_at = NULL,
+           updated_at = NOW()
+       WHERE conversation_id = $1
+         AND user_id = $2`,
+      [req.params.id, req.user.id]
+    );
+
+    res.json({ ok: true, restored: true });
+  } catch (error) {
+    console.error("Restore chat failed:", error.message);
+    res.status(500).json({
+      error: "Could not restore conversation."
+    });
+  }
+});
+
+// Move a conversation into Trash.
+router.delete("/:id", async (req, res) => {
+  try {
+    const member = await isMember(req.params.id, req.user.id);
+
+    if (!member) {
+      return res.status(404).json({
+        error: "Conversation not found."
+      });
+    }
+
+    await pool.query(
+      `INSERT INTO conversation_user_settings
+         (conversation_id, user_id, archived_at, trashed_at)
+       VALUES ($1, $2, NULL, NOW())
+       ON CONFLICT (conversation_id, user_id)
+       DO UPDATE SET
+         archived_at = NULL,
+         trashed_at = NOW(),
+         updated_at = NOW()`,
+      [req.params.id, req.user.id]
+    );
+
+    res.json({ ok: true, trashed: true });
+  } catch (error) {
+    console.error("Move chat to Trash failed:", error.message);
+    res.status(500).json({
+      error: "Could not move conversation to Trash."
+    });
+  }
+});
+
+// Permanently remove this user's access to a conversation.
+router.delete("/:id/permanent", async (req, res) => {
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    const member = await client.query(
+      `SELECT 1 FROM conversation_members
+       WHERE conversation_id = $1 AND user_id = $2
+       FOR UPDATE`,
+      [req.params.id, req.user.id]
+    );
+
+    if (!member.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({
+        error: "Conversation not found."
+      });
+    }
+
+    await client.query(
+      `DELETE FROM conversation_user_settings
+       WHERE conversation_id = $1 AND user_id = $2`,
+      [req.params.id, req.user.id]
+    );
+
+    await client.query(
+      `DELETE FROM conversation_members
+       WHERE conversation_id = $1 AND user_id = $2`,
+      [req.params.id, req.user.id]
+    );
+
+    const remaining = await client.query(
+      `SELECT 1 FROM conversation_members
+       WHERE conversation_id = $1`,
+      [req.params.id]
+    );
+
+    if (!remaining.rowCount) {
+      await client.query(
+        `DELETE FROM conversations WHERE id = $1`,
+        [req.params.id]
+      );
+    }
+
+    await client.query("COMMIT");
+
+    res.json({ ok: true, permanently_deleted: true });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    console.error("Permanent chat deletion failed:", error.message);
+    res.status(500).json({
+      error: "Could not permanently delete conversation."
+    });
+  } finally {
+    client.release();
+  }
+});
+
 // Start or reopen a one-to-one chat by username.
 router.post("/", async (req, res) => {
   const username = String(req.body.username || "")
