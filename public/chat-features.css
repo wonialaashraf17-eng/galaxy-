@@ -20,3 +20,199 @@
 .chat-attachment-file { display:inline-block; margin-top:6px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; color:var(--text); overflow-wrap:anywhere; }
 .chat-empty-state { align-self:center; margin:auto; padding:16px; color:var(--muted); text-align:center; }
 @media(max-width:520px){.chat-status-bar{font-size:10px}.chat-feature-tools span{max-width:70%;line-height:1.35}.chat-attachment-image{max-width:70vw}}
+/* Compact messenger controls and mobile-friendly details */
+.chat-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 34px;
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.chat-online-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #63e6a5;
+  box-shadow: 0 0 10px #63e6a566;
+}
+
+#chatTypingStatus {
+  min-height: 1em;
+  color: #c6a9ff;
+  font-weight: 500;
+}
+
+.chat-message {
+  position: relative;
+  animation: chatBubbleIn 0.18s ease-out;
+}
+
+@keyframes chatBubbleIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.chat-message-meta {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 10px;
+}
+
+.chat-read-receipt {
+  color: #80e7d4;
+  font-size: 12px;
+  letter-spacing: -3px;
+  padding-right: 3px;
+}
+
+/* Emoji Reactions */
+.chat-reactions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+
+.chat-reaction,
+.chat-add-reaction,
+.chat-reaction-picker button {
+  min-height: 30px;
+  padding: 4px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 99px;
+  background: rgba(5, 5, 12, 0.48);
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.chat-reaction small {
+  margin-left: 4px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.chat-reaction.mine {
+  border-color: #c5a5ff;
+  background: rgba(167, 139, 250, 0.28);
+}
+
+.chat-add-reaction {
+  min-width: 30px;
+  opacity: 0.78;
+}
+
+/* Anchor reaction picker safely inside screen bounds */
+.chat-reaction-picker {
+  position: absolute;
+  z-index: 25;
+  left: 0;
+  bottom: calc(100% + 6px);
+  display: flex;
+  gap: 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: #171525;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(14px);
+}
+
+.chat-message.own .chat-reaction-picker {
+  left: auto;
+  right: 0;
+}
+
+.chat-reaction-picker button {
+  min-width: 34px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.chat-reaction-picker button:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* Attachments & Composer Tools */
+.chat-feature-tools {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.chat-attach-button {
+  min-width: 42px;
+  min-height: 40px;
+  padding: 5px;
+  font-size: 20px;
+  display: grid;
+  place-items: center;
+}
+
+#chatFeatureStatus {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 11px;
+}
+
+.chat-attachment-image {
+  display: block;
+  max-width: min(360px, 65vw);
+  margin-top: 6px;
+}
+
+.chat-attachment-image img {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.chat-attachment-file {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.04);
+  overflow-wrap: anywhere;
+}
+
+.chat-empty-state {
+  align-self: center;
+  margin: auto;
+  padding: 20px;
+  color: var(--muted);
+  text-align: center;
+  font-size: 13px;
+}
+
+@media (max-width: 520px) {
+  .chat-status-bar {
+    font-size: 10px;
+  }
+  .chat-feature-tools span {
+    max-width: 72%;
+    line-height: 1.35;
+  }
+  .chat-attachment-image {
+    max-width: 72vw;
+  }
+}
+
