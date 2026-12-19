@@ -153,3 +153,108 @@ form button[type="submit"] { margin-top: 16px; }
 @media (max-width: 440px) {
   .status { display: none; }
 }
+/* =========================================
+   GALAXY SWIPE-RIGHT DRAWER (STEP 4)
+   ========================================= */
+.galaxy-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  background: rgba(5, 5, 12, 0.65);
+  backdrop-filter: blur(4px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+.galaxy-drawer-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.galaxy-drawer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  z-index: 9001;
+  width: min(82vw, 310px);
+  display: flex;
+  flex-direction: column;
+  padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px);
+  background: #0e0e1a;
+  border-right: 1px solid rgba(192, 180, 255, 0.16);
+  box-shadow: 16px 0 48px rgba(0, 0, 0, 0.6);
+  transform: translateX(-100%);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.galaxy-drawer.open {
+  transform: translateX(0);
+}
+
+.galaxy-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.galaxy-drawer-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.drawer-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.drawer-item:hover,
+.drawer-item:active {
+  background: rgba(167, 139, 250, 0.14);
+}
+
+.galaxy-drawer-divider {
+  height: 1px;
+  margin: 16px 0 12px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.galaxy-drawer-label {
+  margin: 0 0 8px 12px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.8px;
+}
+
+.galaxy-drawer-chats {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.galaxy-drawer-footer {
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.galaxy-drawer-footer .primary-button {
+  width: 100%;
+  justify-content: center;
+}
