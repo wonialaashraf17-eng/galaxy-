@@ -570,3 +570,45 @@ body.video-mode .galaxy-video-navigation button {
   color: white;
   text-shadow: 0 1px 5px rgba(0,0,0,.6);
 }
+/* =====================================
+   GALAXY REMOVE VIDEO DARK OVERLAYS
+   ===================================== */
+
+/* Remove dark gradients on video cards */
+body.video-mode .video-card {
+  background: transparent !important;
+  background-image: none !important;
+  filter: none !important;
+}
+
+/* Remove gradient overlays */
+body.video-mode .video-card::before,
+body.video-mode .video-card::after {
+  content: none !important;
+  display: none !important;
+}
+
+/* Remove filters directly on videos */
+body.video-mode .video-card video {
+  filter: none !important;
+  opacity: 1 !important;
+  mix-blend-mode: normal !important;
+}
+
+/* Remove dark overlay on video feed */
+body.video-mode #videoFeed {
+  background-image: none !important;
+  filter: none !important;
+}
+
+/* Remove shadows around video */
+body.video-mode .video-card {
+  box-shadow: none !important;
+}
+
+/* Remove dark background from creator section */
+body.video-mode .video-meta {
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+}
