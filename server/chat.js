@@ -554,6 +554,16 @@ console.log("GALAXY MESSAGE REQUEST:", {
 
     
 if (result.rows[0]) {
+// New activity brings recipients' chats back to their inbox.
+await pool.query(
+  `UPDATE conversation_user_settings
+   SET archived_at = NULL,
+       trashed_at = NULL,
+       updated_at = NOW()
+   WHERE conversation_id = $1
+     AND user_id <> $2`,
+  [req.params.id, req.user.id]
+);
   try {
     const recipients = await pool.query(
       `SELECT u.id, u.username, u.display_name
