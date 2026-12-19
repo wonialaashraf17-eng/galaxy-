@@ -108,51 +108,104 @@ router.post("/push-subscription", async (req, res) => {
 });
 
 // List the signed-in user's conversations.
+
+async function listConversations(userId, state = "inbox") {
+  const conditions = {
+    inbox: "s.archived_at IS NULL AND s.trashed_at IS NULL",
+    archived: "s.archived_at IS NOT NULL AND s.trashed_at IS NULL",
+    trash: "s.trashed_at IS NOT NULL"
+  };
+
+  const result = await pool.query(
+    `SELECT
+       c.id,
+       c.title,
+       c.is_group,
+       c.created_at,
+       s.archived_at,
+       s.trashed_at,
+       (
+         SELECT json_build_object(
+           'id', u.id,
+           'username', u.username,
+           'display_name', u.display_name
+         )
+         FROM conversation_members cm2
+         JOIN users u ON u.id = cm2.user_id
+         WHERE cm2.conversation_id = c.id
+           AND cm2.user_id <> $1
+         ORDER BY cm2.joined_at
+         LIMIT 1
+       ) AS other_user,
+       (
+         SELECT json_build_object(
+           'content', m.content,
+           'sender_id', m.sender_id,
+           'created_at', m.created_at
+         )
+         FROM messages m
+         WHERE m.conversation_id = c.id
+           AND m.deleted_at IS NULL
+         ORDER BY m.created_at DESC
+         LIMIT 1
+       ) AS last_message
+     FROM conversations c
+     JOIN conversation_members cm
+       ON cm.conversation_id = c.id
+     LEFT JOIN conversation_user_settings s
+       ON s.conversation_id = c.id
+       AND s.user_id = $1
+     WHERE cm.user_id = $1
+       AND ${conditions[state]}
+     ORDER BY c.created_at DESC`,
+    [userId]
+  );
+
+  return result.rows;
+}
+
 router.get("/", async (req, res) => {
   try {
-    const result = await pool.query(
-      `SELECT
-         c.id,
-         c.title,
-         c.is_group,
-         c.created_at,
-         (
-           SELECT json_build_object(
-             'id', u.id,
-             'username', u.username,
-             'display_name', u.display_name
-           )
-           FROM conversation_members cm2
-           JOIN users u ON u.id = cm2.user_id
-           WHERE cm2.conversation_id = c.id
-             AND cm2.user_id <> $1
-           ORDER BY cm2.joined_at
-           LIMIT 1
-         ) AS other_user,
-         (
-           SELECT json_build_object(
-             'content', m.content,
-             'sender_id', m.sender_id,
-             'created_at', m.created_at
-           )
-           FROM messages m
-           WHERE m.conversation_id = c.id
-             AND m.deleted_at IS NULL
-           ORDER BY m.created_at DESC
-           LIMIT 1
-         ) AS last_message
-       FROM conversations c
-       JOIN conversation_members cm
-         ON cm.conversation_id = c.id
-       WHERE cm.user_id = $1
-       ORDER BY c.created_at DESC`,
-      [req.user.id]
-    );
-
-    res.json({ conversations: result.rows });
+    res.json({
+      conversations: await listConversations(req.user.id)
+    });
   } catch (error) {
     console.error("List chats failed:", error.message);
-    res.status(500).json({ error: "Could not load conversations." });
+    res.status(500).json({
+      error: "Could not load conversations."
+    });
+  }
+});
+
+router.get("/archived", async (req, res) => {
+  try {
+    res.json({
+      conversations: await listConversations(
+        req.user.id,
+        "archived"
+      )
+    });
+  } catch (error) {
+    console.error("Load archived chats failed:", error.message);
+    res.status(500).json({
+      error: "Could not load archived chats."
+    });
+  }
+});
+
+router.get("/trash", async (req, res) => {
+  try {
+    res.json({
+      conversations: await listConversations(
+        req.user.id,
+        "trash"
+      )
+    });
+  } catch (error) {
+    console.error("Load trashed chats failed:", error.message);
+    res.status(500).json({
+      error: "Could not load Trash."
+    });
   }
 });
 // Start or reopen a one-to-one chat by username.
