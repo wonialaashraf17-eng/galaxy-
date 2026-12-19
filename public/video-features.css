@@ -1,41 +1,158 @@
-
-/* GALAXY IMMERSIVE VIDEO EXPERIENCE */
+/* =========================================================
+   GALAXY IMMERSIVE VIDEO FEED (UNIFIED & CLEAN)
+   ========================================================= */
 
 body.video-mode {
-  overflow: hidden !important;
+  overflow: hidden;
   background: #05050b;
 }
 
-body.video-mode .topbar {
-  display: none !important;
+body.video-mode .topbar,
+body.video-mode .welcome > .eyebrow,
+body.video-mode .welcome > h1 {
+  display: none;
 }
 
 body.video-mode .welcome {
-  position: fixed !important;
-  inset: 0 !important;
-  width: 100vw !important;
-  height: 100dvh !important;
-  max-width: none !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  overflow: hidden !important;
-  display: block !important;
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #05050b;
 }
 
+/* Back Button (Top-Left Safe Area) */
+body.video-mode #backBtn {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 12px);
+  left: 14px;
+  z-index: 6000;
+  width: 42px;
+  height: 42px;
+  min-height: 42px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(12, 12, 24, 0.72);
+  color: #fff;
+  backdrop-filter: blur(14px);
+}
+
+/* Compact Top Header */
+body.video-mode .galaxy-video-header {
+  position: relative;
+  flex: 0 0 auto;
+  z-index: 5000;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    "brand actions"
+    "tabs tabs";
+  align-items: center;
+  gap: 10px;
+  padding: calc(env(safe-area-inset-top) + 12px) 14px 10px;
+  background: rgba(8, 8, 18, 0.92);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(18px);
+}
+
+.galaxy-video-brand {
+  grid-area: brand;
+  padding-left: 52px; /* Clears #backBtn */
+  color: #fff;
+  font-family: var(--display, 'Space Grotesk', sans-serif);
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 2.5px;
+}
+
+.galaxy-video-header-actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#galaxyEnableSound,
+.galaxy-sound-enable {
+  min-height: 36px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.galaxy-video-post button {
+  min-height: 36px;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(120deg, #a78bfa, #e9a0dc);
+  color: #171020;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* Feed Mode Tabs (Popular | Following | Recent) */
+.galaxy-video-navigation {
+  grid-area: tabs;
+  display: flex;
+  width: 100%;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.galaxy-video-navigation button {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.galaxy-video-navigation button[aria-selected="true"] {
+  background: linear-gradient(120deg, rgba(167, 139, 250, 0.35), rgba(244, 114, 182, 0.28));
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(196, 175, 255, 0.35);
+}
+
+/* Horizontal Video Feed Container */
+body.video-mode #videoFeed,
 .video-feed.galaxy-horizontal-feed {
-  position: fixed !important;
-  inset: 0 !important;
-  width: 100vw !important;
-  height: 100dvh !important;
-  display: flex !important;
-  flex-direction: row !important;
-  overflow-x: auto !important;
-  overflow-y: hidden !important;
+  position: relative;
+  flex: 1 1 0;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  flex-flow: row nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
   scroll-snap-type: x mandatory;
-  scroll-behavior: smooth;
   overscroll-behavior-x: contain;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
+  touch-action: pan-x;
   background: #05050b;
 }
 
@@ -43,615 +160,175 @@ body.video-mode .welcome {
   display: none;
 }
 
-.galaxy-horizontal-feed .video-card {
-  position: relative !important;
-  flex: 0 0 100vw !important;
-  width: 100vw !important;
-  min-width: 100vw !important;
-  height: 100% !important;
-  min-height: 100% !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  overflow: hidden !important;
+/* Individual Video Slide */
+body.video-mode #videoFeed .video-card {
+  position: relative;
+  flex: 0 0 100%;
+  width: 100%;
+  min-width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
   scroll-snap-align: start;
   scroll-snap-stop: always;
-  border-radius: 0 !important;
+  border-radius: 0;
   background: #05050b;
 }
 
-.galaxy-horizontal-feed .video-card video {
-  display: block;
+/* Readability Gradient Scrims (Top & Bottom) */
+body.video-mode #videoFeed .video-card::before,
+body.video-mode #videoFeed .video-card::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
+body.video-mode #videoFeed .video-card::before {
+  top: 0;
+  height: 110px;
+  background: linear-gradient(to bottom, rgba(5, 5, 11, 0.65), transparent);
+}
+
+body.video-mode #videoFeed .video-card::after {
+  bottom: 0;
+  height: 220px;
+  background: linear-gradient(to top, rgba(5, 5, 11, 0.88) 0%, rgba(5, 5, 11, 0.45) 55%, transparent 100%);
+}
+
+/* Video Element */
+body.video-mode #videoFeed .video-card video {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
+  z-index: 1;
   background: #05050b;
 }
 
-.galaxy-horizontal-feed .video-top-label {
-  position: absolute;
-  top: calc(env(safe-area-inset-top) + 18px);
-  left: 18px;
-  z-index: 5;
-  color: white;
-  font-weight: 800;
-  letter-spacing: 2px;
-  text-shadow: 0 2px 8px #000;
+@media (min-width: 768px) {
+  body.video-mode #videoFeed .video-card video {
+    object-fit: contain;
+  }
 }
 
-.galaxy-horizontal-feed .video-meta {
+/* Creator Info & Caption (Bottom-Left) */
+body.video-mode #videoFeed .video-meta {
   position: absolute;
-  left: 20px;
-  right: 85px;
-  bottom: calc(env(safe-area-inset-bottom) + 28px);
-  z-index: 5;
-  color: white;
-  text-shadow: 0 2px 8px #000;
-}
-
-.galaxy-horizontal-feed .video-meta p {
-  overflow-wrap: anywhere;
-}
-
-.galaxy-horizontal-feed .video-controls {
-  position: absolute;
-  right: 16px;
-  bottom: calc(env(safe-area-inset-bottom) + 35px);
-  z-index: 6;
+  left: 16px;
+  right: 84px; /* Leaves clean margin before right-side action stack */
+  bottom: calc(env(safe-area-inset-bottom) + 22px);
+  z-index: 15;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 8px;
+  color: #fff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
 }
 
-.galaxy-horizontal-feed .video-action {
-  color: white;
-  background: rgba(15, 15, 30, 0.65);
-  border: 1px solid rgba(255,255,255,0.2);
-  border-radius: 50px;
+.video-creator-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.video-creator-handle {
+  font-weight: 700;
+  font-size: 15px;
+  color: #fff;
+}
+
+.video-follow-btn {
+  min-height: 28px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(167, 139, 250, 0.28);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  backdrop-filter: blur(8px);
+}
+
+.video-follow-btn.following {
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.8);
+}
+
+body.video-mode #videoFeed .video-meta p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.92);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Right-Side Thumb Action Stack (Like, Comment, Share, Audio) */
+body.video-mode #videoFeed .video-controls {
+  position: absolute;
+  right: 14px;
+  bottom: calc(env(safe-area-inset-bottom) + 24px);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  pointer-events: auto;
+}
+
+body.video-mode #videoFeed .video-action {
+  width: 48px;
+  height: 48px;
   min-width: 48px;
   min-height: 48px;
-  padding: 8px;
+  padding: 6px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(14, 14, 28, 0.65);
+  color: #fff;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  backdrop-filter: blur(12px);
-}
-
-.galaxy-horizontal-feed .video-action.liked {
-  color: #ff4f91;
-}
-
-.galaxy-horizontal-feed .video-action-count {
-  font-size: 11px;
-}
-
-.video-feed-toolbar {
-  position: absolute !important;
-  top: calc(env(safe-area-inset-top) + 15px);
-  right: 16px;
-  z-index: 20;
-}
-
-.galaxy-sound-enable {
-  color: white;
-  background: rgba(110, 70, 255, 0.85);
-  border: 1px solid rgba(255,255,255,0.3);
-  border-radius: 30px;
-  padding: 11px 16px;
-  font-weight: 700;
+  gap: 2px;
   cursor: pointer;
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(14px);
+  transition: transform 0.15s ease, background 0.15s ease;
 }
 
-.galaxy-sound-enable:active {
-  transform: scale(0.96);
+body.video-mode #videoFeed .video-action:active {
+  transform: scale(0.92);
+}
+
+body.video-mode #videoFeed .video-action.liked {
+  color: #ff4f91;
+  border-color: rgba(255, 79, 145, 0.45);
+  background: rgba(255, 79, 145, 0.16);
+}
+
+body.video-mode #videoFeed .video-action-count {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .video-empty {
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-@media (min-width: 768px) {
-  .galaxy-horizontal-feed .video-card video {
-    object-fit: contain;
-  }
-}
-
-/* GALAXY HORIZONTAL FEED FIX */
-
-body.video-mode {
-  overflow: hidden !important;
-}
-
-body.video-mode .video-feed.galaxy-horizontal-feed {
-  position: fixed !important;
-  inset: 0 !important;
-  width: 100vw !important;
-  height: 100dvh !important;
-  display: flex !important;
-  flex-direction: row !important;
-  overflow-x: auto !important;
-  overflow-y: hidden !important;
-  scroll-snap-type: x mandatory;
-  touch-action: pan-x;
-  -webkit-overflow-scrolling: touch;
-}
-
-.galaxy-horizontal-feed .video-card {
-  box-sizing: border-box !important;
-  flex: 0 0 100vw !important;
-  width: 100vw !important;
-  min-width: 100vw !important;
-  height: 100% !important;
-  min-height: 100% !important;
-  margin: 0 !important;
-  scroll-snap-align: start;
-  overflow: hidden !important;
-  position: relative !important;
-}
-
-.galaxy-horizontal-feed .video-card video {
-  display: block;
-  width: 100% !important;
-  height: 100% !important;
-  object-fit: contain !important;
-  background: #05050b;
-}
-
-/* GALAXY VIDEO FEED - FINAL LAYOUT OVERRIDES */
-
-body.video-mode .video-feed.galaxy-horizontal-feed {
-  z-index: 1000 !important;
-  position: fixed !important;
-  inset: 0 !important;
-  width: 100vw !important;
-  height: 100dvh !important;
-  display: flex !important;
-  flex-direction: row !important;
-  overflow-x: scroll !important;
-  overflow-y: hidden !important;
-  scroll-snap-type: x mandatory !important;
-  touch-action: pan-x !important;
-  -webkit-overflow-scrolling: touch !important;
-}
-
-body.video-mode .video-feed.galaxy-horizontal-feed .video-card {
-  position: relative !important;
-  flex: 0 0 100vw !important;
-  width: 100vw !important;
-  min-width: 100vw !important;
-  height: 100% !important;
-  min-height: 100% !important;
-  overflow: hidden !important;
-  scroll-snap-align: start !important;
-}
-
-body.video-mode .galaxy-horizontal-feed .video-card video {
-  position: absolute !important;
-  inset: 0 !important;
-  width: 100% !important;
-  height: 100% !important;
-  object-fit: contain !important;
-  z-index: 1 !important;
-}
-
-body.video-mode .galaxy-horizontal-feed .video-meta {
-  position: absolute !important;
-  left: 16px !important;
-  right: 85px !important;
-  bottom: calc(env(safe-area-inset-bottom) + 25px) !important;
-  z-index: 10 !important;
-  display: block !important;
-  visibility: visible !important;
-  opacity: 1 !important;
-}
-
-body.video-mode .galaxy-horizontal-feed .video-controls {
-  position: absolute !important;
-  right: 14px !important;
-  bottom: calc(env(safe-area-inset-bottom) + 30px) !important;
-  z-index: 20 !important;
-  display: flex !important;
-  flex-direction: column !important;
-  visibility: visible !important;
-  opacity: 1 !important;
-  pointer-events: auto !important;
-}
-
-body.video-mode .galaxy-horizontal-feed .video-action {
-  display: flex !important;
-  visibility: visible !important;
-  opacity: 1 !important;
-  pointer-events: auto !important;
-  position: relative !important;
-  z-index: 21 !important;
-}
-
-body.video-mode .galaxy-horizontal-feed .video-feed-tabs {
-  z-index: 30 !important;
-}
-
-body.video-mode .galaxy-horizontal-feed .video-feed-toolbar {
-  z-index: 31 !important;
-}
-
-/* GALAXY FULL-SCREEN VIDEO MODE */
-
-body.video-mode .welcome > #backBtn,
-body.video-mode .welcome > .eyebrow,
-body.video-mode .welcome > h1 {
-  display: none !important;
-}
-
-body.video-mode .welcome {
-  position: fixed !important;
-  inset: 0 !important;
-  width: 100vw !important;
-  height: 100dvh !important;
-  max-width: none !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  overflow: hidden !important;
-}
-
-
-/* =====================================
-   GALAXY HEADER + VIDEO SCREEN FIX
-   ===================================== */
-
-body.video-mode .welcome:has(.galaxy-video-header) {
-  position: fixed !important;
-  inset: 0 !important;
-
-  width: 100% !important;
-  height: 100vh !important;
-  height: 100dvh !important;
-
-  display: flex !important;
-  flex-direction: column !important;
-
-  overflow: hidden !important;
-  box-sizing: border-box !important;
-}
-
-/* Header occupies only the space it needs */
-body.video-mode .galaxy-video-header {
-  position: relative !important;
-  flex: 0 0 auto !important;
-  width: 100% !important;
-  z-index: 5000 !important;
-}
-
-/* Feed uses all remaining screen space */
-body.video-mode #videoFeed {
-  position: relative !important;
-  inset: auto !important;
-
-  flex: 1 1 0 !important;
-  width: 100% !important;
-  height: auto !important;
-  min-height: 0 !important;
-
-  display: flex !important;
-  flex-flow: row nowrap !important;
-
-  overflow-x: auto !important;
-  overflow-y: hidden !important;
-
-  scroll-snap-type: x mandatory !important;
-  scroll-behavior: auto !important;
-  touch-action: pan-x !important;
-
-  -webkit-overflow-scrolling: touch !important;
-}
-
-/* Each video fills the available feed height */
-body.video-mode #videoFeed .video-card {
-  position: relative !important;
-
-  flex: 0 0 100% !important;
-  width: 100% !important;
-  min-width: 100% !important;
-
-  height: 100% !important;
-  min-height: 0 !important;
-
-  margin: 0 !important;
-  box-sizing: border-box !important;
-
-  overflow: hidden !important;
-  scroll-snap-align: start !important;
-}
-
-/* Fill the video area */
-body.video-mode #videoFeed .video-card video {
-  position: absolute !important;
-  inset: 0 !important;
-
-  width: 100% !important;
-  height: 100% !important;
-
-  object-fit: cover !important;
-  background: #05050b;
-}
-
-/* Preserve creator information */
-body.video-mode #videoFeed .video-meta {
-  bottom: calc(env(safe-area-inset-bottom) + 20px) !important;
-  z-index: 50 !important;
-}
-
-/* Preserve action buttons */
-body.video-mode #videoFeed .video-controls {
-  bottom: calc(env(safe-area-inset-bottom) + 25px) !important;
-  z-index: 60 !important;
-}
-
-/* Keep back button visible */
-body.video-mode .welcome:has(.galaxy-video-header) > #backBtn {
-  position: fixed !important;
-  z-index: 6000 !important;
-}
-
-
-/* GALAXY COMPACT PERSISTENT VIDEO HEADER */
-
-body.video-mode .galaxy-video-header {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 5000;
-
-  min-height: 68px;
-  padding:
-    max(10px, env(safe-area-inset-top))
-    12px
-    10px
-    62px;
-
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-
-  background: rgba(5, 5, 15, 0.88);
-  border-bottom: 1px solid rgba(255,255,255,.12);
-  backdrop-filter: blur(18px);
-  box-sizing: border-box;
-}
-
-.galaxy-video-brand {
-  color: white;
-  font-size: 16px;
-  font-weight: 900;
-  letter-spacing: 2px;
-  flex-shrink: 0;
-}
-
-.galaxy-video-navigation {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  min-width: 0;
-}
-
-.galaxy-video-navigation button {
-  border: 0;
-  background: transparent;
-  color: rgba(255,255,255,.72);
-  padding: 9px 7px;
-  border-radius: 20px;
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.galaxy-video-navigation button[aria-selected="true"] {
-  background: rgba(255,255,255,.15);
-  color: white;
-}
-
-.galaxy-video-post {
-  flex-shrink: 0;
-}
-
-.galaxy-video-post button {
-  border: 0;
-  border-radius: 20px;
-  padding: 10px 12px;
-  background: linear-gradient(120deg, #a78bfa, #e9a0dc);
-  color: #171020;
-  font-weight: 800;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.galaxy-video-header button {
-  cursor: pointer;
-}
-
-@media (max-width: 390px) {
-  .galaxy-video-header {
-    gap: 4px;
-    padding-right: 7px;
-    padding-left: 56px;
-  }
-
-  .galaxy-video-brand {
-    font-size: 13px;
-    letter-spacing: 1px;
-  }
-
-  .galaxy-video-navigation {
-    gap: 0;
-  }
-
-  .galaxy-video-navigation button {
-    padding: 8px 5px;
-    font-size: 11px;
-  }
-
-  .galaxy-video-post button {
-    padding: 9px 9px;
-    font-size: 11px;
-  }
-}
-
-.galaxy-enable-sound {
-  flex-shrink: 0;
-  padding: 9px 10px;
-  border-radius: 20px;
-  border: 1px solid rgba(255,255,255,.2);
-  background: rgba(255,255,255,.12);
-  color: white;
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-/* =====================================
-   GALAXY FINAL MOBILE VIDEO HEADER
-   ===================================== */
-
-body.video-mode .galaxy-video-header {
-  position: relative !important;
-  top: auto;
-  left: auto;
-  right: auto;
-  z-index: 5000;
-
   width: 100%;
-  box-sizing: border-box;
-
-  display: grid !important;
-
-  grid-template-columns: 1fr auto;
-
-  grid-template-areas:
-    "brand brand"
-    "sound post"
-    "tabs tabs";
-
-  align-items: center;
-  gap: 10px;
-
-  padding: max(12px, env(safe-area-inset-top)) 12px 12px;
-
-  background: rgba(5, 5, 15, 0.96);
-  border-bottom: 1px solid rgba(255,255,255,.12);
+  height: 100%;
+  color: var(--muted, #a09eb5);
+  padding: 24px;
+  text-align: center;
 }
 
-/* Logo */
-.galaxy-video-brand {
-  grid-area: brand;
-  padding-left: 54px;
-
-  color: white;
-  font-size: 19px;
-  font-weight: 900;
-  letter-spacing: 2px;
-}
-
-/* Sound */
-#galaxyEnableSound {
-  grid-area: sound;
-  justify-self: start;
-
-  min-height: 42px;
-  padding: 9px 15px;
-
-  border: 1px solid rgba(255,255,255,.2);
-  border-radius: 18px;
-
-  background: #24202e;
-  color: white;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-/* Post */
-.galaxy-video-post {
-  grid-area: post;
-  justify-self: end;
-}
-
-.galaxy-video-post button {
-  min-height: 42px;
-  padding: 10px 17px;
-
-  border: 0;
-  border-radius: 18px;
-
-  background: linear-gradient(120deg, #a78bfa, #e9a0dc);
-  color: #171020;
-  font-weight: 800;
-}
-
-/* Feed navigation */
-.galaxy-video-navigation {
-  grid-area: tabs;
-
-  display: flex !important;
-  width: 100%;
-  justify-content: space-around;
-  align-items: center;
-  gap: 5px;
-}
-
-.galaxy-video-navigation button {
-  flex: 1;
-  min-width: 0;
-  min-height: 44px;
-
-  padding: 9px 5px;
-
-  border: 0;
-  border-radius: 13px;
-
-  background: transparent;
-  color: #d0cbd9;
-
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.galaxy-video-navigation button[aria-selected="true"] {
-  background: #30253f;
-  color: white;
-}
-
-/* Keep the back button above the header */
-body.video-mode .welcome:has(.galaxy-video-header) > #backBtn {
-  position: fixed !important;
-  z-index: 6000 !important;
-  top: max(12px, env(safe-area-inset-top));
-  left: 12px;
-}
-
-/* Video feed stays underneath the header */
-body.video-mode .video-feed {
-  position: relative;
-  width: 100%;
-  min-height: 0;
-}
-
-/* Mobile interaction */
-.galaxy-video-header button {
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-}
-
-@media (max-width: 390px) {
-  .galaxy-video-brand {
-    font-size: 17px;
-  }
-
-  .galaxy-video-navigation button {
-    font-size: 12px;
-  }
-}
