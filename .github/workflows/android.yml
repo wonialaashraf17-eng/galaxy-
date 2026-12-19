@@ -33,11 +33,18 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Install dependencies
-        run: npm install
+      
+- name: Install dependencies
+  run: npm install --include=dev
 
-      - name: Generate Android project
-        run: npx cap add android
+- name: Verify Capacitor CLI
+  run: |
+    npm ls @capacitor/cli @capacitor/core @capacitor/android
+    test -x node_modules/.bin/cap
+
+- name: Generate Android project
+  run: ./node_modules/.bin/cap add android
+
 
       - name: Sync Galaxy
         run: npx cap sync android
