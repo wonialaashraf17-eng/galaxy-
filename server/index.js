@@ -66,6 +66,10 @@ app.use("/api/chats", require("./chat"));
 app.use("/api/chat-features", require("./chat_features"));
 app.use("/api/profiles", require("./profiles"));
 app.use("/api/videos", require("./videos"));
+app.use(
+  "/api/videos",
+  require("./routes/video-bookmarks")
+);
 app.use("/api/payments", payments.router);
 app.use(express.static(path.join(__dirname, "../public")));
 
