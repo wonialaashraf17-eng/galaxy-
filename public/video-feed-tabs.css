@@ -678,6 +678,45 @@ body.video-mode .video-meta {
 body.video-mode .galaxy-circle-btn {
   background: rgba(22, 22, 28, 0.85);
 }
+/* GALAXY BOOKMARK BUTTON */
+
+body.video-mode .galaxy-bookmark-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 56px;
+  height: 56px;
+
+  border-radius: 50%;
+
+  background: rgba(22, 20, 30, 0.85);
+  border: 1px solid rgba(255,255,255,0.2);
+
+  color: white;
+  cursor: pointer;
+
+  backdrop-filter: blur(12px);
+}
+
+.galaxy-bookmark-btn .bookmark-icon {
+  font-size: 26px;
+}
+
+.galaxy-bookmark-btn[aria-pressed="true"] {
+  background: rgba(150, 72, 200, 0.65);
+  border-color: #bd75f4;
+}
+
+.galaxy-bookmark-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.galaxy-bookmark-btn:focus-visible {
+  outline: 3px solid #d6adff;
+  outline-offset: 3px;
+}
 
 body.video-mode .galaxy-share-btn {
   background: white;
