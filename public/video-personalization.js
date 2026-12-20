@@ -67,6 +67,19 @@ let playbackObserver = null;
       <div class="video-controls">
         <button class="video-action ${video.liked_by_me ? "liked" : ""}" type="button" data-feed-like="${escape(video.id)}" aria-label="Like video"><span>${video.liked_by_me ? "♥" : "♡"}</span><span class="video-action-count">${count(video.like_count)}</span></button>
         <button class="video-action" type="button" data-feed-comments="${escape(video.id)}" aria-label="View comments"><span>▤</span><span class="video-action-count">${count(video.comment_count)}</span></button>
+       <button
+  class="video-action galaxy-bookmark-btn"
+  type="button"
+  data-video-bookmark="${escape(video.id)}"
+  aria-label="Save video"
+  aria-pressed="${savedVideoIds.has(String(video.id))}">
+
+  <span class="bookmark-icon">
+    ${savedVideoIds.has(String(video.id)) ? "🔖" : "♧"}
+  </span>
+
+</button>
+
         <button class="video-action" type="button" data-feed-mute aria-label="Unmute video"><span>♫</span></button>
       </div></section>`;
   }
