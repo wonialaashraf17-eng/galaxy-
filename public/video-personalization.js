@@ -2,6 +2,7 @@
 (function () {
   let mode = "popular";
 let feedRequest = 0;
+let savedVideoIds = new Set();
 let soundEnabled = false;
 let playbackObserver = null;
   let activeCommentVideo = null;
