@@ -612,3 +612,78 @@ body.video-mode .video-meta {
   background-image: none !important;
   box-shadow: none !important;
 }
+/* =========================================
+   GALAXY CLEAR VIDEO DISPLAY
+   Remove dark overlays and gradients
+   ========================================= */
+
+/* Remove dark video overlays */
+body.video-mode .video-card::before,
+body.video-mode .video-card::after,
+body.video-mode #videoFeed::before,
+body.video-mode #videoFeed::after {
+  content: none !important;
+  display: none !important;
+}
+
+/* Remove background shading */
+body.video-mode .video-card,
+body.video-mode #videoFeed {
+  background-image: none !important;
+  box-shadow: none !important;
+  filter: none !important;
+}
+
+/* Display videos without CSS darkening */
+body.video-mode .video-card video {
+  filter: none !important;
+  opacity: 1 !important;
+  mix-blend-mode: normal !important;
+}
+
+/* Transparent navigation header */
+body.video-mode .galaxy-video-header {
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Remove the dark shade surrounding tabs */
+body.video-mode .galaxy-video-navigation {
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Keep selected tab purple */
+body.video-mode
+.galaxy-video-navigation
+button[aria-selected="true"] {
+  background: #b475ed !important;
+  color: #170b24 !important;
+}
+
+/* Remove unwanted shading from creator information */
+body.video-mode .video-meta {
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+}
+
+/* Preserve floating button backgrounds */
+body.video-mode .galaxy-circle-btn {
+  background: rgba(22, 22, 28, 0.85);
+}
+
+body.video-mode .galaxy-share-btn {
+  background: white;
+  color: #151019;
+}
+
+body.video-mode .video-action {
+  background: rgba(22, 20, 30, 0.85);
+}
