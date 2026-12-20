@@ -155,7 +155,48 @@ let playbackObserver = null;
     } catch (error) { window.alert(error.message); }
     finally { button.disabled = false; }
   }
+async function toggleVideoBookmark(button, videoId) {
+  if (!currentUser) {
+    showAccountForm("login");
+    return;
+  }
 
+  const alreadySaved = savedVideoIds.has(String(videoId));
+
+  button.disabled = true;
+
+  try {
+    await apiRequest(
+      `/api/videos/${encodeURIComponent(videoId)}/bookmark`,
+      {
+        method: alreadySaved ? "DELETE" : "POST"
+      }
+    );
+
+    if (alreadySaved) {
+      savedVideoIds.delete(String(videoId));
+    } else {
+      savedVideoIds.add(String(videoId));
+    }
+
+    const saved = savedVideoIds.has(String(videoId));
+
+    button.setAttribute("aria-pressed", String(saved));
+    button.setAttribute(
+      "aria-label",
+      saved ? "Remove saved video" : "Save video"
+    );
+
+    button.querySelector(".bookmark-icon").textContent =
+      saved ? "🔖" : "♧";
+
+  } catch (error) {
+    console.error("Galaxy bookmark error:", error);
+    alert(error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
   
 function bindCards(feed) {
   // Remove the previous observer before creating another.
@@ -165,6 +206,13 @@ function bindCards(feed) {
   }
 
   feed.querySelectorAll("[data-personalized-video]").forEach((card) => {
+card.querySelector("[data-video-bookmark]")
+  ?.addEventListener("click", (event) => {
+    toggleVideoBookmark(
+      event.currentTarget,
+      card.dataset.personalizedVideo
+    );
+  });
     const video = card.querySelector("video");
     if (!video) return;
  video.muted = !soundEnabled;
@@ -308,7 +356,23 @@ async function loadFeed(resetScroll = false) {
     }
 
     if (requestId !== feedRequest || !feed.isConnected) return;
+savedVideoIds = new Set();
 
+if (currentUser && navigator.onLine) {
+  try {
+    const result = await apiRequest("/api/videos/bookmarks");
+
+    if (requestId !== feedRequest || !feed.isConnected) return;
+
+    savedVideoIds = new Set(
+      (result.bookmarks || []).map(
+        (bookmark) => String(bookmark.video_id)
+      )
+    );
+  } catch (error) {
+    console.warn("Could not load saved videos:", error.message);
+  }
+}
     loading.remove();
 
     if (!videos.length) {
