@@ -34,20 +34,25 @@ jobs:
           java-version: 21
 
       
-- name: Install dependencies
-  run: npm install --include=dev
 
-- name: Verify Capacitor CLI
-  run: |
-    npm ls @capacitor/cli @capacitor/core @capacitor/android
-    test -x node_modules/.bin/cap
+      - name: Install dependencies
+        run: npm install --include=dev
 
-- name: Generate Android project
-  run: ./node_modules/.bin/cap add android
+      - name: Install Capacitor packages
+        run: |
+          npm install @capacitor/core@^8 @capacitor/android@^8
+          npm install --save-dev @capacitor/cli@^8
 
+      - name: Verify Capacitor
+        run: |
+          npm ls @capacitor/core @capacitor/android @capacitor/cli
+          ./node_modules/.bin/cap --version
+
+      - name: Generate Android project
+        run: ./node_modules/.bin/cap add android
 
       - name: Sync Galaxy
-        run: npx cap sync android
+        run: ./node_modules/.bin/cap sync android
 
       - name: Build APK
         working-directory: android
