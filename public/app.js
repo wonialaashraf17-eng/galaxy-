@@ -449,6 +449,10 @@ function showSignedInScreen() {
   console.log("Galaxy: Opening personalized feed");
   window.showVideoFeed();
 };
+document.getElementById("profileWatchLaterBtn")
+  ?.addEventListener("click", () => {
+    window.location.href = "/watch-later.html";
+  });
   document.getElementById("profileChatsBtn").addEventListener("click", loadChats);
   document.getElementById("enableNotificationsBtn").addEventListener("click", enablePushNotifications);
   document.getElementById("logoutBtn").addEventListener("click", async () => {
