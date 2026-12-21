@@ -503,21 +503,28 @@ async function showPersonalizedVideoFeed() {
   </nav>
 
   <div
-    id="galaxyVideoMenu"
-    class="galaxy-video-menu"
-    hidden>
+  id="galaxyVideoMenu"
+  class="galaxy-video-menu"
+  hidden>
 
-    ${currentUser
-      ? '<button id="personalizedPost" type="button">＋ Post video</button>'
-      : '<button id="personalizedLoginTop" type="button">Log in</button>'}
+  ${currentUser
+    ? '<button id="personalizedPost" type="button">＋ Post video</button>'
+    : '<button id="personalizedLoginTop" type="button">Log in</button>'}
 
-    <button
-      type="button"
-      id="galaxyEnableSound">
-      ♫ Enable sound
-    </button>
+  <button
+    type="button"
+    id="galaxyEnableSound">
+    ♫ Enable sound
+  </button>
 
-  </div>
+  <button
+    type="button"
+    id="galaxyWatchLater">
+    🔖 Watch Later
+  </button>
+
+</div>
+
 
 </header>
 
