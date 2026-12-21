@@ -270,42 +270,6 @@ function bindCards(feed) {
       });
   });
 }
-
-
-  if (!("IntersectionObserver" in window)) return;
-
-  playbackObserver = new IntersectionObserver((entries) => {
-    const visible = entries
-      .filter((entry) => entry.isIntersecting)
-      .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
-
-    const activeEntry = visible.find(
-      (entry) => entry.intersectionRatio >= 0.75
-    );
-
-    const activeVideo = activeEntry
-      ? activeEntry.target.querySelector("video")
-      : null;
-
-    feed.querySelectorAll("video").forEach((video) => {
-      if (video !== activeVideo) {
-        video.pause();
-      }
-    });
-
-    if (activeVideo && activeVideo.paused) {
-      activeVideo.play().catch(() => {});
-    }
-  }, {
-    root: feed,
-    threshold: [0, 0.5, 0.75, 1]
-  });
-
-  feed.querySelectorAll("[data-personalized-video]").forEach((card) => {
-    playbackObserver.observe(card);
-  });
-}
-
   
 async function loadFeed(resetScroll = false) {
   const requestId = ++feedRequest;
