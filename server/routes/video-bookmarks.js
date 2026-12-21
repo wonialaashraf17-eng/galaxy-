@@ -62,7 +62,7 @@ async function requireUser(req, res, next) {
 }
 
 router.use(requireUser);
-
+// Get saved videos with video details
 router.get("/bookmarks", async (req, res) => {
   try {
     const result = await pool.query(
@@ -74,19 +74,13 @@ router.get("/bookmarks", async (req, res) => {
         v.caption,
         u.username,
         u.display_name
-
       FROM video_bookmarks b
-
       JOIN videos v
         ON v.id = b.video_id
-
       JOIN users u
         ON u.id = v.user_id
-
       WHERE b.user_id = $1
-
       ORDER BY b.created_at DESC
-
       LIMIT 100
       `,
       [req.user.id]
@@ -97,16 +91,15 @@ router.get("/bookmarks", async (req, res) => {
     });
 
   } catch (error) {
-    console.error(
-      "Load bookmarks failed:",
-      error.message
-    );
+    console.error("Load bookmarks failed:", error.message);
 
     res.status(500).json({
       error: "Could not load saved videos."
     });
   }
 });
+
+
 
 // Save video
 router.post("/:id/bookmark", async (req, res) => {
