@@ -530,12 +530,6 @@ function getActiveGalaxyVideo() {
   }) || cards[0];
 }
 
-// Close video
-document.getElementById("galaxyVideoClose")
-  ?.addEventListener("click", () => {
-    window.location.reload();
-  });
-
 // More options
 const moreButton = document.getElementById("galaxyVideoMore");
 const moreMenu = document.getElementById("galaxyVideoMenu");
@@ -625,8 +619,6 @@ document.getElementById("galaxyEnableSound")
     }
   });
 
-
-  ensureDialogs();
 const soundButton = document.getElementById("galaxyEnableSound");
 
 soundButton?.addEventListener("click", async () => {
@@ -635,17 +627,6 @@ soundButton?.addEventListener("click", async () => {
   soundButton.textContent = soundEnabled
     ? "♫ Sound on"
     : "♫ Sound";
-
-  const videos = document.querySelectorAll("#videoFeed video");
-
-  videos.forEach((video) => {
-    video.muted = !soundEnabled;
-
-    if (soundEnabled) {
-      video.play().catch(() => {});
-    }
-  });
-});
   document.querySelectorAll("[data-feed-mode]").forEach((button) => {
     button.addEventListener("click", () => {
       mode = button.dataset.feedMode;
