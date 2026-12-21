@@ -535,7 +535,15 @@ async function showPersonalizedVideoFeed() {
     </div>
   `);
 
-  document.body.classList.add("video-mode");
+    document.body.classList.add("video-mode");
+
+  // Open Galaxy Watch Later
+  document.getElementById("galaxyWatchLater")
+    ?.addEventListener("click", () => {
+      window.location.href = "/watch-later.html";
+    });
+
+  ensureDialogs();
 // GALAXY FLOATING VIDEO CONTROLS
 
 const videoFeed = document.getElementById("videoFeed");
