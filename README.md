@@ -6,7 +6,7 @@ Galaxy is a video-sharing and community application built with Node.js, Express,
 
 1. Install Node.js and PostgreSQL, then create a database.
 2. Copy `.env.example` to `.env` and set `DATABASE_URL` and a long random `SESSION_SECRET`.
-3. Apply the SQL files in order: `server/database/schema.sql`, `server/database/videos.sql`, and `server/database/payments.sql`.
+3. Apply the SQL files in order: `server/database/schema.sql`, `server/database/videos.sql`, `server/database/video_bookmarks.sql`, `server/database/notifications.sql`, and `server/database/payments.sql`.
 4. Install dependencies with `npm install` and start the app with `npm run dev`.
 5. Open `http://localhost:3000`.
 

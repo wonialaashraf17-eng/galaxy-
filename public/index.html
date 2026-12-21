@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="/video-features.css">
   <link rel="stylesheet" href="/video-feed-tabs.css">
   <link rel="stylesheet" href="/creator-profiles.css">
+  <link rel="stylesheet" href="/community.css">
   <link rel="stylesheet" href="/chat-features.css">
   <link rel="stylesheet" href="/chat-stability.css?v=2">
   <link rel="stylesheet" href="/chat-composer.css?v=1">
@@ -75,7 +76,7 @@
         <span aria-hidden="true">🔔</span> <span id="notificationCount">0</span>
       </button>
     </div>
-    <div id="notificationPanel" aria-live="polite"></div>
+    <div id="notificationPanel" aria-live="polite" hidden></div>
   </header>
 
   <main class="welcome">
@@ -139,12 +140,13 @@
   <!-- Deferred Scripts for Faster Initial Paint -->
   <script src="/socket.io/socket.io.js" defer></script>
   <script src="/app.js?v=3" defer></script>
+  <script src="/drawer.js?v=1" defer></script>
   <script src="/chat-stability.js?v=2" defer></script>
   <script src="/chat-features.js?v=1" defer></script>
-  <script src="/video-personalization.js?v=3" defer></script>
+  <script src="/video-personalization.js?v=4" defer></script>
   <script src="/videos.js?v=3" defer></script>
   <script src="/community.js?v=1" defer></script>
   <script src="/video-playback.js" defer></script>
-  <script src="/notifications.js" defer></script>
+  <script src="/notifications.js?v=2" defer></script>
 </body>
 </html>

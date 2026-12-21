@@ -599,34 +599,29 @@ document.getElementById("galaxyVideoDownload")
   });
 
 // Sound
-document.getElementById("galaxyEnableSound")
-  ?.addEventListener("click", async (event) => {
-    const card = getActiveGalaxyVideo();
-    const video = card?.querySelector("video");
-    if (!video) return;
-
-    video.muted = !video.muted;
-
-    event.currentTarget.textContent =
-      video.muted ? "♫ Enable sound" : "♫ Mute sound";
-
-    if (!video.muted) {
-      try {
-        await video.play();
-      } catch (error) {
-        console.warn("Could not start playback:", error);
-      }
-    }
-  });
-
 const soundButton = document.getElementById("galaxyEnableSound");
 
 soundButton?.addEventListener("click", async () => {
-  soundEnabled = !soundEnabled;
+  const card = getActiveGalaxyVideo();
+  const video = card?.querySelector("video");
 
+  soundEnabled = !soundEnabled;
   soundButton.textContent = soundEnabled
-    ? "♫ Sound on"
-    : "♫ Sound";
+    ? "♫ Mute sound"
+    : "♫ Enable sound";
+
+  if (!video) return;
+  video.muted = !soundEnabled;
+
+  if (!video.muted) {
+    try {
+      await video.play();
+    } catch (error) {
+      console.warn("Could not start playback:", error);
+    }
+  }
+});
+
   document.querySelectorAll("[data-feed-mode]").forEach((button) => {
     button.addEventListener("click", () => {
       mode = button.dataset.feedMode;
@@ -644,11 +639,15 @@ soundButton?.addEventListener("click", async () => {
 
   document.getElementById("personalizedPost")
     ?.addEventListener("click", () => {
+      if (moreMenu) moreMenu.hidden = true;
+      moreButton?.setAttribute("aria-expanded", "false");
       document.getElementById("personalizedUploadDialog").showModal();
     });
 
   document.getElementById("personalizedLoginTop")
     ?.addEventListener("click", () => {
+      if (moreMenu) moreMenu.hidden = true;
+      moreButton?.setAttribute("aria-expanded", "false");
       showAccountForm("login");
     });
 

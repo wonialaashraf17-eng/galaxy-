@@ -14,12 +14,6 @@ const PORT = process.env.PORT || 3000;
 const notificationsRoutes =
   require('./routes/notifications');
 
-app.use(
-  '/api/notifications',
-  notificationsRoutes
-);
-
-
 /* GALAXY NATIVE AND WEB CORS */
 
 const GALAXY_ALLOWED_ORIGINS = [

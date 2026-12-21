@@ -554,12 +554,11 @@ async function enablePushNotifications() {
 
     showMessage("Registering service worker…");
     const registration = await navigator.serviceWorker.register(
-  "/service_worker.js?v=3",
+  "/service_worker.js?v=5",
   { updateViaCache: "none" }
 );
 
-await registration.update();
-await navigator.serviceWorker.ready;
+    await registration.update();
     await navigator.serviceWorker.ready;
     if (!VAPID_PUBLIC_KEY || /[^A-Za-z0-9_-]/.test(VAPID_PUBLIC_KEY)) {
       throw new Error("The VAPID public key is invalid. Check its configured value.");
