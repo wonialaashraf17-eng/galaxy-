@@ -244,9 +244,128 @@ form button[type="submit"] { margin-top: 16px; }
 .galaxy-drawer-chats {
   flex: 1 1 auto;
   overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 4px;
+  padding-right: 2px;
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.galaxy-menu-btn {
+  min-width: 38px;
+  min-height: 38px;
+  padding: 0 10px;
+  justify-content: center;
+  font-size: 16px;
+}
+
+.galaxy-drawer-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 4px 10px;
+  padding: 0 12px;
+  border: 1px solid rgba(192, 180, 255, 0.14);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.045);
+  color: var(--muted);
+}
+
+.galaxy-drawer-search input {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  outline: 0;
+}
+
+.drawer-chat-item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 58px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  transition: background 0.15s ease;
+}
+
+.drawer-chat-item:hover,
+.drawer-chat-item.active {
+  transform: none;
+  background: rgba(167, 139, 250, 0.16);
+}
+
+.drawer-chat-avatar {
+  display: grid;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #8436d9, #343a9b);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.drawer-chat-copy {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 3px;
+}
+
+.drawer-chat-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.drawer-chat-top strong {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drawer-chat-top time {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.drawer-chat-copy small {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drawer-empty-chats {
+  margin: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
 }
 
 .galaxy-drawer-footer {

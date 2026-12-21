@@ -140,6 +140,7 @@ async function listConversations(userId, state = "inbox") {
        (
          SELECT json_build_object(
            'content', m.content,
+           'message_type', m.message_type,
            'sender_id', m.sender_id,
            'created_at', m.created_at
          )
@@ -157,7 +158,15 @@ async function listConversations(userId, state = "inbox") {
        AND s.user_id = $1
      WHERE cm.user_id = $1
        AND ${conditions[state]}
-     ORDER BY c.created_at DESC`,
+     ORDER BY COALESCE(
+       (
+         SELECT MAX(m2.created_at)
+         FROM messages m2
+         WHERE m2.conversation_id = c.id
+           AND m2.deleted_at IS NULL
+       ),
+       c.created_at
+     ) DESC`,
     [userId]
   );
 
@@ -480,6 +489,7 @@ router.get("/:id/messages", async (req, res) => {
          u.display_name AS sender_display_name,
          m.message_type,
          m.content,
+         m.media_url,
          m.created_at,
          (m.sender_id = $2) AS is_own
        FROM messages m

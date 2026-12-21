@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "galaxy-v5";
+const CACHE_NAME = "galaxy-v6";
 
 const APP_FILES = [
   "/",
@@ -17,15 +17,15 @@ const APP_FILES = [
   "/community.css",
   "/chat-features.css",
   "/chat-stability.css?v=2",
-  "/chat-composer.css?v=1",
+  "/chat-composer.css?v=2",
   "/responsive.css",
   "/galaxy-videos.css?v=1",
   "/watch-later.css",
 
   // Application scripts
   "/app.js?v=3",
-  "/drawer.js?v=1",
-  "/chat-stability.js?v=2",
+  "/drawer.js?v=2",
+  "/chat-stability.js?v=3",
   "/chat-features.js?v=1",
   "/video-personalization.js?v=4",
   "/videos.js?v=3",

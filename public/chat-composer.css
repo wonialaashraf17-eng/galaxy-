@@ -1,20 +1,211 @@
-/* ChatGPT-inspired Galaxy message composer. */
+/* Galaxy cosmic message composer with attachment menu, previews, and live upload progress. */
 .wa-thread {
-  grid-template-rows: 66px minmax(0, 1fr) auto auto;
+  grid-template-rows: 66px minmax(0, 1fr) auto;
+  position: relative;
+}
+
+.wa-thread.is-dragover::after {
+  content: "Drop photo, video, or file to attach";
+  position: absolute;
+  inset: 12px;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  border: 2px dashed rgba(197, 138, 255, 0.8);
+  border-radius: 20px;
+  background: rgba(16, 9, 29, 0.86);
+  color: #f5efff;
+  font-size: 16px;
+  font-weight: 600;
+  pointer-events: none;
+  backdrop-filter: blur(8px);
+}
+
+.wa-composer-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(840px, calc(100% - 28px));
+  margin: 0 auto max(12px, env(safe-area-inset-bottom));
+}
+
+.wa-upload-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: rgba(25, 16, 35, 0.92);
+  border: 1px solid rgba(189, 120, 255, 0.28);
+  color: #e9d9ff;
+  font-size: 11px;
+}
+
+.wa-upload-progress-track {
+  flex: 1 1 auto;
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.wa-upload-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #b49bff, #89f0d0);
+  transition: width 0.15s ease;
+}
+
+.wa-status {
+  min-height: 0;
+  margin: 0;
+  padding: 0 10px;
+  color: #d5a6ff;
+  font-size: 11px;
+}
+
+.wa-status:empty {
+  display: none;
+}
+
+.wa-status[data-kind="error"] {
+  color: #ff9eb5;
+}
+
+.wa-attachment-preview {
+  display: flex;
+  padding: 0 4px;
+}
+
+.wa-preview-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  padding: 8px 10px;
+  border: 1px solid rgba(197, 138, 255, 0.35);
+  border-radius: 14px;
+  background: rgba(26, 16, 38, 0.94);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+}
+
+.wa-preview-chip img,
+.wa-preview-chip video {
+  width: 48px;
+  height: 48px;
+  border-radius: 9px;
+  object-fit: cover;
+  background: #000;
+  flex-shrink: 0;
+}
+
+.wa-preview-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: 10px;
+  background: rgba(167, 139, 250, 0.16);
+  font-size: 20px;
+  flex-shrink: 0;
+}
+
+.wa-preview-meta {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.wa-preview-meta strong {
+  overflow: hidden;
+  max-width: 240px;
+  font-size: 12px;
+  color: #f5efff;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wa-preview-meta small {
+  color: #b4a2ca;
+  font-size: 10px;
+}
+
+.wa-preview-remove {
+  min-width: 30px;
+  min-height: 30px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: #f5efff;
+  font-size: 12px;
+  display: grid;
+  place-items: center;
 }
 
 .wa-composer {
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  width: min(820px, calc(100% - 32px));
-  min-height: 58px;
-  margin: 0 auto max(12px, env(safe-area-inset-bottom));
-  padding: 8px 10px;
-  border: 1px solid #454545;
-  border-radius: 28px;
-  background: #303030;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, .18);
+  width: 100%;
+  min-height: 54px;
+  margin: 0;
+  padding: 7px 9px;
+  border: 1px solid rgba(192, 180, 255, 0.28);
+  border-radius: 26px;
+  background: rgba(24, 15, 36, 0.94);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(14px);
+}
+
+.wa-attach-wrap {
+  position: relative;
+  display: flex;
+  flex: 0 0 40px;
+}
+
+.wa-attach-menu {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 10px);
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 150px;
+  padding: 6px;
+  border: 1px solid rgba(197, 138, 255, 0.28);
+  border-radius: 16px;
+  background: #170f24;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+}
+
+.wa-attach-menu[hidden] {
+  display: none;
+}
+
+.wa-attach-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #f5efff;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+}
+
+.wa-attach-menu button:hover {
+  transform: none;
+  background: rgba(167, 139, 250, 0.18);
 }
 
 #waMessageInput {
@@ -22,21 +213,21 @@
   width: 100%;
   min-width: 0;
   min-height: 40px;
-  max-height: 180px;
-  padding: 10px 4px;
+  max-height: 160px;
+  padding: 9px 4px;
   resize: none;
   border: 0;
   border-radius: 0;
   outline: 0;
   background: transparent;
-  color: #f4f4f4;
+  color: #f5efff;
   font-size: 15px;
   line-height: 1.45;
   box-shadow: none;
 }
 
 #waMessageInput:focus { border: 0; box-shadow: none; }
-#waMessageInput::placeholder { color: #a7a7a7; }
+#waMessageInput::placeholder { color: #a997bd; }
 
 .wa-composer input[type="file"] {
   display: none !important;
@@ -55,37 +246,171 @@
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: #e5e5e5;
-  font-size: 23px;
+  color: #f0e8ff;
+  font-size: 20px;
   box-shadow: none;
 }
 
 .wa-composer .wa-attach {
+  background: rgba(167, 139, 250, 0.14);
   font-size: 0;
 }
 
 .wa-composer .wa-attach::before {
   content: "+";
-  font-size: 26px;
+  font-size: 25px;
   line-height: 1;
 }
 
 .wa-composer .wa-send {
-  background: #f4f4f4;
-  color: #202020;
-  font-size: 20px;
+  background: linear-gradient(135deg, #b49bff, #e59bd5);
+  color: #171126;
+  font-size: 17px;
+  font-weight: 700;
 }
 
 .wa-composer .wa-attach:hover,
-.wa-composer .wa-send:hover { transform: none; }
-.wa-composer .wa-send:hover { background: #dedede; }
-.wa-composer button:disabled { opacity: .5; cursor: wait; }
+.wa-composer .wa-send:hover { transform: none; filter: brightness(1.08); }
+.wa-composer button:disabled { opacity: 0.5; cursor: wait; }
+
+/* Media attachments inside messages */
+.wa-video-wrap {
+  display: grid;
+  gap: 6px;
+  max-width: min(360px, 68vw);
+}
+
+.wa-video-wrap video {
+  display: block;
+  width: 100%;
+  max-height: 320px;
+  border-radius: 10px;
+  background: #000;
+}
+
+.wa-media-download {
+  color: #d8c2ff;
+  font-size: 11px;
+  text-decoration: none;
+}
+
+.wa-media-download:hover {
+  text-decoration: underline;
+}
+
+.wa-audio-wrap audio {
+  display: block;
+  max-width: min(290px, 68vw);
+  height: 38px;
+}
+
+.wa-file-link {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 12px;
+  border: 1px solid rgba(192, 180, 255, 0.2);
+  border-radius: 12px;
+  background: rgba(10, 6, 18, 0.42);
+  color: #f5efff;
+  text-decoration: none;
+}
+
+.wa-file-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.wa-file-dl {
+  flex-shrink: 0;
+  color: #c5a8ff;
+  font-weight: 700;
+}
+
+/* Optimistic/failed states and mobile header buttons */
+.wa-message.pending {
+  opacity: 0.72;
+}
+
+.wa-message.failed {
+  border-color: #ff6b8a;
+}
+
+.wa-failed-mark {
+  display: inline-grid;
+  width: 14px;
+  height: 14px;
+  place-items: center;
+  border-radius: 50%;
+  background: #ff5c7c;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.wa-pending-dot {
+  opacity: 0.8;
+  font-size: 10px;
+}
+
+.wa-sent {
+  opacity: 0.7;
+  font-size: 10px;
+}
+
+.wa-icon-btn {
+  display: grid;
+  flex: 0 0 36px;
+  width: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #c58aff;
+  font-size: 20px;
+}
+
+.wa-icon-btn:hover {
+  transform: none;
+  background: rgba(167, 139, 250, 0.16);
+}
+
+.wa-mobile-back {
+  display: none;
+  font-size: 28px;
+}
+
+.wa-thread-menu {
+  display: none;
+  font-size: 17px;
+}
 
 @media (max-width: 700px) {
-  .wa-composer {
-    width: calc(100% - 24px);
-    margin-bottom: max(10px, env(safe-area-inset-bottom));
-    padding: 7px 8px;
+  .wa-thread-header::before {
+    content: none !important;
   }
-  #waMessageInput { font-size: 16px; }
+  .wa-mobile-back {
+    display: grid;
+  }
+  .wa-thread-menu {
+    display: grid;
+  }
+  .wa-composer-dock {
+    width: calc(100% - 16px);
+    margin-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+  .wa-composer {
+    padding: 6px 8px;
+  }
+  #waMessageInput {
+    font-size: 16px;
+  }
+  .wa-preview-meta strong {
+    max-width: 170px;
+  }
 }

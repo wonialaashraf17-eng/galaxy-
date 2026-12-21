@@ -554,7 +554,7 @@ async function enablePushNotifications() {
 
     showMessage("Registering service worker…");
     const registration = await navigator.serviceWorker.register(
-  "/service_worker.js?v=5",
+  "/service_worker.js?v=6",
   { updateViaCache: "none" }
 );
 

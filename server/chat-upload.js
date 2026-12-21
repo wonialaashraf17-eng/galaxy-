@@ -1,4 +1,5 @@
 const multer = require("multer");
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 
@@ -13,12 +14,12 @@ const chatVideoUpload = multer({
       callback(null, `chat-${crypto.randomUUID()}${extension}`);
     }
   }),
-  limits: { fileSize: 100 * 1024 * 1024 },
+  limits: { fileSize: 50 * 1024 * 1024 },
   fileFilter: (_req, file, callback) => {
     if (!file.mimetype || !file.mimetype.startsWith("video/")) {
       return callback(new Error("Choose a valid video file."));
     }
-    callback(null, null);
+    callback(null, true);
   }
 });
 
