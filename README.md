@@ -10,6 +10,16 @@ Galaxy is a video-sharing and community application built with Node.js, Express,
 4. Install dependencies with `npm install` and start the app with `npm run dev`.
 5. Open `http://localhost:3000`.
 
+## Cloudinary media storage
+
+Video feed uploads and private Galaxy Chats attachments (photos, videos, audio, and files) are stored in Cloudinary. Configure these environment variables in `.env` or your hosting provider's secret manager:
+
+- `CLOUDINARY_CLOUD_NAME`
+- `CLOUDINARY_API_KEY`
+- `CLOUDINARY_API_SECRET`
+
+Chat attachments are uploaded as `authenticated` assets under `galaxy/chat-media` and served only after Galaxy verifies conversation membership.
+
 ## Stripe subscriptions
 
 Galaxy uses Stripe-hosted Checkout for recurring subscriptions only. The browser never supplies a price or amount; the server uses the configured recurring Stripe Price ID. Configure Stripe in **test mode** first:

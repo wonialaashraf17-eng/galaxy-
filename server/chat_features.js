@@ -1,16 +1,35 @@
 const express = require("express");
 const crypto = require("crypto");
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const multer = require("multer");
+const { v2: cloudinary } = require("cloudinary");
 const pool = require("./database/db");
 const { sendPushNotification } = require("./push");
 
 const router = express.Router();
 const COOKIE_NAME = "galaxy_session";
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
-const uploadDirectory = path.join(__dirname, "private_chat_uploads");
-fs.mkdirSync(uploadDirectory, { recursive: true });
+const CLOUDINARY_FOLDER = "galaxy/chat-media";
+const legacyUploadDirectory = path.join(__dirname, "private_chat_uploads");
+const CLD_KEY_PATTERN = /^cld_(image|video|raw)_([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(\.[a-z0-9]+)?$/i;
+
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
+  secure: true
+});
+
+function isCloudinaryConfigured() {
+  return Boolean(
+    process.env.CLOUDINARY_CLOUD_NAME &&
+    process.env.CLOUDINARY_API_KEY &&
+    process.env.CLOUDINARY_API_SECRET
+  );
+}
+
 const allowedMime = new Set([
   // Photos
   "image/jpeg", "image/png", "image/gif", "image/webp", "image/heic", "image/heif", "image/avif",
@@ -35,10 +54,10 @@ const INLINE_MEDIA_EXTS = new Set([
 ]);
 const upload = multer({
   storage: multer.diskStorage({
-    destination: (_req, _file, callback) => callback(null, uploadDirectory),
+    destination: (_req, _file, callback) => callback(null, os.tmpdir()),
     filename: (_req, file, callback) => {
       const extension = path.extname(file.originalname).toLowerCase().replace(/[^.a-z0-9]/g, "").slice(0, 10);
-      callback(null, `${crypto.randomUUID()}${extension}`);
+      callback(null, `galaxy-chat-${crypto.randomUUID()}${extension}`);
     }
   }),
   limits: { fileSize: MAX_UPLOAD_BYTES },
@@ -173,7 +192,82 @@ function mediaPushLabel(type, name) {
   return `📎 Sent a file: ${name}`;
 }
 
+function detectCloudinaryResourceType(mime) {
+  if (mime.startsWith("image/")) return "image";
+  if (mime.startsWith("video/") || mime.startsWith("audio/")) return "video";
+  return "raw";
+}
+
+function uploadChatMediaToCloudinary(filePath, { resourceType, publicId }) {
+  const options = {
+    resource_type: resourceType,
+    type: "authenticated",
+    folder: CLOUDINARY_FOLDER,
+    public_id: publicId,
+    overwrite: false,
+    use_filename: false,
+    unique_filename: false
+  };
+
+  if (resourceType === "video") {
+    return new Promise((resolve, reject) => {
+      cloudinary.uploader.upload_large(
+        filePath,
+        { ...options, chunk_size: 6 * 1024 * 1024 },
+        (error, result) => {
+          if (error) return reject(error);
+          resolve(result);
+        }
+      );
+    });
+  }
+
+  return cloudinary.uploader.upload(filePath, options);
+}
+
+function buildSignedMediaUrl(mediaKey, forceDownload) {
+  const match = mediaKey.match(CLD_KEY_PATTERN);
+  if (!match) return null;
+
+  const resourceType = match[1].toLowerCase();
+  const id = match[2];
+  const ext = (match[3] || "").toLowerCase();
+  const format = ext.startsWith(".") ? ext.slice(1) : ext;
+
+  if (resourceType === "raw") {
+    const fullPublicId = `${CLOUDINARY_FOLDER}/${id}${ext}`;
+    return cloudinary.utils.private_download_url(fullPublicId, "", {
+      resource_type: "raw",
+      type: "authenticated",
+      attachment: true,
+      expires_at: Math.floor(Date.now() / 1000) + 3600
+    });
+  }
+
+  const fullPublicId = `${CLOUDINARY_FOLDER}/${id}`;
+  const urlOptions = {
+    resource_type: resourceType,
+    type: "authenticated",
+    sign_url: true,
+    secure: true,
+    ...(format ? { format } : {})
+  };
+
+  if (forceDownload) {
+    urlOptions.flags = "attachment";
+  } else if (resourceType === "image" && (format === "heic" || format === "heif")) {
+    urlOptions.fetch_format = "auto";
+  }
+
+  return cloudinary.url(fullPublicId, urlOptions);
+}
+
 router.post("/:id/media", requireMember, (req, res, next) => {
+  if (!isCloudinaryConfigured()) {
+    return res.status(503).json({
+      error: "Cloud media storage is not configured on the server."
+    });
+  }
   upload.single("file")(req, res, (error) => {
     if (error) {
       const msg = error.code === "LIMIT_FILE_SIZE"
@@ -185,9 +279,30 @@ router.post("/:id/media", requireMember, (req, res, next) => {
   });
 }, async (req, res) => {
   if (!req.file) return res.status(400).json({ error: "Choose a supported photo, video, or file." });
+
+  let uploaded = null;
+  let resourceType = "raw";
+
   try {
     const messageType = detectMessageType(req.file.mimetype);
-    const mediaUrl = `/api/chat-features/media/${req.file.filename}`;
+    resourceType = detectCloudinaryResourceType(req.file.mimetype);
+    const id = crypto.randomUUID();
+    const origExt = path.extname(req.file.originalname).toLowerCase().replace(/[^.a-z0-9]/g, "").slice(0, 10);
+    const publicId = resourceType === "raw" ? `${id}${origExt}` : id;
+
+    uploaded = await uploadChatMediaToCloudinary(req.file.path, {
+      resourceType,
+      publicId
+    });
+
+    const cleanFormat = uploaded.format
+      ? `.${String(uploaded.format).toLowerCase().replace(/[^a-z0-9]/g, "")}`
+      : origExt;
+    const mediaKey = resourceType === "raw"
+      ? `cld_raw_${id}${origExt}`
+      : `cld_${resourceType}_${id}${cleanFormat}`;
+    const mediaUrl = `/api/chat-features/media/${mediaKey}`;
+
     const caption = String(req.body?.caption || "").trim().slice(0, 1000);
     const fallbackName = path.basename(req.file.originalname).slice(0, 180);
     const content = caption || fallbackName;
@@ -230,9 +345,15 @@ router.post("/:id/media", requireMember, (req, res, next) => {
 
     res.status(201).json({ message });
   } catch (error) {
-    fs.unlink(req.file.path, () => {});
+    if (uploaded?.public_id) {
+      cloudinary.uploader
+        .destroy(uploaded.public_id, { resource_type: resourceType, type: "authenticated" })
+        .catch(() => {});
+    }
     console.error("Upload chat attachment failed:", error.message);
     res.status(500).json({ error: "Could not share this attachment." });
+  } finally {
+    fs.unlink(req.file.path, () => {});
   }
 });
 
@@ -245,14 +366,29 @@ router.get("/media/:filename", async (req, res) => {
       [`/api/chat-features/media/${filename}`, req.user.id]
     );
     if (!result.rowCount) return res.status(404).json({ error: "Attachment not found." });
+
+    const forceDownload = req.query.download === "1";
+
+    // Cloudinary-backed authenticated media
+    if (CLD_KEY_PATTERN.test(filename)) {
+      if (!isCloudinaryConfigured()) {
+        return res.status(503).json({ error: "Cloud media storage is unavailable." });
+      }
+      const signedUrl = buildSignedMediaUrl(filename, forceDownload);
+      if (!signedUrl) return res.status(404).json({ error: "Attachment not found." });
+      res.setHeader("Cache-Control", "private, no-store");
+      return res.redirect(302, signedUrl);
+    }
+
+    // Legacy local disk fallback for attachments uploaded before Cloudinary migration
     const ext = path.extname(filename).toLowerCase();
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cache-Control", "private, max-age=3600");
-    if (!INLINE_MEDIA_EXTS.has(ext) || req.query.download === "1") {
+    if (!INLINE_MEDIA_EXTS.has(ext) || forceDownload) {
       const safeName = path.basename(result.rows[0].content || filename).replace(/[\r\n"]/g, "_") || filename;
       res.setHeader("Content-Disposition", `attachment; filename="${safeName}"`);
     }
-    res.sendFile(path.join(uploadDirectory, filename), (error) => {
+    res.sendFile(path.join(legacyUploadDirectory, filename), (error) => {
       if (error && !res.headersSent) res.status(404).json({ error: "Attachment not found." });
     });
   } catch (error) { console.error("Download chat attachment failed:", error.message); res.status(500).json({ error: "Could not load attachment." }); }
