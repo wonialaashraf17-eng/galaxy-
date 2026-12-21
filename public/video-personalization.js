@@ -198,79 +198,79 @@ async function toggleVideoBookmark(button, videoId) {
   }
 }
   
-function bindCards(feed) {
-  // Remove the previous observer before creating another.
-  if (playbackObserver) {
-    playbackObserver.disconnect();
-    playbackObserver = null;
-  }
 
+function bindCards(feed) {
   feed.querySelectorAll("[data-personalized-video]").forEach((card) => {
-card.querySelector("[data-video-bookmark]")
-  ?.addEventListener("click", (event) => {
-    toggleVideoBookmark(
-      event.currentTarget,
-      card.dataset.personalizedVideo
-    );
-  });
+    card.querySelector("[data-video-bookmark]")
+      ?.addEventListener("click", (event) => {
+        toggleVideoBookmark(
+          event.currentTarget,
+          card.dataset.personalizedVideo
+        );
+      });
+
     const video = card.querySelector("video");
     if (!video) return;
- video.muted = !soundEnabled;
 
-    video.preload = "none";
+    // The horizontal controller manages playback.
+    video.muted = true;
+    video.playsInline = true;
+    video.loop = true;
+    video.preload = "metadata";
 
-    video.addEventListener("click", () => {
-      if (video.paused) {
-        video.play().catch(() => {});
-      } else {
-        video.pause();
-      }
-    });
+    // Do not add another video click handler here.
+    // The horizontal controller already handles play/pause.
 
-    card.querySelector("[data-feed-mute]")?.addEventListener("click", (event) => {
-      video.muted = !video.muted;
-      event.currentTarget.querySelector("span").textContent =
-        video.muted ? "♫" : "♪";
-    });
+    card.querySelector("[data-feed-mute]")
+      ?.addEventListener("click", (event) => {
+        video.muted = !video.muted;
+        event.currentTarget.querySelector("span").textContent =
+          video.muted ? "♫" : "♪";
+      });
 
-    card.querySelector("[data-feed-like]")?.addEventListener("click", async (event) => {
-      if (!currentUser) return showAccountForm("login");
+    card.querySelector("[data-feed-like]")
+      ?.addEventListener("click", async (event) => {
+        if (!currentUser) return showAccountForm("login");
 
-      const button = event.currentTarget;
-      button.disabled = true;
+        const button = event.currentTarget;
+        button.disabled = true;
 
-      try {
-        const result = await apiRequest(
-          `/api/videos/${encodeURIComponent(card.dataset.personalizedVideo)}/like`,
-          { method: "POST" }
-        );
+        try {
+          const result = await apiRequest(
+            `/api/videos/${encodeURIComponent(card.dataset.personalizedVideo)}/like`,
+            { method: "POST" }
+          );
 
-        button.classList.toggle("liked", result.liked);
-        button.querySelector("span").textContent = result.liked ? "♥" : "♡";
-        button.querySelector(".video-action-count").textContent =
-          count(result.like_count);
-      } catch (error) {
-        window.alert(error.message);
-      } finally {
-        button.disabled = false;
-      }
-    });
+          button.classList.toggle("liked", result.liked);
+          button.querySelector("span").textContent =
+            result.liked ? "♥" : "♡";
 
-    card.querySelector("[data-feed-comments]")?.addEventListener(
-      "click",
-      () => openComments(card.dataset.personalizedVideo)
-    );
+          button.querySelector(".video-action-count").textContent =
+            count(result.like_count);
+        } catch (error) {
+          window.alert(error.message);
+        } finally {
+          button.disabled = false;
+        }
+      });
 
-    card.querySelector("[data-follow]")?.addEventListener(
-      "click",
-      (event) => toggleFollow(event.currentTarget, true)
-    );
+    card.querySelector("[data-feed-comments]")
+      ?.addEventListener("click", () => {
+        openComments(card.dataset.personalizedVideo);
+      });
 
-    card.querySelector("[data-unfollow]")?.addEventListener(
-      "click",
-      (event) => toggleFollow(event.currentTarget, false)
-    );
+    card.querySelector("[data-follow]")
+      ?.addEventListener("click", (event) => {
+        toggleFollow(event.currentTarget, true);
+      });
+
+    card.querySelector("[data-unfollow]")
+      ?.addEventListener("click", (event) => {
+        toggleFollow(event.currentTarget, false);
+      });
   });
+}
+
 
   if (!("IntersectionObserver" in window)) return;
 
