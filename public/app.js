@@ -406,6 +406,12 @@ function showSignedInScreen() {
             <p class="profile-bio">Welcome to your Galaxy. Share a video, start a conversation, and connect with your community.</p>
             <div class="profile-actions">
               <button id="profileVideosBtn" class="primary-button" type="button">▶ Share a video</button>
+             <button
+  id="profileWatchLaterBtn"
+  class="secondary"
+  type="button">
+  🔖 Watch Later
+</button>
               <button id="enableNotificationsBtn" class="secondary" type="button">♧ Notifications</button>
               <button id="logoutBtn" class="secondary" type="button">Log out</button>
             </div>
