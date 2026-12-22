@@ -140,6 +140,10 @@ item.addEventListener("click", async () => {
   }
 });
 
+    panel.append(item);
+  }
+}
+
 async function loadNotifications() {
   const panel = document.getElementById("notificationPanel");
   const count = document.getElementById("notificationCount");

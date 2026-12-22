@@ -1,0 +1,64 @@
+/* Galaxy PWA toasts (install, update, offline) */
+.galaxy-pwa-toasts {
+  position: fixed;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.galaxy-pwa-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 10px 10px 10px 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(167, 139, 250, 0.35);
+  background: rgba(20, 14, 38, 0.96);
+  color: #f3f0ff;
+  font: 500 14px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  animation: galaxy-pwa-toast-in 0.25s ease-out;
+}
+.galaxy-pwa-toast-text { flex: 1; }
+.galaxy-pwa-toast-action {
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 16px;
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  cursor: pointer;
+  background: linear-gradient(135deg, #7c3aed, #c026d3);
+}
+.galaxy-pwa-toast-action:disabled { opacity: 0.6; cursor: progress; }
+.galaxy-pwa-toast-close {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #b8b0d6;
+  font-size: 14px;
+  cursor: pointer;
+}
+.galaxy-pwa-toast-close:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.galaxy-pwa-toast button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@keyframes galaxy-pwa-toast-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .galaxy-pwa-toast { animation: none; }
+}

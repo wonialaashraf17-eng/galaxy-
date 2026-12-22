@@ -862,3 +862,4 @@ window.galaxyChats = {
   getActiveConversationId: () => conversationId,
   refreshChats: loadConversationData
 };
+})();
