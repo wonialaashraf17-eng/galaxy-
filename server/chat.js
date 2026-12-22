@@ -569,6 +569,7 @@ await pool.query(
      AND user_id <> $2`,
   [req.params.id, req.user.id]
 );
+  
   try {
     const recipients = await pool.query(
       `SELECT u.id, u.username, u.display_name
@@ -579,18 +580,65 @@ await pool.query(
       [req.params.id, req.user.id]
     );
 
+    const senderName =
+      req.user.display_name || req.user.username || "Galaxy user";
+
+    // Create a saved notification for every recipient.
     for (const recipient of recipients.rows) {
-      sendPushNotification(recipient.id, {
-        title: `New message from ${req.user.display_name || req.user.username}`,
-        body: content,
-        tag: `galaxy-chat-${req.params.id}`,
-        url: "/"
-}).catch(error => {
-  console.error("Push delivery failed:", error.message);
-});
+      try {
+        const notification = await pool.query(
+          `INSERT INTO notifications
+             (user_id, actor_id, type, data)
+           VALUES ($1, $2, $3, $4)
+           RETURNING id`,
+          [
+            recipient.id,
+            req.user.id,
+            "message",
+            {
+              message: content,
+              body: content.length > 120
+                ? content.slice(0, 117) + "..."
+                : content,
+              conversation_id: req.params.id,
+              sender_name: senderName,
+              url: "/"
+            }
+          ]
+        );
+
+        const notificationId = notification.rows[0]?.id;
+
+        // Send the push notification to the recipient.
+        sendPushNotification(recipient.id, {
+          title: `New message from ${senderName}`,
+          body: content.length > 120
+            ? content.slice(0, 117) + "..."
+            : content,
+          tag: `galaxy-chat-${req.params.id}`,
+          notificationId,
+          type: "message",
+          url: "/"
+        }).catch(error => {
+          console.error(
+            "Push delivery failed:",
+            error.message
+          );
+        });
+
+      } catch (recipientError) {
+        console.error(
+          "Recipient notification failed:",
+          recipientError.message
+        );
+      }
     }
+
   } catch (pushError) {
-    console.error("Chat push notification failed:", pushError.message);
+    console.error(
+      "Chat notification processing failed:",
+      pushError.message
+    );
   }
 
   return res.status(201).json({
