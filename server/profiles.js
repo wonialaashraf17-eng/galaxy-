@@ -6,6 +6,7 @@ const multer = require("multer");
 const { v2: cloudinary } = require("cloudinary");
 const { Readable } = require("stream");
 const pool = require("./database/db");
+const privacy = require("./privacy");
 
 const router = express.Router();
 const COOKIE_NAME = "galaxy_session";
@@ -88,13 +89,15 @@ const profileFields = `
   (SELECT COUNT(*)::int FROM profile_views pv WHERE pv.profile_id = u.id) AS viewer_count`;
 
 router.use(requireUser);
-router.use(async (_req, _res, next) => { await ready; next(); });
+router.use(async (_req, _res, next) => { await ready; await privacy.ready; next(); });
 
 router.get("/me", async (req, res) => {
   try {
     const result = await pool.query(`SELECT ${profileFields} FROM users u WHERE u.id = $1 AND u.is_active = TRUE`, [req.user.id]);
     if (!result.rows[0]) return res.status(404).json({ error: "Profile not found." });
-    res.json({ profile: result.rows[0] });
+    const profile = result.rows[0];
+    profile.privacy = await privacy.getSettings(req.user.id);
+    res.json({ profile });
   } catch (error) {
     console.error("Load own profile failed:", error.message);
     res.status(500).json({ error: "Could not load profile." });
@@ -161,18 +164,43 @@ router.delete("/me/avatar", async (req, res) => {
   }
 });
 
-// Only the profile owner can see who viewed their profile.
+// Who can see my videos, follower/following lists and profile viewers.
+router.get("/me/privacy", async (req, res) => {
+  try {
+    res.json({ privacy: await privacy.getSettings(req.user.id) });
+  } catch (error) {
+    console.error("Load privacy settings failed:", error.message);
+    res.status(500).json({ error: "Could not load privacy settings." });
+  }
+});
+
+router.patch("/me/privacy", async (req, res) => {
+  try {
+    res.json({ privacy: await privacy.saveSettings(req.user.id, req.body || {}) });
+  } catch (error) {
+    if (error.status === 400) return res.status(400).json({ error: error.message });
+    console.error("Save privacy settings failed:", error.message);
+    res.status(500).json({ error: "Could not save privacy settings." });
+  }
+});
+
+async function listViewers(ownerId, viewerId) {
+  const result = await pool.query(
+    `SELECT u.id, u.username, u.display_name, u.avatar_url, pv.view_count, pv.last_viewed_at,
+       EXISTS(SELECT 1 FROM user_follows mine WHERE mine.follower_id = $2 AND mine.following_id = u.id) AS is_following
+     FROM profile_views pv JOIN users u ON u.id = pv.viewer_id
+     WHERE pv.profile_id = $1 AND u.is_active = TRUE
+     ORDER BY pv.last_viewed_at DESC LIMIT 200`,
+    [ownerId, viewerId]
+  );
+  return result.rows;
+}
+
+// The owner always sees their own viewers.
 router.get("/me/viewers", async (req, res) => {
   try {
-    const result = await pool.query(
-      `SELECT u.id, u.username, u.display_name, u.avatar_url, pv.view_count, pv.last_viewed_at,
-         EXISTS(SELECT 1 FROM user_follows mine WHERE mine.follower_id = $1 AND mine.following_id = u.id) AS is_following
-       FROM profile_views pv JOIN users u ON u.id = pv.viewer_id
-       WHERE pv.profile_id = $1 AND u.is_active = TRUE
-       ORDER BY pv.last_viewed_at DESC LIMIT 200`,
-      [req.user.id]
-    );
-    res.json({ users: result.rows, type: "viewers" });
+    const { settings } = await privacy.access(req.user.id, req.user.id);
+    res.json({ users: await listViewers(req.user.id, req.user.id), type: "viewers", visibility: settings.viewers });
   } catch (error) {
     console.error("Load profile viewers failed:", error.message);
     res.status(500).json({ error: "Could not load viewers." });
@@ -202,6 +230,12 @@ router.get("/search", async (req, res) => {
 router.get("/:username/videos", async (req, res) => {
   const username = String(req.params.username || "").toLowerCase();
   try {
+    const owner = await pool.query("SELECT id FROM users WHERE username = $1 AND is_active = TRUE", [username]);
+    if (!owner.rowCount) return res.status(404).json({ error: "User not found." });
+    const allowed = await privacy.access(owner.rows[0].id, req.user.id);
+    if (!allowed.videos) {
+      return res.status(403).json({ locked: true, visibility: allowed.settings.videos, error: privacy.lockedMessage(allowed.settings.videos, "their videos") });
+    }
     const result = await pool.query(
       `SELECT v.id, v.user_id, v.video_url, v.caption, v.created_at,
          EXISTS(SELECT 1 FROM video_pins p WHERE p.video_id = v.id AND p.user_id = v.user_id) AS is_pinned,
@@ -213,8 +247,6 @@ router.get("/:username/videos", async (req, res) => {
          v.created_at DESC LIMIT 100`,
       [username]
     );
-    const owner = await pool.query("SELECT id FROM users WHERE username = $1 AND is_active = TRUE", [username]);
-    if (!owner.rowCount) return res.status(404).json({ error: "User not found." });
     res.json({ videos: result.rows, is_own: String(owner.rows[0].id) === String(req.user.id) });
   } catch (error) {
     console.error("Load creator videos failed:", error.message);
@@ -227,6 +259,10 @@ async function listConnections(req, res, direction) {
   try {
     const owner = await pool.query("SELECT id FROM users WHERE username = $1 AND is_active = TRUE", [username]);
     if (!owner.rowCount) return res.status(404).json({ error: "User not found." });
+    const allowed = await privacy.access(owner.rows[0].id, req.user.id);
+    if (!allowed.connections) {
+      return res.status(403).json({ locked: true, visibility: allowed.settings.connections, error: privacy.lockedMessage(allowed.settings.connections, "who they follow and who follows them") });
+    }
     const isFollowers = direction === "followers";
     const relation = isFollowers ? "f.follower_id" : "f.following_id";
     const ownerColumn = isFollowers ? "f.following_id" : "f.follower_id";
@@ -246,6 +282,22 @@ async function listConnections(req, res, direction) {
 }
 router.get("/:username/followers", (req, res) => listConnections(req, res, "followers"));
 router.get("/:username/following", (req, res) => listConnections(req, res, "following"));
+
+router.get("/:username/viewers", async (req, res) => {
+  const username = String(req.params.username || "").toLowerCase();
+  try {
+    const owner = await pool.query("SELECT id FROM users WHERE username = $1 AND is_active = TRUE", [username]);
+    if (!owner.rowCount) return res.status(404).json({ error: "User not found." });
+    const allowed = await privacy.access(owner.rows[0].id, req.user.id);
+    if (!allowed.viewers) {
+      return res.status(403).json({ locked: true, visibility: allowed.settings.viewers, error: privacy.lockedMessage(allowed.settings.viewers, "their profile viewers") });
+    }
+    res.json({ users: await listViewers(owner.rows[0].id, req.user.id), type: "viewers", visibility: allowed.settings.viewers });
+  } catch (error) {
+    console.error("Load profile viewers failed:", error.message);
+    res.status(500).json({ error: "Could not load viewers." });
+  }
+});
 
 router.post("/me/videos/:videoId/pin", async (req, res) => {
   if (!UUID_RE.test(req.params.videoId)) return res.status(400).json({ error: "Invalid video." });
@@ -294,7 +346,11 @@ router.get("/:username", async (req, res) => {
         [profile.id, req.user.id]
       ).catch((error) => console.error("Record profile view failed:", error.message));
     }
-    if (!profile.is_own) delete profile.viewer_count;
+    const allowed = await privacy.access(profile.id, req.user.id);
+    if (profile.is_own) profile.privacy = allowed.settings;
+    profile.can_see = { videos: allowed.videos, connections: allowed.connections, viewers: allowed.viewers };
+    profile.visibility = allowed.settings;
+    if (!allowed.viewers) delete profile.viewer_count;
     res.json({ profile });
   } catch (error) {
     console.error("Load public profile failed:", error.message);

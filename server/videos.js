@@ -2,6 +2,7 @@ const express = require("express");
 const crypto = require("crypto");
 const multer = require("multer");
 const pool = require("./database/db");
+const privacy = require("./privacy");
 const { v2: cloudinary } = require("cloudinary");
 const { Readable } = require("stream");
 
@@ -69,6 +70,15 @@ async function requireUser(req, res, next) {
     res.status(500).json({ error: "Could not verify your session." });
   }
 }
+// A video the viewer may see under its creator's privacy settings, or null.
+async function findVisibleVideo(id, viewerId) {
+  await privacy.ready;
+  const result = await pool.query(
+    `SELECT v.id, v.user_id FROM videos v WHERE v.id = $1 AND ${privacy.canSeeSql("videos", "v.user_id", "$2::uuid")}`,
+    [id, viewerId || null]
+  );
+  return result.rows[0] || null;
+}
 function validId(id) { return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id); }
 
 router.get("/", async (req, res) => {
@@ -76,11 +86,13 @@ router.get("/", async (req, res) => {
     const user = await findUser(req);
     const requestedMode = String(req.query.mode || "recent").toLowerCase();
     const mode = ["following", "popular", "recent"].includes(requestedMode) ? requestedMode : "recent";
+    await privacy.ready;
+    const visible = privacy.canSeeSql("videos", "v.user_id", "$1::uuid");
     const where = mode === "following"
       ? user
-        ? `WHERE EXISTS (SELECT 1 FROM user_follows uf WHERE uf.follower_id = $1 AND uf.following_id = v.user_id)`
+        ? `WHERE EXISTS (SELECT 1 FROM user_follows uf WHERE uf.follower_id = $1 AND uf.following_id = v.user_id) AND ${visible}`
         : "WHERE FALSE"
-      : "";
+      : `WHERE ${visible}`;
     const orderBy = mode === "popular"
       ? `(
           COUNT(DISTINCT l.user_id) * 3.0
@@ -170,14 +182,11 @@ router.post("/:id/like", requireUser, async (req, res) => {
   }
 
   try {
-    const video = await pool.query(
-      "SELECT id, user_id FROM videos WHERE id = $1",
-      [req.params.id]
-    );
-
-    if (!video.rowCount) {
+    const found = await findVisibleVideo(req.params.id, req.user.id);
+    if (!found) {
       return res.status(404).json({ error: "Video not found." });
     }
+    const video = { rows: [found] };
 
     const removed = await pool.query(
       `DELETE FROM video_likes
@@ -233,6 +242,8 @@ router.post("/:id/like", requireUser, async (req, res) => {
 router.get("/:id/comments", async (req, res) => {
   if (!validId(req.params.id)) return res.status(400).json({ error: "Invalid video." });
   try {
+    const viewer = await findUser(req);
+    if (!(await findVisibleVideo(req.params.id, viewer?.id))) return res.status(404).json({ error: "Video not found." });
     const result = await pool.query(
       `SELECT c.id, c.content, c.created_at, u.username, u.display_name
        FROM video_comments c JOIN users u ON u.id = c.user_id
@@ -259,14 +270,11 @@ router.post("/:id/comments", requireUser, async (req, res) => {
   }
 
   try {
-    const video = await pool.query(
-      "SELECT id, user_id FROM videos WHERE id = $1",
-      [req.params.id]
-    );
-
-    if (!video.rowCount) {
+    const found = await findVisibleVideo(req.params.id, req.user.id);
+    if (!found) {
       return res.status(404).json({ error: "Video not found." });
     }
+    const video = { rows: [found] };
 
     const result = await pool.query(
       `INSERT INTO video_comments (video_id, user_id, content)

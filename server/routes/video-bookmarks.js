@@ -1,6 +1,7 @@
 const express = require("express");
 const crypto = require("crypto");
 const pool = require("../database/db");
+const privacy = require("../privacy");
 
 const router = express.Router();
 
@@ -62,6 +63,7 @@ async function requireUser(req, res, next) {
 }
 
 router.use(requireUser);
+router.use(privacy.waitReady);
 // Get saved videos with video details
 router.get("/bookmarks", async (req, res) => {
   try {
@@ -80,6 +82,7 @@ router.get("/bookmarks", async (req, res) => {
       JOIN users u
         ON u.id = v.user_id
       WHERE b.user_id = $1
+        AND ${privacy.canSeeSql("videos", "v.user_id", "$1")}
       ORDER BY b.created_at DESC
       LIMIT 100
       `,
