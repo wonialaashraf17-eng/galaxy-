@@ -1,16 +1,26 @@
+
 const express = require("express");
 const router = express.Router();
 const db = require("../database/db");
 const requireUser = require("../chat").requireUser;
 
-// All notification routes require a valid Galaxy session.
 router.use(requireUser);
 
-// Get the signed-in user's notifications.
+// =====================================
+// GET NOTIFICATIONS
+// =====================================
+
 router.get("/", async (req, res) => {
   try {
     const { rows } = await db.query(
-      `SELECT *
+      `SELECT
+         id,
+         user_id,
+         actor_id,
+         type,
+         data,
+         is_read,
+         created_at
        FROM notifications
        WHERE user_id = $1
        ORDER BY created_at DESC
@@ -18,7 +28,19 @@ router.get("/", async (req, res) => {
       [req.user.id]
     );
 
-    res.json(rows);
+    const unreadResult = await db.query(
+      `SELECT COUNT(*)::int AS unread_count
+       FROM notifications
+       WHERE user_id = $1
+         AND is_read = FALSE`,
+      [req.user.id]
+    );
+
+    res.json({
+      notifications: rows,
+      unread_count: unreadResult.rows[0].unread_count
+    });
+
   } catch (error) {
     console.error("Notifications error:", error.message);
 
@@ -28,23 +50,63 @@ router.get("/", async (req, res) => {
   }
 });
 
-// Mark one of the signed-in user's notifications as read.
+// =====================================
+// MARK ONE NOTIFICATION AS READ
+// =====================================
+
 router.post("/:id/read", async (req, res) => {
   try {
-    await db.query(
+    const result = await db.query(
       `UPDATE notifications
        SET is_read = TRUE
        WHERE id = $1
-       AND user_id = $2`,
+         AND user_id = $2
+       RETURNING id`,
       [req.params.id, req.user.id]
     );
 
-    res.json({ success: true });
+    if (!result.rowCount) {
+      return res.status(404).json({
+        error: "Notification not found."
+      });
+    }
+
+    res.json({
+      success: true
+    });
+
   } catch (error) {
     console.error("Mark notification read failed:", error.message);
 
     res.status(500).json({
       error: "Could not update notification."
+    });
+  }
+});
+
+// =====================================
+// MARK ALL NOTIFICATIONS AS READ
+// =====================================
+
+router.post("/read-all", async (req, res) => {
+  try {
+    await db.query(
+      `UPDATE notifications
+       SET is_read = TRUE
+       WHERE user_id = $1
+         AND is_read = FALSE`,
+      [req.user.id]
+    );
+
+    res.json({
+      success: true
+    });
+
+  } catch (error) {
+    console.error("Mark all notifications read failed:", error.message);
+
+    res.status(500).json({
+      error: "Could not update notifications."
     });
   }
 });
