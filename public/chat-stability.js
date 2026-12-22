@@ -821,16 +821,44 @@
     }
   }
 
-  window.loadChats = loadChatsStable;
-  window.openConversation = openStableConversation;
-  window.galaxyChats = {
-    openChat: openStableConversation,
-    focusNewChat: async () => {
+  
+window.galaxyChats = {
+  openChat: openStableConversation,
+
+  openConversationById: async (id) => {
+    const targetId = String(id || "");
+
+    if (!targetId) return false;
+
+    // Load the Chats screen if it isn't already mounted.
+    if (!document.getElementById("waThreadPanel")) {
       await loadChatsStable();
-      document.querySelector(".wa-chat-shell")?.classList.remove("has-conversation");
-      setTimeout(() => document.querySelector("#waNewChatForm input")?.focus(), 40);
-    },
-    getActiveConversationId: () => conversationId,
-    refreshChats: loadConversationData
-  };
-})();
+    } else {
+      await loadConversationData();
+    }
+
+    // Find the requested conversation.
+    const selected = chats.find(
+      item => String(item.id) === targetId
+    );
+
+    if (!selected) {
+      console.warn("Galaxy conversation not found:", targetId);
+      return false;
+    }
+
+    // Open it using the existing chat controller.
+    await openStableConversation(selected);
+
+    return true;
+  },
+
+  focusNewChat: async () => {
+    await loadChatsStable();
+    document.querySelector(".wa-chat-shell")?.classList.remove("has-conversation");
+    setTimeout(() => document.querySelector("#waNewChatForm input")?.focus(), 40);
+  },
+
+  getActiveConversationId: () => conversationId,
+  refreshChats: loadConversationData
+};
