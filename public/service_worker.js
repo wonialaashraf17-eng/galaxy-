@@ -1,11 +1,14 @@
+const CACHE_NAME = "galaxy-v9";
+const OFFLINE_URL = "/offline.html";
 
-const CACHE_NAME = "galaxy-v8";
-
+// Core files cached at install so the app opens instantly and works offline.
 const APP_FILES = [
   "/",
+  OFFLINE_URL,
   "/manifest.json",
   "/icon-192.png",
   "/icon-512.png",
+  "/apple-touch-icon.png",
   "/watch-later.html",
 
   // Stylesheets
@@ -19,20 +22,22 @@ const APP_FILES = [
   "/chat-stability.css?v=2",
   "/chat-composer.css?v=2",
   "/responsive.css",
-  "/galaxy-videos.css?v=1",
   "/watch-later.css",
+  "/pwa.css?v=1",
 
   // Application scripts
+  "/socket.io/socket.io.js",
   "/app.js?v=3",
   "/drawer.js?v=2",
-  "/chat-stability.js?v=3",
+  "/chat-stability.js?v=4",
   "/chat-features.js?v=1",
   "/video-personalization.js?v=4",
   "/videos.js?v=3",
   "/community.js?v=1",
   "/video-playback.js",
-  "/notifications.js?v=2",
-  "/watch-later.js"
+  "/notifications.js?v=3",
+  "/watch-later.js",
+  "/pwa.js?v=1"
 ];
 
 self.addEventListener("install", (event) => {
@@ -42,19 +47,24 @@ self.addEventListener("install", (event) => {
 
       await Promise.allSettled(
         APP_FILES.map(async (file) => {
-          const response = await fetch(file, {
-            cache: "no-store"
-          });
-
-          if (response.ok) {
-            await cache.put(file, response);
-          }
+          const response = await fetch(file, { cache: "no-store" });
+          if (response.ok) await cache.put(file, response);
         })
       );
 
-      await self.skipWaiting();
+      // On first install there is nothing to replace, so take over right away.
+      // Updates wait until the user taps "Update" (see SKIP_WAITING below),
+      // so a new version never swaps in mid-chat.
+      const hasActiveWorker = Boolean(self.registration.active);
+      if (!hasActiveWorker) await self.skipWaiting();
     })()
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener("activate", (event) => {
@@ -64,13 +74,13 @@ self.addEventListener("activate", (event) => {
 
       await Promise.all(
         keys
-          .filter(
-            (key) =>
-              key.startsWith("galaxy-") &&
-              key !== CACHE_NAME
-          )
+          .filter((key) => key.startsWith("galaxy-") && key !== CACHE_NAME)
           .map((key) => caches.delete(key))
       );
+
+      if (self.registration.navigationPreload) {
+        await self.registration.navigationPreload.enable();
+      }
 
       await self.clients.claim();
     })()
@@ -86,13 +96,16 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/")) return;
   if (request.headers.has("range")) return;
 
+  // Never cache Socket.IO's live connection (polling/websocket); only its client script.
+  if (url.pathname.startsWith("/socket.io/") && url.pathname !== "/socket.io/socket.io.js") return;
+
+  // Pages: network first so content is fresh, cached copy or offline page when offline.
   if (request.mode === "navigate") {
     event.respondWith(
       (async () => {
         try {
-          const response = await fetch(request, {
-            cache: "no-store"
-          });
+          const preloaded = await event.preloadResponse;
+          const response = preloaded || await fetch(request);
 
           if (response.ok) {
             const cache = await caches.open(CACHE_NAME);
@@ -102,45 +115,43 @@ self.addEventListener("fetch", (event) => {
           return response;
         } catch {
           return (
-            await caches.match(request) ||
-            await caches.match("/") ||
+            await caches.match(request, { ignoreSearch: true }) ||
+            await caches.match(OFFLINE_URL) ||
             new Response("You are offline. Please reconnect.", {
-              headers: {
-                "Content-Type": "text/plain"
-              }
+              headers: { "Content-Type": "text/plain" }
             })
           );
         }
       })()
     );
-
     return;
   }
 
+  // Static files: serve from cache instantly, refresh the cache in the background.
   event.respondWith(
     (async () => {
-      try {
-        const response = await fetch(request, {
-          cache: "no-store"
-        });
+      const cache = await caches.open(CACHE_NAME);
+      const cached = await cache.match(request);
 
-        if (response.ok) {
-          const cache = await caches.open(CACHE_NAME);
-          await cache.put(request, response.clone());
-        }
+      const network = fetch(request)
+        .then(async (response) => {
+          if (response.ok) await cache.put(request, response.clone());
+          return response;
+        })
+        .catch(() => null);
 
-        return response;
-      } catch {
-        return (
-          await caches.match(request) ||
-          new Response("Resource unavailable offline.", {
-            status: 503,
-            headers: {
-              "Content-Type": "text/plain"
-            }
-          })
-        );
+      if (cached) {
+        event.waitUntil(network);
+        return cached;
       }
+
+      return (
+        await network ||
+        new Response("Resource unavailable offline.", {
+          status: 503,
+          headers: { "Content-Type": "text/plain" }
+        })
+      );
     })()
   );
 });
