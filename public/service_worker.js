@@ -145,9 +145,10 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
-// =====================================
-// GALAXY PUSH NOTIFICATIONS
-// =====================================
+
+ // =====================================
+ // GALAXY PUSH NOTIFICATIONS V2
+ // =====================================
 
 self.addEventListener("push", (event) => {
   event.waitUntil(
@@ -163,15 +164,29 @@ self.addEventListener("push", (event) => {
       }
 
       const title = data.title || "Galaxy";
+
       const options = {
         body: data.body || "You have a new notification.",
-        icon: "/icon.svg",
-        badge: "/icon.svg",
+
+        icon: "/icon-192.png",
+        badge: "/icon-192.png",
+
         tag: data.tag || "galaxy-notification",
+
+        renotify: Boolean(data.renotify),
+
         data: {
           url: data.url || "/",
-          notificationId: data.notificationId || null
-        }
+          notificationId: data.notificationId || null,
+          type: data.type || "general"
+        },
+
+        actions: [
+          {
+            action: "open",
+            title: "Open Galaxy"
+          }
+        ]
       };
 
       await self.registration.showNotification(
@@ -183,7 +198,7 @@ self.addEventListener("push", (event) => {
 });
 
 // =====================================
-// GALAXY NOTIFICATION CLICK
+// GALAXY NOTIFICATION CLICK V2
 // =====================================
 
 self.addEventListener("notificationclick", (event) => {
@@ -191,11 +206,15 @@ self.addEventListener("notificationclick", (event) => {
 
   event.waitUntil(
     (async () => {
+      const notificationData =
+        event.notification.data || {};
+
       const targetUrl = new URL(
-        event.notification.data?.url || "/",
+        notificationData.url || "/",
         self.location.origin
       );
 
+      // Only allow internal Galaxy navigation.
       if (targetUrl.origin !== self.location.origin) {
         return;
       }
@@ -206,7 +225,9 @@ self.addEventListener("notificationclick", (event) => {
       });
 
       for (const client of clientsList) {
-        if (new URL(client.url).origin === self.location.origin) {
+        if (
+          new URL(client.url).origin === self.location.origin
+        ) {
           await client.navigate(targetUrl.href);
           return client.focus();
         }
@@ -217,4 +238,5 @@ self.addEventListener("notificationclick", (event) => {
   );
 });
 
-console.log("Galaxy push notification handlers loaded.");
+console.log("Galaxy Push Notifications V2 loaded.");
+
