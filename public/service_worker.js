@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "galaxy-v6";
+const CACHE_NAME = "galaxy-v7";
 
 const APP_FILES = [
   "/",
