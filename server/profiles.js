@@ -1,10 +1,60 @@
 const express = require("express");
 const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
+const multer = require("multer");
+const { v2: cloudinary } = require("cloudinary");
+const { Readable } = require("stream");
 const pool = require("./database/db");
 
 const router = express.Router();
 const COOKIE_NAME = "galaxy_session";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
+  secure: true
+});
+
+// Profile photos: images only, up to 8 MB (the app shrinks them before upload).
+const avatarUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 8 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, callback) => {
+    if (!/^image\/(jpeg|png|webp|gif|heic|heif)$/i.test(file.mimetype || "")) {
+      return callback(new Error("Choose a JPG, PNG, WebP, GIF or HEIC photo."));
+    }
+    callback(null, true);
+  }
+});
+
+function uploadAvatarToCloudinary(buffer, userId) {
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        resource_type: "image",
+        folder: "galaxy/avatars",
+        public_id: String(userId),
+        overwrite: true,
+        invalidate: true,
+        transformation: [{ width: 512, height: 512, crop: "fill", gravity: "face", quality: "auto", fetch_format: "auto" }]
+      },
+      (error, result) => (error ? reject(error) : resolve(result))
+    );
+    Readable.from(buffer).pipe(stream);
+  });
+}
+
+// Create the profile viewers table if the migration has not been run yet.
+const ready = (async () => {
+  try {
+    await pool.query(fs.readFileSync(path.join(__dirname, "database/profile_page.sql"), "utf8"));
+  } catch (error) {
+    console.error("Profile views table setup failed:", error.message);
+  }
+})();
 
 function hashToken(token) { return crypto.createHash("sha256").update(token).digest("hex"); }
 
@@ -32,9 +82,13 @@ const profileFields = `
   u.id, u.username, u.display_name, u.bio, u.avatar_url, u.created_at,
   (SELECT COUNT(*)::int FROM videos v WHERE v.user_id = u.id) AS video_count,
   (SELECT COUNT(*)::int FROM user_follows f WHERE f.following_id = u.id) AS follower_count,
-  (SELECT COUNT(*)::int FROM user_follows f WHERE f.follower_id = u.id) AS following_count`;
+  (SELECT COUNT(*)::int FROM user_follows f WHERE f.follower_id = u.id) AS following_count,
+  (SELECT COUNT(*)::int FROM video_likes l JOIN videos v ON v.id = l.video_id WHERE v.user_id = u.id) AS like_count,
+  (SELECT COUNT(*)::int FROM video_comments c JOIN videos v ON v.id = c.video_id WHERE v.user_id = u.id) AS comment_count,
+  (SELECT COUNT(*)::int FROM profile_views pv WHERE pv.profile_id = u.id) AS viewer_count`;
 
 router.use(requireUser);
+router.use(async (_req, _res, next) => { await ready; next(); });
 
 router.get("/me", async (req, res) => {
   try {
@@ -50,21 +104,78 @@ router.get("/me", async (req, res) => {
 router.patch("/me", async (req, res) => {
   const displayName = String(req.body.display_name ?? "").trim();
   const bio = String(req.body.bio ?? "").trim();
+  const keepAvatar = req.body.avatar_url === undefined;
   const avatarUrl = String(req.body.avatar_url ?? "").trim();
   if (!displayName || displayName.length > 80) return res.status(400).json({ error: "Display name must be 1–80 characters." });
   if (bio.length > 300) return res.status(400).json({ error: "Bio must be 300 characters or fewer." });
   if (avatarUrl.length > 2048 || (avatarUrl && !/^https:\/\//i.test(avatarUrl))) return res.status(400).json({ error: "Profile photo URL must be a valid HTTPS URL." });
   try {
     const result = await pool.query(
-      `UPDATE users SET display_name = $2, bio = $3, avatar_url = NULLIF($4, ''), updated_at = NOW()
+      `UPDATE users SET display_name = $2, bio = $3,
+         avatar_url = CASE WHEN $5::boolean THEN avatar_url ELSE NULLIF($4, '') END, updated_at = NOW()
        WHERE id = $1 AND is_active = TRUE
        RETURNING id, username, display_name, bio, avatar_url`,
-      [req.user.id, displayName, bio, avatarUrl]
+      [req.user.id, displayName, bio, avatarUrl, keepAvatar]
     );
     res.json({ profile: result.rows[0] });
   } catch (error) {
     console.error("Update profile failed:", error.message);
     res.status(500).json({ error: "Could not update profile." });
+  }
+});
+
+router.post("/me/avatar", (req, res) => {
+  avatarUpload.single("avatar")(req, res, async (uploadError) => {
+    if (uploadError) {
+      const message = uploadError.code === "LIMIT_FILE_SIZE" ? "That photo is too large. Choose one under 8 MB." : uploadError.message;
+      return res.status(400).json({ error: message });
+    }
+    if (!req.file) return res.status(400).json({ error: "Choose a photo to upload." });
+    try {
+      const uploaded = await uploadAvatarToCloudinary(req.file.buffer, req.user.id);
+      const avatarUrl = `${uploaded.secure_url}${uploaded.secure_url.includes("?") ? "&" : "?"}v=${uploaded.version || Date.now()}`;
+      const result = await pool.query(
+        `UPDATE users SET avatar_url = $2, updated_at = NOW() WHERE id = $1 AND is_active = TRUE
+         RETURNING id, username, display_name, bio, avatar_url`,
+        [req.user.id, avatarUrl]
+      );
+      res.json({ profile: result.rows[0] });
+    } catch (error) {
+      console.error("Upload profile photo failed:", error.message);
+      res.status(500).json({ error: "Could not upload your photo. Please try again." });
+    }
+  });
+});
+
+router.delete("/me/avatar", async (req, res) => {
+  try {
+    const result = await pool.query(
+      `UPDATE users SET avatar_url = NULL, updated_at = NOW() WHERE id = $1 AND is_active = TRUE
+       RETURNING id, username, display_name, bio, avatar_url`,
+      [req.user.id]
+    );
+    res.json({ profile: result.rows[0] });
+  } catch (error) {
+    console.error("Remove profile photo failed:", error.message);
+    res.status(500).json({ error: "Could not remove your photo." });
+  }
+});
+
+// Only the profile owner can see who viewed their profile.
+router.get("/me/viewers", async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT u.id, u.username, u.display_name, u.avatar_url, pv.view_count, pv.last_viewed_at,
+         EXISTS(SELECT 1 FROM user_follows mine WHERE mine.follower_id = $1 AND mine.following_id = u.id) AS is_following
+       FROM profile_views pv JOIN users u ON u.id = pv.viewer_id
+       WHERE pv.profile_id = $1 AND u.is_active = TRUE
+       ORDER BY pv.last_viewed_at DESC LIMIT 200`,
+      [req.user.id]
+    );
+    res.json({ users: result.rows, type: "viewers" });
+  } catch (error) {
+    console.error("Load profile viewers failed:", error.message);
+    res.status(500).json({ error: "Could not load viewers." });
   }
 });
 
@@ -174,8 +285,17 @@ router.get("/:username", async (req, res) => {
        FROM users u WHERE u.username = $1 AND u.is_active = TRUE LIMIT 1`,
       [username, req.user.id]
     );
-    if (!result.rows[0]) return res.status(404).json({ error: "User not found." });
-    res.json({ profile: result.rows[0] });
+    const profile = result.rows[0];
+    if (!profile) return res.status(404).json({ error: "User not found." });
+    if (!profile.is_own) {
+      pool.query(
+        `INSERT INTO profile_views (profile_id, viewer_id) VALUES ($1, $2)
+         ON CONFLICT (profile_id, viewer_id) DO UPDATE SET view_count = profile_views.view_count + 1, last_viewed_at = NOW()`,
+        [profile.id, req.user.id]
+      ).catch((error) => console.error("Record profile view failed:", error.message));
+    }
+    if (!profile.is_own) delete profile.viewer_count;
+    res.json({ profile });
   } catch (error) {
     console.error("Load public profile failed:", error.message);
     res.status(500).json({ error: "Could not load profile." });
