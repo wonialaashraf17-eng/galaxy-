@@ -38,6 +38,7 @@
   <link rel="stylesheet" href="/chat-composer.css?v=2">
   <link rel="stylesheet" href="/responsive.css">
   <link rel="stylesheet" href="/pwa.css?v=1">
+  <link rel="stylesheet" href="/discover.css?v=1">
 </head>
 <body>
 <!-- Galaxy Swipe-Right Navigation Drawer -->
@@ -54,6 +55,9 @@
     </button>
     <button type="button" class="drawer-item" data-nav="videos">
       <span aria-hidden="true">▶</span> Explore videos
+    </button>
+    <button type="button" class="drawer-item" data-nav="discover">
+      <span aria-hidden="true">⌖</span> Discover businesses
     </button>
     <button type="button" class="drawer-item" data-nav="chats">
       <span aria-hidden="true">◉</span> Chats
@@ -113,6 +117,9 @@
         <button id="exploreBtn" class="primary-button" type="button">
           <span aria-hidden="true">▶</span> Explore videos
         </button>
+        <button id="discoverBtn" class="secondary" type="button">
+          <span aria-hidden="true">⌖</span> Discover
+        </button>
         <button id="chatBtn" class="secondary" type="button">
           <span aria-hidden="true">◉</span> Open chats
         </button>
@@ -166,7 +173,8 @@
   <script src="/video-personalization.js?v=4" defer></script>
   <script src="/videos.js?v=3" defer></script>
   <script src="/community.js?v=2" defer></script>
-  <script src="/profile-page.js?v=2" defer></script>
+  <script src="/profile-page.js?v=3" defer></script>
+  <script src="/discover.js?v=1" defer></script>
   <script src="/video-playback.js" defer></script>
   <script src="/notifications.js?v=3" defer></script>
   <script src="/pwa.js?v=1" defer></script>

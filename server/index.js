@@ -65,6 +65,7 @@ app.use(
   require("./routes/video-bookmarks")
 );
 app.use("/api/payments", payments.router);
+app.use("/api/business", require("./business").router);
 app.use(express.static(path.join(__dirname, "../public")));
 
 app.get("/api/health", (_req, res) => res.json({ ok: true, message: "Galaxy server is running" }));

@@ -295,6 +295,8 @@
         else window.location.href = "/";
       } else if (target === "videos") {
         document.getElementById("exploreBtn")?.click();
+      } else if (target === "discover") {
+        document.getElementById("discoverBtn")?.click();
       } else if (target === "chats") {
         document.getElementById("chatBtn")?.click();
       } else if (target === "profile") {

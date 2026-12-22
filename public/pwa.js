@@ -180,11 +180,11 @@
     if (!navigator.onLine) showOffline();
   }
 
-  // ---------- Home screen shortcuts (?open=chats|videos|profile) ----------
+  // ---------- Home screen shortcuts (?open=chats|videos|profile|discover) ----------
   function handleShortcut() {
     const params = new URLSearchParams(window.location.search);
     const target = params.get("open");
-    const buttons = { chats: "chatBtn", videos: "exploreBtn", profile: "profileBtn" };
+    const buttons = { chats: "chatBtn", videos: "exploreBtn", profile: "profileBtn", discover: "discoverBtn" };
     if (!target || !buttons[target]) return;
 
     params.delete("open");
