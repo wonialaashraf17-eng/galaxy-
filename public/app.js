@@ -545,43 +545,105 @@ function urlBase64ToUint8Array(base64String) {
   return Uint8Array.from(raw, (char) => char.charCodeAt(0));
 }
 
+
 async function enablePushNotifications() {
-  showMessage("Starting notification setup…");
+  showMessage("Starting Galaxy notification setup…");
+
   try {
-    if (!("serviceWorker" in navigator)) throw new Error("This browser does not support service workers.");
-    if (!("PushManager" in window)) throw new Error("This browser does not support push notifications.");
-    if (!("Notification" in window)) throw new Error("The Notification API is unavailable.");
-
-    showMessage("Registering service worker…");
-    const registration = await navigator.serviceWorker.register(
-  "/service_worker.js?v=6",
-  { updateViaCache: "none" }
-);
-
-    await registration.update();
-    await navigator.serviceWorker.ready;
-    if (!VAPID_PUBLIC_KEY || /[^A-Za-z0-9_-]/.test(VAPID_PUBLIC_KEY)) {
-      throw new Error("The VAPID public key is invalid. Check its configured value.");
+    if (!("serviceWorker" in navigator)) {
+      throw new Error("Service workers are not supported.");
     }
 
-    showMessage("Requesting notification permission…");
-    const permission = await Notification.requestPermission();
-    if (permission !== "granted") throw new Error("Notification permission: " + permission);
-    showMessage("Creating push subscription…");
-    const applicationServerKey = urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
-    let subscription = await registration.pushManager.getSubscription();
-    if (!subscription) subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+    if (!("PushManager" in window)) {
+      throw new Error("Push notifications are not supported.");
+    }
 
-    showMessage("Saving subscription to Galaxy…");
-    await apiRequest("/api/chats/push-subscription", { method: "POST", body: JSON.stringify(subscription) });
-    showMessage("Notifications enabled on this device.");
+    if (!("Notification" in window)) {
+      throw new Error("Notification API is unavailable.");
+    }
+
+    showMessage("Checking your Galaxy session…");
+
+    if (!currentUser) {
+      throw new Error("Please log in to Galaxy first.");
+    }
+
+    showMessage("Registering Galaxy service worker…");
+
+    const registration = await navigator.serviceWorker.register(
+      "/service_worker.js?v=7",
+      { updateViaCache: "none" }
+    );
+
+    await registration.update();
+
+    await navigator.serviceWorker.ready;
+
+    if (
+      !VAPID_PUBLIC_KEY ||
+      /[^A-Za-z0-9_-]/.test(VAPID_PUBLIC_KEY)
+    ) {
+      throw new Error("Invalid Galaxy VAPID public key.");
+    }
+
+    showMessage("Checking notification permission…");
+
+    let permission = Notification.permission;
+
+    if (permission === "default") {
+      permission = await Notification.requestPermission();
+    }
+
+    if (permission !== "granted") {
+      throw new Error(
+        "Notification permission was not granted: " + permission
+      );
+    }
+
+    showMessage("Checking device subscription…");
+
+    const applicationServerKey =
+      urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
+
+    let subscription =
+      await registration.pushManager.getSubscription();
+
+    if (!subscription) {
+      showMessage("Creating new device subscription…");
+
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey
+      });
+    }
+
+    showMessage("Saving device subscription…");
+
+    const result = await apiRequest(
+      "/api/chats/push-subscription",
+      {
+        method: "POST",
+        body: JSON.stringify(subscription)
+      }
+    );
+
+    if (!result || result.ok !== true) {
+      throw new Error("Galaxy could not confirm your subscription.");
+    }
+
+    showMessage("Galaxy notifications enabled successfully!");
+
+    console.log("GALAXY PUSH SUBSCRIPTION SAVED.");
+
   } catch (error) {
     console.error("Enable notifications failed:", error);
-    showMessage("Notification setup failed: " + (error.message || String(error)));
+
+    showMessage(
+      "Notification setup failed: " +
+      (error.message || String(error))
+    );
   }
 }
-
-
 
 async function loadChats() {
   showScreen("Galaxy Chats", `
