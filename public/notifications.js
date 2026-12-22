@@ -1,46 +1,138 @@
-function renderNotifications(notifications) {
-  const panel = document.getElementById('notificationPanel');
-  const count = document.getElementById('notificationCount');
+
+let galaxyNotifications = [];
+
+function notificationMessage(n) {
+  return (
+    n.data?.message ||
+    n.data?.body ||
+    n.type ||
+    "New notification"
+  );
+}
+
+function renderNotifications(notifications, unreadCount) {
+  const panel = document.getElementById("notificationPanel");
+  const count = document.getElementById("notificationCount");
+
   if (!panel || !count) return;
 
-  const list = Array.isArray(notifications) ? notifications : [];
-  const unread = list.filter((n) => !n.is_read).length;
-  count.textContent = String(unread);
+  galaxyNotifications = Array.isArray(notifications)
+    ? notifications
+    : [];
+
+  count.textContent = String(unreadCount ?? 0);
 
   panel.replaceChildren();
 
-  if (!list.length) {
-    const empty = document.createElement('div');
-    empty.className = 'notification';
-    empty.textContent = 'No notifications yet.';
+  if (!galaxyNotifications.length) {
+    const empty = document.createElement("div");
+    empty.className = "notification";
+    empty.textContent = "No notifications yet.";
     panel.append(empty);
     return;
   }
 
-  for (const n of list) {
-    const item = document.createElement('div');
-    item.className = n.is_read ? 'notification' : 'notification unread';
-    item.textContent = n.data?.message || n.type || 'New notification';
+  const header = document.createElement("div");
+  header.className = "notification-header";
+
+  const heading = document.createElement("strong");
+  heading.textContent = "Notifications";
+
+  const markAll = document.createElement("button");
+  markAll.type = "button";
+  markAll.textContent = "Mark all as read";
+
+  markAll.addEventListener("click", async () => {
+    try {
+      const response = await fetch("/api/notifications/read-all", {
+        method: "POST",
+        credentials: "same-origin"
+      });
+
+      if (!response.ok) throw new Error("Could not update notifications.");
+
+      galaxyNotifications = galaxyNotifications.map(n => ({
+        ...n,
+        is_read: true
+      }));
+
+      renderNotifications(galaxyNotifications, 0);
+    } catch (error) {
+      console.error(error);
+    }
+  });
+
+  header.append(heading, markAll);
+  panel.append(header);
+
+  for (const n of galaxyNotifications) {
+    const item = document.createElement("button");
+
+    item.type = "button";
+    item.className = n.is_read
+      ? "notification"
+      : "notification unread";
+
+    item.textContent = notificationMessage(n);
+
+    item.addEventListener("click", async () => {
+      if (!n.is_read) {
+        try {
+          const response = await fetch(
+            `/api/notifications/${encodeURIComponent(n.id)}/read`,
+            {
+              method: "POST",
+              credentials: "same-origin"
+            }
+          );
+
+          if (!response.ok) {
+            throw new Error("Could not mark notification as read.");
+          }
+
+          n.is_read = true;
+        } catch (error) {
+          console.error(error);
+          return;
+        }
+      }
+
+      const target = n.data?.url || "/";
+
+      try {
+        const url = new URL(target, window.location.origin);
+
+        if (url.origin !== window.location.origin) return;
+
+        window.location.assign(url.href);
+      } catch (error) {
+        console.error("Invalid notification URL:", error);
+      }
+    });
+
     panel.append(item);
   }
 }
 
 async function loadNotifications() {
-  const panel = document.getElementById('notificationPanel');
-  const count = document.getElementById('notificationCount');
+  const panel = document.getElementById("notificationPanel");
+  const count = document.getElementById("notificationCount");
+
   if (!panel || !count) return;
 
   try {
-    const response = await fetch('/api/notifications', {
-      credentials: 'same-origin'
+    const response = await fetch("/api/notifications", {
+      credentials: "same-origin"
     });
 
     if (response.status === 401) {
-      count.textContent = '0';
+      count.textContent = "0";
       panel.replaceChildren();
-      const notice = document.createElement('div');
-      notice.className = 'notification';
-      notice.textContent = 'Log in to view your notifications.';
+
+      const notice = document.createElement("div");
+      notice.className = "notification";
+      notice.textContent = "Log in to view your notifications.";
+
       panel.append(notice);
       return;
     }
@@ -49,39 +141,49 @@ async function loadNotifications() {
       throw new Error(`Request failed (${response.status})`);
     }
 
-    const notifications = await response.json();
-    renderNotifications(notifications);
-  } catch (err) {
-    console.error('Could not load notifications:', err);
+    const result = await response.json();
+
+    renderNotifications(
+      result.notifications,
+      result.unread_count
+    );
+
+  } catch (error) {
+    console.error("Could not load notifications:", error);
   }
 }
 
 (() => {
-  const btn = document.getElementById('notificationBtn');
-  const panel = document.getElementById('notificationPanel');
+  const btn = document.getElementById("notificationBtn");
+  const panel = document.getElementById("notificationPanel");
 
   if (btn && panel) {
-    btn.setAttribute('aria-expanded', 'false');
-    btn.addEventListener('click', (event) => {
+    btn.setAttribute("aria-expanded", "false");
+
+    btn.addEventListener("click", event => {
       event.stopPropagation();
+
       const willOpen = panel.hidden;
+
       panel.hidden = !willOpen;
-      btn.setAttribute('aria-expanded', String(willOpen));
+      btn.setAttribute("aria-expanded", String(willOpen));
+
       if (willOpen) loadNotifications();
     });
 
-    document.addEventListener('click', (event) => {
+    document.addEventListener("click", event => {
       if (panel.hidden) return;
+
       if (!panel.contains(event.target) && !btn.contains(event.target)) {
         panel.hidden = true;
-        btn.setAttribute('aria-expanded', 'false');
+        btn.setAttribute("aria-expanded", "false");
       }
     });
 
-    document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && !panel.hidden) {
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && !panel.hidden) {
         panel.hidden = true;
-        btn.setAttribute('aria-expanded', 'false');
+        btn.setAttribute("aria-expanded", "false");
       }
     });
   }
