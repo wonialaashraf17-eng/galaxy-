@@ -1,0 +1,401 @@
+/* =========================================================
+   GALAXY VIDEO BUTTONS
+   One consistent look for every button on the video screen:
+   frosted-glass circles, line icons, labels under the icons,
+   clear pressed states and no hover "jump".
+   ========================================================= */
+
+body.video-mode {
+  --vb-glass: rgba(14, 12, 22, 0.58);
+  --vb-glass-hover: rgba(28, 24, 42, 0.72);
+  --vb-border: rgba(255, 255, 255, 0.18);
+  --vb-accent: #b98cff;
+  --vb-like: #ff4f91;
+  --vb-size: 48px;
+  --vb-shadow: 0 4px 18px rgba(0, 0, 0, 0.28);
+}
+
+/* Shared reset: the global button styles add padding and a hover lift. */
+body.video-mode .galaxy-circle-btn,
+body.video-mode .galaxy-share-btn,
+body.video-mode #videoFeed .video-action,
+body.video-mode .video-follow-button,
+body.video-mode .galaxy-video-menu button,
+body.video-mode .galaxy-video-navigation button {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  font-family: inherit;
+  line-height: 1;
+}
+
+body.video-mode .galaxy-circle-btn:hover,
+body.video-mode .galaxy-share-btn:hover,
+body.video-mode #videoFeed .video-action:hover,
+body.video-mode .video-follow-button:hover,
+body.video-mode .galaxy-video-menu button:hover,
+body.video-mode .galaxy-video-navigation button:hover {
+  transform: none;
+}
+
+.galaxy-icon {
+  display: block;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  pointer-events: none;
+}
+
+/* ---------- Top bar: back on the left, actions on the right ---------- */
+
+body.video-mode .galaxy-floating-top {
+  justify-content: flex-end;
+  padding-left: calc(max(10px, env(safe-area-inset-left)) + 56px);
+}
+
+body.video-mode .galaxy-top-actions {
+  margin-left: auto;
+  gap: 8px;
+}
+
+body.video-mode .welcome > #backBtn.back-arrow {
+  width: 44px !important;
+  height: 44px !important;
+  min-height: 44px !important;
+  background: var(--vb-glass) !important;
+  border-color: var(--vb-border) !important;
+  box-shadow: var(--vb-shadow);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+body.video-mode .galaxy-circle-btn,
+body.video-mode .galaxy-share-btn {
+  height: 44px;
+  min-height: 44px;
+  border: 1px solid var(--vb-border);
+  background: var(--vb-glass);
+  color: #fff;
+  box-shadow: var(--vb-shadow);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+body.video-mode .galaxy-circle-btn {
+  width: 44px;
+  flex: 0 0 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+
+body.video-mode .galaxy-circle-btn .galaxy-icon {
+  width: 22px;
+  height: 22px;
+}
+
+body.video-mode .galaxy-circle-btn .galaxy-icon circle {
+  fill: currentColor;
+  stroke: none;
+}
+
+body.video-mode .galaxy-circle-btn[aria-expanded="true"] {
+  background: rgba(185, 140, 255, 0.32);
+  border-color: rgba(214, 173, 255, 0.6);
+}
+
+body.video-mode .galaxy-share-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px 0 13px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+body.video-mode .galaxy-share-btn .galaxy-icon {
+  width: 19px;
+  height: 19px;
+}
+
+/* ---------- Feed tabs (kept transparent over the video) ---------- */
+
+body.video-mode .galaxy-video-navigation {
+  gap: 2px;
+}
+
+body.video-mode .galaxy-video-navigation button {
+  min-height: 36px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.82);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+body.video-mode .galaxy-video-navigation button[aria-selected="true"] {
+  color: #170b24 !important;
+  text-shadow: none;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+}
+
+/* ---------- More menu ---------- */
+
+body.video-mode .galaxy-video-menu {
+  top: calc(max(16px, env(safe-area-inset-top)) + 52px);
+  min-width: 200px;
+  padding: 6px;
+  gap: 2px;
+  border-radius: 16px;
+  background: rgba(18, 14, 28, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+body.video-mode .galaxy-video-menu button,
+body.video-mode .galaxy-video-menu #galaxyEnableSound {
+  grid-column: auto;
+  grid-row: auto;
+  justify-self: stretch;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+body.video-mode .galaxy-video-menu #personalizedPost {
+  background: linear-gradient(120deg, rgba(167, 139, 250, 0.32), rgba(233, 160, 220, 0.26));
+}
+
+/* ---------- Right-hand action stack ---------- */
+
+body.video-mode #videoFeed .video-controls {
+  right: max(10px, env(safe-area-inset-right));
+  gap: 14px;
+}
+
+body.video-mode #videoFeed .video-action {
+  width: 60px;
+  min-width: 60px;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: #fff;
+  cursor: pointer;
+}
+
+body.video-mode #videoFeed .video-action-icon {
+  width: var(--vb-size);
+  height: var(--vb-size);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--vb-border);
+  background: var(--vb-glass);
+  box-shadow: var(--vb-shadow);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+body.video-mode #videoFeed .video-action-icon .galaxy-icon {
+  width: 25px;
+  height: 25px;
+}
+
+body.video-mode #videoFeed .video-action-count {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  color: #fff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+/* Liked */
+body.video-mode #videoFeed .video-action.liked {
+  border: 0;
+  background: transparent !important;
+  color: #fff;
+}
+
+body.video-mode #videoFeed .video-action.liked .video-action-icon {
+  color: var(--vb-like);
+  border-color: rgba(255, 79, 145, 0.5);
+  background: rgba(255, 79, 145, 0.18);
+}
+
+body.video-mode #videoFeed .video-action.liked .galaxy-icon {
+  fill: currentColor;
+}
+
+/* Saved */
+body.video-mode #videoFeed .galaxy-bookmark-btn[aria-pressed="true"] {
+  background: transparent !important;
+  border: 0;
+}
+
+body.video-mode #videoFeed .galaxy-bookmark-btn[aria-pressed="true"] .video-action-icon {
+  color: var(--vb-accent);
+  border-color: rgba(189, 117, 244, 0.6);
+  background: rgba(150, 72, 200, 0.28);
+}
+
+body.video-mode #videoFeed .galaxy-bookmark-btn[aria-pressed="true"] .galaxy-icon {
+  fill: currentColor;
+}
+
+/* Sound on */
+body.video-mode #videoFeed .video-action[data-feed-mute][aria-pressed="true"] .video-action-icon {
+  border-color: rgba(214, 173, 255, 0.55);
+}
+
+/* Busy (waiting for the server) */
+body.video-mode #videoFeed .video-action:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+/* ---------- Follow button next to the creator ---------- */
+
+body.video-mode .video-follow-button {
+  min-height: 30px;
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 999px;
+  background: rgba(185, 140, 255, 0.36);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  text-shadow: none;
+  box-shadow: var(--vb-shadow);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+body.video-mode .video-follow-button.following {
+  border-color: rgba(255, 255, 255, 0.22);
+  background: var(--vb-glass);
+  color: rgba(255, 255, 255, 0.85);
+}
+
+body.video-mode .video-follow-button:disabled {
+  opacity: 0.65;
+  cursor: progress;
+}
+
+/* ---------- Hover only where a mouse exists ---------- */
+
+@media (hover: hover) and (pointer: fine) {
+  body.video-mode .galaxy-circle-btn:hover,
+  body.video-mode .galaxy-share-btn:hover,
+  body.video-mode #videoFeed .video-action:hover .video-action-icon,
+  body.video-mode .video-follow-button.following:hover {
+    background: var(--vb-glass-hover);
+    border-color: rgba(255, 255, 255, 0.32);
+  }
+
+  body.video-mode .video-follow-button:not(.following):hover {
+    background: rgba(185, 140, 255, 0.5);
+  }
+
+  body.video-mode .galaxy-video-menu button:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  body.video-mode .galaxy-video-navigation button:not([aria-selected="true"]):hover {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.12);
+  }
+}
+
+/* ---------- Press feedback ---------- */
+
+body.video-mode .galaxy-circle-btn:active,
+body.video-mode .galaxy-share-btn:active,
+body.video-mode .video-follow-button:active {
+  transform: scale(0.94);
+}
+
+body.video-mode #videoFeed .video-action:active .video-action-icon {
+  transform: scale(0.9);
+}
+
+/* ---------- Keyboard focus ---------- */
+
+body.video-mode .galaxy-circle-btn:focus-visible,
+body.video-mode .galaxy-share-btn:focus-visible,
+body.video-mode .video-follow-button:focus-visible,
+body.video-mode .galaxy-video-menu button:focus-visible,
+body.video-mode .galaxy-video-navigation button:focus-visible {
+  outline: 2px solid #d6adff;
+  outline-offset: 2px;
+}
+
+body.video-mode #videoFeed .video-action:focus-visible {
+  outline: none;
+}
+
+body.video-mode #videoFeed .video-action:focus-visible .video-action-icon {
+  outline: 2px solid #d6adff;
+  outline-offset: 2px;
+}
+
+/* ---------- Small phones ---------- */
+
+@media (max-width: 420px) {
+  body.video-mode {
+    --vb-size: 46px;
+  }
+
+  body.video-mode .galaxy-share-btn {
+    padding: 0 14px 0 12px;
+    font-size: 13px;
+  }
+
+  body.video-mode #videoFeed .video-action {
+    width: 54px;
+    min-width: 54px;
+  }
+
+  body.video-mode .galaxy-video-navigation button {
+    padding: 8px 11px;
+    font-size: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.video-mode .galaxy-circle-btn,
+  body.video-mode .galaxy-share-btn,
+  body.video-mode #videoFeed .video-action-icon,
+  body.video-mode .video-follow-button {
+    transition: none;
+  }
+}

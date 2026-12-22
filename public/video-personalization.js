@@ -57,6 +57,20 @@ let playbackObserver = null;
   };
   const formatDate = (value) => new Date(value).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 
+
+  // Consistent line icons for the video screen (replaces mixed text glyphs/emoji).
+  const ICON_PATHS = {
+    heart: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
+    comment: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+    bookmark: '<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>',
+    soundOff: '<path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/>',
+    soundOn: '<path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.4 18.4a9 9 0 0 0 0-12.7"/>',
+    more: '<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>',
+    download: '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',
+    share: '<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/>'
+  };
+  const icon = (name) => `<svg class="galaxy-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICON_PATHS[name]}</svg>`;
+
   function cardMarkup(video) {
     return `<section class="video-card" data-personalized-video="${escape(video.id)}">
       <video src="${escape(video.video_url)}" playsinline muted loop preload="metadata" aria-label="Video by ${escape(video.display_name || video.username || "Galaxy creator")}"></video>
@@ -65,22 +79,10 @@ let playbackObserver = null;
         ${currentUser && String(video.user_id) !== String(currentUser.id) ? (video.is_following ? `<button type="button" class="video-follow-button following" data-unfollow="${escape(video.username)}">Following</button>` : `<button type="button" class="video-follow-button" data-follow="${escape(video.username)}">＋ Follow</button>`) : ""}
       </div><p>${escape(video.caption || "")}</p></div>
       <div class="video-controls">
-        <button class="video-action ${video.liked_by_me ? "liked" : ""}" type="button" data-feed-like="${escape(video.id)}" aria-label="Like video"><span>${video.liked_by_me ? "♥" : "♡"}</span><span class="video-action-count">${count(video.like_count)}</span></button>
-        <button class="video-action" type="button" data-feed-comments="${escape(video.id)}" aria-label="View comments"><span>▤</span><span class="video-action-count">${count(video.comment_count)}</span></button>
-       <button
-  class="video-action galaxy-bookmark-btn"
-  type="button"
-  data-video-bookmark="${escape(video.id)}"
-  aria-label="Save video"
-  aria-pressed="${savedVideoIds.has(String(video.id))}">
-
-  <span class="bookmark-icon">
-    ${savedVideoIds.has(String(video.id)) ? "🔖" : "♧"}
-  </span>
-
-</button>
-
-        <button class="video-action" type="button" data-feed-mute aria-label="Unmute video"><span>♫</span></button>
+        <button class="video-action ${video.liked_by_me ? "liked" : ""}" type="button" data-feed-like="${escape(video.id)}" aria-label="Like video" aria-pressed="${Boolean(video.liked_by_me)}"><span class="video-action-icon">${icon("heart")}</span><span class="video-action-count">${count(video.like_count)}</span></button>
+        <button class="video-action" type="button" data-feed-comments="${escape(video.id)}" aria-label="View comments"><span class="video-action-icon">${icon("comment")}</span><span class="video-action-count">${count(video.comment_count)}</span></button>
+        <button class="video-action galaxy-bookmark-btn" type="button" data-video-bookmark="${escape(video.id)}" aria-label="${savedVideoIds.has(String(video.id)) ? "Remove saved video" : "Save video"}" aria-pressed="${savedVideoIds.has(String(video.id))}"><span class="video-action-icon bookmark-icon">${icon("bookmark")}</span><span class="video-action-count">Save</span></button>
+        <button class="video-action" type="button" data-feed-mute aria-label="Unmute video" aria-pressed="false"><span class="video-action-icon">${icon("soundOff")}</span></button>
       </div></section>`;
   }
 
@@ -187,8 +189,8 @@ async function toggleVideoBookmark(button, videoId) {
       saved ? "Remove saved video" : "Save video"
     );
 
-    button.querySelector(".bookmark-icon").textContent =
-      saved ? "🔖" : "♧";
+    const label = button.querySelector(".video-action-count");
+    if (label) label.textContent = saved ? "Saved" : "Save";
 
   } catch (error) {
     console.error("Galaxy bookmark error:", error);
@@ -224,8 +226,11 @@ function bindCards(feed) {
     card.querySelector("[data-feed-mute]")
       ?.addEventListener("click", (event) => {
         video.muted = !video.muted;
-        event.currentTarget.querySelector("span").textContent =
-          video.muted ? "♫" : "♪";
+        const muteButton = event.currentTarget;
+        muteButton.querySelector(".video-action-icon").innerHTML =
+          icon(video.muted ? "soundOff" : "soundOn");
+        muteButton.setAttribute("aria-pressed", String(!video.muted));
+        muteButton.setAttribute("aria-label", video.muted ? "Unmute video" : "Mute video");
       });
 
     card.querySelector("[data-feed-like]")
@@ -242,8 +247,7 @@ function bindCards(feed) {
           );
 
           button.classList.toggle("liked", result.liked);
-          button.querySelector("span").textContent =
-            result.liked ? "♥" : "♡";
+          button.setAttribute("aria-pressed", String(Boolean(result.liked)));
 
           button.querySelector(".video-action-count").textContent =
             count(result.like_count);
@@ -418,8 +422,9 @@ async function showPersonalizedVideoFeed() {
         class="galaxy-circle-btn"
         type="button"
         aria-label="More options"
-        aria-expanded="false">
-        ⋮
+        aria-expanded="false"
+        aria-controls="galaxyVideoMenu">
+        ${icon("more")}
       </button>
 
       <button
@@ -427,14 +432,14 @@ async function showPersonalizedVideoFeed() {
         class="galaxy-circle-btn"
         type="button"
         aria-label="Download video">
-        ↓
+        ${icon("download")}
       </button>
 
       <button
         id="galaxyVideoShare"
         class="galaxy-share-btn"
         type="button">
-        Share
+        ${icon("share")}<span>Share</span>
       </button>
 
     </div>
