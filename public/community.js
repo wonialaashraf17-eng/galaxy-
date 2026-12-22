@@ -87,6 +87,7 @@
   }
 
   async function showPublicProfile(username) {
+    if (window.GalaxyProfile) return window.GalaxyProfile.open(username);
     try {
       const { profile } = await apiRequest(`/api/profiles/${encodeURIComponent(username)}`);
       showScreen(profile.display_name, `<section class="creator-profile"><article class="profile-card public-profile"><div class="creator-profile-heading">${avatar(profile, "creator-avatar-large")}<div><p class="creator-handle">@${escape(profile.username)}</p><h2>${escape(profile.display_name)}</h2></div></div><p class="profile-bio">${escape(profile.bio || "No bio yet.")}</p><div class="profile-stats"><button class="profile-stat" type="button" data-connection="videos"><strong>${profile.video_count}</strong><span>Videos</span></button><button class="profile-stat" type="button" data-connection="followers"><strong>${profile.follower_count}</strong><span>Followers</span></button><button class="profile-stat" type="button" data-connection="following"><strong>${profile.following_count}</strong><span>Following</span></button></div><div class="profile-actions">${profile.is_own ? "" : `<button id="followProfileBtn" class="${profile.is_following ? "secondary" : "primary-button"}" type="button">${profile.is_following ? "Following" : "Follow"}</button><button id="messageProfileBtn" class="secondary" type="button">Message</button>`}</div><p id="formMessage" class="status-message" role="status"></p></article><article class="profile-card creator-section"><h3 id="creatorContentTitle">${profile.is_own ? "Pinned and recent videos" : "Videos"}</h3><div class="creator-video-grid" data-video-grid>Loading videos…</div></article></section>`);
@@ -154,6 +155,7 @@
     } catch (error) { showScreen("Profile error", `<p class="status-message">${escape(error.message)}</p>`); }
   }
 
+  window.showCommunity = showCommunity;
   addCommunityNavigation();
   const observer = new MutationObserver(() => updateProfileActions());
   observer.observe(document.querySelector(".welcome"), { childList: true, subtree: true });
