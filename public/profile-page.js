@@ -217,6 +217,7 @@
       <input type="file" id="gpCamera" accept="image/*" capture="user" hidden>`;
 
     bindHead();
+    window.GalaxyDiscover?.decorateProfile?.(p);
   }
 
   function bindHead() {

@@ -177,7 +177,10 @@ async function webhookHandler(req, res) {
       "checkout.session.expired": "expired"
     };
     const checkoutStatus = checkoutStatuses[event.type];
-    if (checkoutStatus) {
+    if (checkoutStatus && event.data.object?.metadata?.galaxy_checkout_kind === "business_boost") {
+      // One-time Discover boost payments live in business_boosts, not payment_orders.
+      await require("./business").applyBoostCheckout(client, event.data.object, checkoutStatus);
+    } else if (checkoutStatus) {
       const session = event.data.object;
       const status = checkoutStatus === "active"
         ? (session.payment_status === "paid" || session.payment_status === "no_payment_required" ? "active" : "pending")
