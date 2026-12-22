@@ -75,40 +75,70 @@ function renderNotifications(notifications, unreadCount) {
 
     item.textContent = notificationMessage(n);
 
-    item.addEventListener("click", async () => {
-      if (!n.is_read) {
-        try {
-          const response = await fetch(
-            `/api/notifications/${encodeURIComponent(n.id)}/read`,
-            {
-              method: "POST",
-              credentials: "same-origin"
-            }
-          );
-
-          if (!response.ok) {
-            throw new Error("Could not mark notification as read.");
-          }
-
-          n.is_read = true;
-        } catch (error) {
-          console.error(error);
-          return;
+    
+item.addEventListener("click", async () => {
+  if (!n.is_read) {
+    try {
+      const response = await fetch(
+        `/api/notifications/${encodeURIComponent(n.id)}/read`,
+        {
+          method: "POST",
+          credentials: "same-origin"
         }
+      );
+
+      if (!response.ok) {
+        throw new Error("Could not mark notification as read.");
       }
 
-      const target = n.data?.url || "/";
+      n.is_read = true;
 
-      try {
-        const url = new URL(target, window.location.origin);
+      // Update unread count immediately.
+      const unread = galaxyNotifications.filter(
+        notification => !notification.is_read
+      ).length;
 
-        if (url.origin !== window.location.origin) return;
+      renderNotifications(galaxyNotifications, unread);
 
-        window.location.assign(url.href);
-      } catch (error) {
-        console.error("Invalid notification URL:", error);
+    } catch (error) {
+      console.error(error);
+      return;
+    }
+  }
+
+  // Open the exact conversation when this is a chat notification.
+  const conversationId = n.data?.conversation_id;
+
+  if (conversationId && window.galaxyChats?.openConversationById) {
+    try {
+      const opened = await window.galaxyChats.openConversationById(
+        conversationId
+      );
+
+      if (opened) {
+        document.getElementById("notificationPanel").hidden = true;
+        document.getElementById("notificationBtn")
+          ?.setAttribute("aria-expanded", "false");
+        return;
       }
-    });
+    } catch (error) {
+      console.error("Could not open conversation:", error);
+    }
+  }
+
+  // Fallback for other notification types.
+  const target = n.data?.url || "/";
+
+  try {
+    const url = new URL(target, window.location.origin);
+
+    if (url.origin !== window.location.origin) return;
+
+    window.location.assign(url.href);
+  } catch (error) {
+    console.error("Invalid notification URL:", error);
+  }
+});
 
     panel.append(item);
   }
