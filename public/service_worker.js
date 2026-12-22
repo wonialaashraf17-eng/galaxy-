@@ -1,4 +1,4 @@
-const CACHE_NAME = "galaxy-v10";
+const CACHE_NAME = "galaxy-v11";
 const OFFLINE_URL = "/offline.html";
 
 // Core files cached at install so the app opens instantly and works offline.
@@ -17,7 +17,7 @@ const APP_FILES = [
   "/video-features.css",
   "/video-feed-tabs.css",
   "/creator-profiles.css",
-  "/profile-page.css?v=1",
+  "/profile-page.css?v=2",
   "/community.css",
   "/chat-features.css",
   "/chat-stability.css?v=2",
@@ -36,7 +36,7 @@ const APP_FILES = [
   "/video-personalization.js?v=4",
   "/videos.js?v=3",
   "/community.js?v=2",
-  "/profile-page.js?v=1",
+  "/profile-page.js?v=2",
   "/video-playback.js",
   "/notifications.js?v=3",
   "/watch-later.js",

@@ -40,8 +40,26 @@
     bookmark: icon('<path d="M6 4h12v16l-6-4-6 4z"/>'),
     bell: icon('<path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 21h4"/>'),
     search: icon('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/>'),
-    logout: icon('<path d="M10 5H5v14h5M15 8l4 4-4 4M19 12H9"/>')
+    logout: icon('<path d="M10 5H5v14h5M15 8l4 4-4 4M19 12H9"/>'),
+    lock: icon('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+    shield: icon('<path d="M12 3 5 6v5c0 4.5 3 8.4 7 10 4-1.6 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/>'),
+    globe: icon('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>')
   };
+
+  // ---------- Privacy ----------
+  const PRIVACY_LEVELS = [
+    { value: "everyone", label: "Everyone", icon: "globe" },
+    { value: "followers", label: "Followers", icon: "users" },
+    { value: "only_me", label: "Only me", icon: "lock" }
+  ];
+  const PRIVACY_FIELDS = [
+    { key: "videos", title: "Videos", hint: "Your profile grid, the video feed, likes, comments and Watch later." },
+    { key: "connections", title: "Follower lists", hint: "Who you follow and who follows you. Totals stay visible." },
+    { key: "viewers", title: "Profile viewers", hint: "Who visited your profile, and how many people did." }
+  ];
+  const DEFAULT_PRIVACY = { videos: "everyone", connections: "everyone", viewers: "only_me" };
+  const levelLabel = (value) => (PRIVACY_LEVELS.find((l) => l.value === value) || PRIVACY_LEVELS[0]).label;
+  const canSee = (p, key) => p.is_own || !p.can_see || p.can_see[key] !== false;
 
   const state = { profile: null, videos: [], filter: "all", columns: readColumns(), viewerIndex: -1 };
 
@@ -131,9 +149,19 @@
     }
   }
 
-  function statTile(key, label, value, iconName, clickable) {
+  function statTile(key, label, value, iconName, clickable, locked) {
     const tag = clickable ? "button" : "div";
-    return `<${tag} class="gp-stat" ${clickable ? `type="button" data-list="${key}" aria-label="${esc(`${value} ${label}, show list`)}"` : ""}><span class="gp-stat-icon">${ICONS[iconName]}</span><strong data-stat="${key}">${compact(value)}</strong><span>${label}</span></${tag}>`;
+    const aria = locked ? `${value} ${label}, list is private` : `${value} ${label}, show list`;
+    return `<${tag} class="gp-stat${locked ? " locked" : ""}" ${clickable ? `type="button" data-list="${key}" aria-label="${esc(aria)}"` : ""}><span class="gp-stat-icon">${ICONS[locked ? "lock" : iconName]}</span><strong data-stat="${key}">${compact(value)}</strong><span>${label}</span></${tag}>`;
+  }
+
+  function privacySummary(p) {
+    const settings = { ...DEFAULT_PRIVACY, ...(p.privacy || {}) };
+    return `<button type="button" class="gp-privacy-bar" id="gpPrivacyBar" aria-label="Privacy settings">
+      <span class="gp-privacy-bar-icon">${ICONS.shield}</span>
+      <span class="gp-privacy-bar-items">${PRIVACY_FIELDS.map((f) => `<span><small>${f.title}</small><b>${levelLabel(settings[f.key])}</b></span>`).join("")}</span>
+      ${ICONS.right}
+    </button>`;
   }
 
   function render() {
@@ -143,9 +171,9 @@
     root.classList.remove("gp-loading");
     root.removeAttribute("aria-busy");
     const stats = [
-      statTile("followers", "Followers", p.follower_count, "users", true),
-      statTile("following", "Following", p.following_count, "userPlus", true),
-      p.is_own ? statTile("viewers", "Viewers", p.viewer_count, "eye", true) : "",
+      statTile("followers", "Followers", p.follower_count, "users", true, !canSee(p, "connections")),
+      statTile("following", "Following", p.following_count, "userPlus", true, !canSee(p, "connections")),
+      p.is_own || canSee(p, "viewers") && p.viewer_count !== undefined ? statTile("viewers", "Viewers", p.viewer_count, "eye", true) : "",
       statTile("likes", "Likes", p.like_count, "heart", false),
       statTile("comments", "Comments", p.comment_count, "comment", false),
       statTile("videos", "Videos", p.video_count, "film", false)
@@ -170,7 +198,8 @@
         </div>
         <div class="gp-actions">${actions}</div>
       </header>
-      <div class="gp-stats ${p.is_own ? "six" : "five"}">${stats}</div>
+      <div class="gp-stats ${p.is_own || canSee(p, "viewers") && p.viewer_count !== undefined ? "six" : "five"}">${stats}</div>
+      ${p.is_own ? privacySummary(p) : ""}
       <section class="gp-gallery" aria-label="Videos">
         <div class="gp-gallery-bar">
           <div class="gp-tabs" role="tablist">
@@ -192,7 +221,11 @@
 
   function bindHead() {
     const p = state.profile;
-    document.querySelectorAll(".gp-stat[data-list]").forEach((b) => b.addEventListener("click", () => showList(b.dataset.list)));
+    document.querySelectorAll(".gp-stat[data-list]").forEach((b) => b.addEventListener("click", () => {
+      if (b.classList.contains("locked")) return toast(lockedText(p, "connections"));
+      showList(b.dataset.list);
+    }));
+    document.getElementById("gpPrivacyBar")?.addEventListener("click", privacySheet);
     document.querySelectorAll("[data-filter]").forEach((b) => b.addEventListener("click", () => { state.filter = b.dataset.filter; renderGrid(); }));
     document.querySelectorAll("[data-zoom]").forEach((b) => b.addEventListener("click", () => setColumns(state.columns + Number(b.dataset.zoom))));
     bindPinch(document.getElementById("gpGrid"));
@@ -332,6 +365,7 @@
   function moreMenu() {
     sheet("More", `
       <div class="gp-menu">
+        <button type="button" data-act="privacy">${ICONS.shield}<span>Privacy</span></button>
         <button type="button" data-act="watch">${ICONS.bookmark}<span>Watch later</span></button>
         <button type="button" data-act="people">${ICONS.search}<span>Find people</span></button>
         <button type="button" data-act="chats">${ICONS.message}<span>Conversations</span></button>
@@ -339,11 +373,58 @@
         <button type="button" data-act="logout" class="danger">${ICONS.logout}<span>Log out</span></button>
       </div>`, (body, close) => {
       const on = (act, fn) => body.querySelector(`[data-act="${act}"]`).addEventListener("click", () => { close(); fn(); });
+      on("privacy", privacySheet);
       on("watch", () => { window.location.href = "/watch-later.html"; });
       on("people", () => (typeof window.showCommunity === "function" ? window.showCommunity() : document.getElementById("communityBtn")?.click()));
       on("chats", () => loadChats());
       on("notify", () => typeof enablePushNotifications === "function" && enablePushNotifications());
       on("logout", async () => { try { await apiRequest("/api/auth/logout", { method: "POST" }); } finally { window.location.reload(); } });
+    });
+  }
+
+  function lockedText(p, key) {
+    const level = (p.visibility || {})[key];
+    const what = { videos: "videos", connections: "follower lists", viewers: "profile viewers" }[key];
+    return level === "followers" ? `Only followers can see ${what}. Follow @${p.username} to see them.` : `@${p.username} keeps their ${what} private.`;
+  }
+
+  function privacySheet() {
+    const settings = { ...DEFAULT_PRIVACY, ...(state.profile.privacy || {}) };
+    sheet("Privacy", `
+      <p class="gp-muted gp-note">Choose who can see each part of your profile. Changes save straight away.</p>
+      <div class="gp-privacy">
+        ${PRIVACY_FIELDS.map((f) => `
+          <fieldset class="gp-privacy-group" data-field="${f.key}">
+            <legend>${f.title}</legend>
+            <p class="gp-muted">${f.hint}</p>
+            <div class="gp-segment" role="radiogroup" aria-label="Who can see your ${f.title.toLowerCase()}">
+              ${PRIVACY_LEVELS.map((l) => `<label class="gp-seg"><input type="radio" name="gp-${f.key}" value="${l.value}" ${settings[f.key] === l.value ? "checked" : ""}><span>${ICONS[l.icon]}${l.label}</span></label>`).join("")}
+            </div>
+          </fieldset>`).join("")}
+      </div>`, (body) => {
+      body.querySelectorAll(".gp-privacy-group").forEach((group) => {
+        group.addEventListener("change", async (e) => {
+          const field = group.dataset.field;
+          const value = e.target.value;
+          const previous = (state.profile.privacy || DEFAULT_PRIVACY)[field];
+          group.classList.add("saving");
+          group.querySelectorAll("input").forEach((i) => { i.disabled = true; });
+          try {
+            const { privacy } = await apiRequest("/api/profiles/me/privacy", { method: "PATCH", body: JSON.stringify({ [field]: value }) });
+            state.profile.privacy = privacy;
+            const bar = document.getElementById("gpPrivacyBar");
+            if (bar) { bar.outerHTML = privacySummary(state.profile); document.getElementById("gpPrivacyBar").addEventListener("click", privacySheet); }
+            toast(`${PRIVACY_FIELDS.find((f) => f.key === field).title}: ${levelLabel(value)}`);
+          } catch (error) {
+            const back = group.querySelector(`input[value="${previous}"]`);
+            if (back) back.checked = true;
+            toast(error.message);
+          } finally {
+            group.classList.remove("saving");
+            group.querySelectorAll("input").forEach((i) => { i.disabled = false; });
+          }
+        });
+      });
     });
   }
 
@@ -361,6 +442,14 @@
       button.setAttribute("aria-pressed", String(follow));
       const stat = document.querySelector('[data-stat="followers"]');
       if (stat) stat.textContent = compact(p.follower_count);
+      // Following can unlock (or unfollowing can hide) follower-only parts of the profile.
+      if (Object.values(p.visibility || {}).includes("followers")) {
+        const { profile } = await apiRequest(`/api/profiles/${encodeURIComponent(p.username)}`);
+        state.profile = profile;
+        render();
+        loadVideos();
+        document.getElementById("gpFollow")?.focus({ preventScroll: true });
+      }
     } catch (error) { toast(error.message); }
     finally { button.disabled = false; }
   }
@@ -371,14 +460,21 @@
     sheet(titles[type], `<div class="gp-people"><p class="gp-muted">Loading…</p></div>`, async (body, close) => {
       const list = body.querySelector(".gp-people");
       try {
-        const url = type === "viewers" ? "/api/profiles/me/viewers" : `/api/profiles/${encodeURIComponent(state.profile.username)}/${type}`;
-        const { users } = await apiRequest(url);
+        const own = state.profile.is_own;
+        const url = type === "viewers" && own ? "/api/profiles/me/viewers" : `/api/profiles/${encodeURIComponent(state.profile.username)}/${type}`;
+        const { users, visibility } = await apiRequest(url);
         if (!users.length) {
-          const empty = { followers: "No followers yet.", following: "Not following anyone yet.", viewers: "Nobody has viewed your profile yet. Share a video to get noticed." };
+          const empty = own
+            ? { followers: "No followers yet.", following: "Not following anyone yet.", viewers: "Nobody has viewed your profile yet. Share a video to get noticed." }
+            : { followers: "No followers yet.", following: "Not following anyone yet.", viewers: "Nobody has viewed this profile yet." };
           list.innerHTML = `<p class="gp-muted">${empty[type]}</p>`;
           return;
         }
-        if (type === "viewers") list.insertAdjacentHTML("beforebegin", `<p class="gp-muted gp-note">Only you can see who viewed your profile.</p>`);
+        if (type === "viewers" && own) {
+          const note = { everyone: "Everyone can see who viewed your profile.", followers: "Your followers can see who viewed your profile.", only_me: "Only you can see who viewed your profile." }[visibility || "only_me"];
+          list.insertAdjacentHTML("beforebegin", `<p class="gp-muted gp-note">${note} <button type="button" class="gp-link" data-privacy>Change</button></p>`);
+          body.querySelector("[data-privacy]").addEventListener("click", () => { close(); setTimeout(privacySheet, 220); });
+        }
         list.innerHTML = users.map((u) => `
           <button type="button" class="gp-person" data-user="${esc(u.username)}">
             ${avatarHtml(u)}
@@ -393,6 +489,14 @@
   // ---------- Gallery ----------
   async function loadVideos() {
     const username = state.profile.username;
+    if (!canSee(state.profile, "videos")) {
+      state.videos = [];
+      const grid = document.getElementById("gpGrid");
+      if (grid) grid.innerHTML = `<div class="gp-empty gp-locked">${ICONS.lock}<p>${esc(lockedText(state.profile, "videos"))}</p></div>`;
+      const bar = document.querySelector(".gp-gallery-bar");
+      if (bar) bar.style.display = "none";
+      return;
+    }
     try {
       const { videos } = await apiRequest(`/api/profiles/${encodeURIComponent(username)}/videos`);
       if (!state.profile || state.profile.username !== username) return;
