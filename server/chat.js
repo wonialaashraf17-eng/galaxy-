@@ -512,11 +512,6 @@ router.get("/:id/messages", async (req, res) => {
 
 // Send a text message with duplicate protection.
 router.post("/:id/messages", async (req, res) => {
-console.log("GALAXY MESSAGE REQUEST:", {
-  method: req.method,
-  url: req.originalUrl,
-  body: req.body
-});
   const content = String(req.body.content || "").trim();
   const clientMessageId = String(
   req.body?.client_message_id ||
