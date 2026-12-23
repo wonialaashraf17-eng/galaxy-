@@ -160,6 +160,8 @@ const BUSINESS_COLUMNS = `b.user_id AS id, b.name, b.category, b.description, b.
   COALESCE((SELECT ROUND(AVG(r.rating)::numeric, 1) FROM business_reviews r WHERE r.business_id = b.user_id), 0)::float AS rating,
   (SELECT COUNT(*) FROM business_reviews r WHERE r.business_id = b.user_id)::int AS review_count`;
 
+const SAVED_SQL = (viewer) => `COALESCE(EXISTS (SELECT 1 FROM business_saves s WHERE s.business_id = b.user_id AND s.user_id = ${viewer}), FALSE)`;
+
 async function recordEvent(businessId, viewerId, type, dedupeMinutes) {
   await pool.query(
     `INSERT INTO business_events (business_id, viewer_id, boost_id, event_type)
@@ -212,7 +214,8 @@ router.get("/discover", optionalUser, async (req, res) => {
     const visible = privacy.canSeeSql("videos", "v.user_id", "$1::uuid");
 
     const base = `SELECT ${BUSINESS_COLUMNS}, ${distance} AS distance_km, ${ACTIVE_BOOST} AS boost_id,
-                         COALESCE(b.user_id = $1::uuid, FALSE) AS is_own
+                         COALESCE(b.user_id = $1::uuid, FALSE) AS is_own,
+                         ${SAVED_SQL("$1::uuid")} AS is_saved
                   FROM business_profiles b JOIN users u ON u.id = b.user_id
                   WHERE ${where.join(" AND ")}`;
     const [list, promoted] = await Promise.all([
@@ -241,7 +244,7 @@ router.get("/discover", optionalUser, async (req, res) => {
 
 async function loadBusiness(username, viewerId) {
   const result = await pool.query(
-    `SELECT ${BUSINESS_COLUMNS}, ${ACTIVE_BOOST} AS boost_id,
+    `SELECT ${BUSINESS_COLUMNS}, ${ACTIVE_BOOST} AS boost_id, ${SAVED_SQL("$2::uuid")} AS is_saved,
             (SELECT row_to_json(mr) FROM (SELECT r.rating, r.content, r.updated_at FROM business_reviews r
               WHERE r.business_id = b.user_id AND r.reviewer_id = $2) mr) AS my_review
      FROM business_profiles b JOIN users u ON u.id = b.user_id
@@ -337,6 +340,66 @@ router.delete("/u/:username/reviews", requireUser, async (req, res) => {
   } catch (error) { sendError(res, error, "Could not delete your review"); }
 });
 
+// ---------- Saved businesses ----------
+router.get("/saved", requireUser, async (req, res) => {
+  try {
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 100);
+    const offset = Math.min(Math.max(parseInt(req.query.offset, 10) || 0, 0), 5000);
+    const params = [req.user.id];
+    let distance = "NULL::float";
+    const lat = req.query.lat !== undefined ? coordinate(req.query.lat, -90, 90) : null;
+    const lng = req.query.lng !== undefined ? coordinate(req.query.lng, -180, 180) : null;
+    if (lat !== null && lng !== null) { params.push(lat, lng); distance = distanceSql("$2::float", "$3::float"); }
+    // Listings that were hidden or removed drop out; they come back if the owner lists them again.
+    const result = await pool.query(
+      `SELECT ${BUSINESS_COLUMNS}, ${distance} AS distance_km, ${ACTIVE_BOOST} AS boost_id,
+              TRUE AS is_saved, FALSE AS is_own, s.created_at AS saved_at
+       FROM business_saves s
+       JOIN business_profiles b ON b.user_id = s.business_id
+       JOIN users u ON u.id = b.user_id
+       WHERE s.user_id = $1 AND b.is_listed = TRUE AND u.is_active = TRUE
+       ORDER BY s.created_at DESC LIMIT ${limit} OFFSET ${offset}`,
+      params
+    );
+    res.json({
+      businesses: result.rows.map((b) => ({ ...b, is_promoted: Boolean(b.boost_id) })),
+      has_more: result.rows.length === limit
+    });
+  } catch (error) { sendError(res, error, "Could not load your saved businesses"); }
+});
+
+router.get("/saved/count", requireUser, async (req, res) => {
+  try {
+    const r = await pool.query(
+      `SELECT COUNT(*)::int AS n FROM business_saves s JOIN business_profiles b ON b.user_id = s.business_id
+       JOIN users u ON u.id = b.user_id WHERE s.user_id = $1 AND b.is_listed AND u.is_active`,
+      [req.user.id]
+    );
+    res.json({ count: r.rows[0].n });
+  } catch (error) { sendError(res, error, "Could not count your saved businesses"); }
+});
+
+router.put("/u/:username/save", requireUser, async (req, res) => {
+  try {
+    const b = await businessIdFor(req.params.username);
+    if (!b || !b.is_listed) return res.status(404).json({ error: "This business is not on Discover." });
+    if (String(b.user_id) === String(req.user.id)) return res.status(400).json({ error: "You can't save your own business." });
+    await pool.query(
+      "INSERT INTO business_saves (user_id, business_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+      [req.user.id, b.user_id]
+    );
+    res.json({ saved: true });
+  } catch (error) { sendError(res, error, "Could not save this business"); }
+});
+
+router.delete("/u/:username/save", requireUser, async (req, res) => {
+  try {
+    const b = await businessIdFor(req.params.username);
+    if (b) await pool.query("DELETE FROM business_saves WHERE user_id = $1 AND business_id = $2", [req.user.id, b.user_id]);
+    res.json({ saved: false });
+  } catch (error) { sendError(res, error, "Could not remove this business"); }
+});
+
 // ---------- Owner ----------
 router.get("/me", requireUser, async (req, res) => {
   try {
@@ -372,7 +435,7 @@ router.get("/me/stats", requireUser, async (req, res) => {
     const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
     const exists = await pool.query("SELECT 1 FROM business_profiles WHERE user_id = $1", [req.user.id]);
     if (!exists.rowCount) return res.status(404).json({ error: "List your business first." });
-    const [totals, daily, boosts, rating] = await Promise.all([
+    const [totals, daily, boosts, rating, saves] = await Promise.all([
       pool.query(
         `SELECT event_type, COUNT(*)::int AS n FROM business_events
          WHERE business_id = $1 AND created_at > NOW() - ($2::int * INTERVAL '1 day') GROUP BY event_type`,
@@ -402,7 +465,12 @@ router.get("/me/stats", requireUser, async (req, res) => {
          GROUP BY bb.id, v.id ORDER BY bb.created_at DESC LIMIT 20`,
         [req.user.id]
       ),
-      pool.query("SELECT COALESCE(ROUND(AVG(rating)::numeric, 1), 0)::float AS rating, COUNT(*)::int AS review_count FROM business_reviews WHERE business_id = $1", [req.user.id])
+      pool.query("SELECT COALESCE(ROUND(AVG(rating)::numeric, 1), 0)::float AS rating, COUNT(*)::int AS review_count FROM business_reviews WHERE business_id = $1", [req.user.id]),
+      pool.query(
+        `SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE created_at > NOW() - ($2::int * INTERVAL '1 day'))::int AS recent
+         FROM business_saves WHERE business_id = $1`,
+        [req.user.id, days]
+      )
     ]);
     const t = Object.fromEntries(totals.rows.map((r) => [r.event_type, r.n]));
     res.json({
@@ -414,6 +482,7 @@ router.get("/me/stats", requireUser, async (req, res) => {
       },
       daily: daily.rows,
       boosts: boosts.rows,
+      saves: saves.rows[0].total, new_saves: saves.rows[0].recent,
       ...rating.rows[0]
     });
   } catch (error) { sendError(res, error, "Could not load your stats"); }

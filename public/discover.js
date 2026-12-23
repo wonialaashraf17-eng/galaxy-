@@ -32,12 +32,14 @@
     user: icon('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
     right: icon('<path d="m9 5 7 7-7 7"/>'),
     close: icon('<path d="M6 6l12 12M18 6 6 18"/>'),
+    bookmark: icon('<path d="M6.5 4h11a.5.5 0 0 1 .5.5V20l-6-4.2L6 20V4.5a.5.5 0 0 1 .5-.5z"/>'),
+    bookmarkOn: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M6.5 4h11a.5.5 0 0 1 .5.5V20l-6-4.2L6 20V4.5a.5.5 0 0 1 .5-.5z"/></svg>',
     play: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13l11-6.5z"/></svg>'
   };
 
   const state = {
     categories: [], category: "", q: "", near: false, coords: null, radius: 25,
-    offset: 0, loading: false, seq: 0
+    offset: 0, loading: false, seq: 0, savedCount: null
   };
 
   // ---------- Small helpers ----------
@@ -97,6 +99,117 @@
     return originalShowScreen.apply(this, args);
   };
 
+  // ---------- Saved businesses ----------
+  // username -> true/false, so every bookmark for the same business stays in sync.
+  const saved = new Map();
+  const isSaved = (b) => (saved.has(b.username) ? saved.get(b.username) : Boolean(b.is_saved));
+  function saveButton(b, big = false) {
+    if (b.is_own) return "";
+    const on = isSaved(b);
+    return `<button type="button" class="gd-save ${big ? "big" : ""}" data-save="${esc(b.username)}" data-name="${esc(b.name)}" aria-pressed="${on}" aria-label="${on ? "Remove from saved" : "Save"} ${esc(b.name)}">${on ? I.bookmarkOn : I.bookmark}${big ? `<span>${on ? "Saved" : "Save"}</span>` : ""}</button>`;
+  }
+  function paintSave(username) {
+    const on = saved.get(username);
+    document.querySelectorAll(".gd-save[data-save]").forEach((btn) => {
+      if (btn.dataset.save !== username) return;
+      btn.setAttribute("aria-pressed", String(on));
+      btn.setAttribute("aria-label", `${on ? "Remove from saved" : "Save"} ${btn.dataset.name}`);
+      btn.innerHTML = `${on ? I.bookmarkOn : I.bookmark}${btn.classList.contains("big") ? `<span>${on ? "Saved" : "Save"}</span>` : ""}`;
+    });
+    const count = document.getElementById("gdSavedCount");
+    if (count && state.savedCount !== null) count.textContent = savedCountLabel(state.savedCount);
+  }
+  async function toggleSave(btn) {
+    if (!me()) return needLogin();
+    if (btn.dataset.busy) return;
+    const username = btn.dataset.save;
+    const next = btn.getAttribute("aria-pressed") !== "true";
+    btn.dataset.busy = "1";
+    saved.set(username, next);
+    if (state.savedCount !== null) state.savedCount = Math.max(0, state.savedCount + (next ? 1 : -1));
+    paintSave(username);
+    try {
+      await api(`/api/business/u/${encodeURIComponent(username)}/save`, { method: next ? "PUT" : "DELETE" });
+      toast(next ? "Saved to your profile." : "Removed from saved.");
+      if (!next) document.querySelectorAll(`.gd-saved-list .gd-card[data-username="${CSS.escape(username)}"]`).forEach((c) => c.remove());
+      const list = document.querySelector(".gd-saved-list");
+      if (list && !list.querySelector(".gd-card")) list.innerHTML = savedEmpty();
+      bindSavedEmpty();
+    } catch (error) {
+      saved.set(username, !next);
+      if (state.savedCount !== null) state.savedCount = Math.max(0, state.savedCount + (next ? -1 : 1));
+      paintSave(username);
+      toast(error.message);
+    } finally { delete btn.dataset.busy; }
+  }
+  // Capture phase, so tapping the bookmark never also opens the card underneath.
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest?.(".gd-save[data-save]");
+    if (!btn) return;
+    e.stopPropagation();
+    e.preventDefault();
+    toggleSave(btn);
+  }, true);
+  document.addEventListener("keydown", (e) => {
+    if ((e.key === "Enter" || e.key === " ") && e.target.closest?.(".gd-save[data-save]")) e.stopPropagation();
+  }, true);
+
+  const savedCountLabel = (n) => (n ? `${n} saved` : "Nothing saved yet");
+  const savedEmpty = () => `<div class="gd-empty">
+      ${I.bookmark}
+      <p><b>No saved businesses yet</b></p>
+      <p>Tap the bookmark on any business in Discover and it will show up here.</p>
+      <div class="gd-empty-actions"><button type="button" class="primary-button" data-browse>Browse Discover</button></div>
+    </div>`;
+  function bindSavedEmpty() {
+    document.querySelector(".gd-saved-list [data-browse]")?.addEventListener("click", openDiscover);
+  }
+
+  async function openSaved() {
+    if (!me()) return needLogin();
+    screen("Saved businesses", `
+      <section class="gd gd-saved" aria-labelledby="gdSavedTitle">
+        <header class="gd-head">
+          <div>
+            <h2 id="gdSavedTitle">Saved businesses</h2>
+            <p>Businesses you bookmark on Discover, newest first.</p>
+          </div>
+          <button type="button" class="secondary" id="gdSavedBrowse">${I.search}<span>Browse Discover</span></button>
+        </header>
+        <div class="gd-list gd-saved-list" id="gdSavedList" aria-busy="true">${skeletons()}</div>
+        <button type="button" class="secondary gd-more" id="gdSavedMore" hidden>Show more</button>
+      </section>`);
+    document.getElementById("gdSavedBrowse").addEventListener("click", openDiscover);
+    await loadCategories();
+    let offset = 0;
+    const list = document.getElementById("gdSavedList");
+    const more = document.getElementById("gdSavedMore");
+    const page = async (append) => {
+      more.disabled = true;
+      const params = new URLSearchParams({ limit: "30", offset: String(offset) });
+      if (state.coords) { params.set("lat", state.coords.lat.toFixed(4)); params.set("lng", state.coords.lng.toFixed(4)); }
+      try {
+        const data = await api(`/api/business/saved?${params}`);
+        if (!document.getElementById("gdSavedList")) return;
+        data.businesses.forEach((b) => saved.set(b.username, true));
+        const html = data.businesses.map((b) => card(b, { showPlace: true })).join("");
+        if (append) list.insertAdjacentHTML("beforeend", html); else list.innerHTML = html;
+        offset += data.businesses.length;
+        if (!list.querySelector(".gd-card")) { list.innerHTML = savedEmpty(); bindSavedEmpty(); }
+        list.removeAttribute("aria-busy");
+        more.hidden = !data.has_more;
+        more.disabled = false;
+        bindList(list);
+      } catch (error) {
+        list.removeAttribute("aria-busy");
+        list.innerHTML = `<div class="gd-empty"><p>${esc(navigator.onLine ? error.message : "You're offline. Your saved businesses need a connection.")}</p><button type="button" class="secondary" data-retry>Try again</button></div>`;
+        list.querySelector("[data-retry]").addEventListener("click", () => { offset = 0; list.innerHTML = skeletons(); page(false); });
+      }
+    };
+    more.addEventListener("click", () => page(true));
+    page(false);
+  }
+
   // ---------- Contact actions ----------
   function contactButtons(b, big = false) {
     const items = [];
@@ -145,7 +258,10 @@
             <h2 id="gdTitle">Discover</h2>
             <p>Find local businesses on Galaxy, or promote your own.</p>
           </div>
-          <button type="button" class="secondary gd-mine" id="gdMine">${I.store}<span>${me() ? "Your business" : "List your business"}</span></button>
+          <div class="gd-head-actions">
+            ${me() ? `<button type="button" class="secondary" id="gdSavedBtn">${I.bookmark}<span>Saved</span></button>` : ""}
+            <button type="button" class="secondary gd-mine" id="gdMine">${I.store}<span>${me() ? "Your business" : "List your business"}</span></button>
+          </div>
         </header>
         <div class="gd-toolbar">
           <label class="gd-search">${I.search}<input id="gdSearch" type="search" placeholder="Search businesses or cities" aria-label="Search businesses" value="${esc(state.q)}" autocomplete="off"></label>
@@ -166,6 +282,7 @@
       </section>`);
 
     document.getElementById("gdMine").addEventListener("click", () => (me() ? openManage() : needLogin()));
+    document.getElementById("gdSavedBtn")?.addEventListener("click", openSaved);
     let t;
     document.getElementById("gdSearch").addEventListener("input", (e) => { clearTimeout(t); t = setTimeout(() => { state.q = e.target.value.trim(); load(); }, 300); });
     document.getElementById("gdNear").addEventListener("click", () => (state.near ? setNear(false) : locate()));
@@ -302,8 +419,8 @@
     </div>`;
   }
 
-  function card(b) {
-    const meta = [catLabel(b.category), distanceLabel(b.distance_km), state.near ? "" : place(b)].filter(Boolean).join(" · ");
+  function card(b, opts = {}) {
+    const meta = [catLabel(b.category), distanceLabel(b.distance_km), state.near && !opts.showPlace ? "" : place(b)].filter(Boolean).join(" · ");
     return `<article class="gd-card" data-username="${esc(b.username)}" tabindex="0" aria-label="${esc(b.name)}">
       <div class="gd-card-top">
         ${logo(b)}
@@ -312,6 +429,7 @@
           <p>${esc(meta)}</p>
         </div>
         ${stars(b.rating, b.review_count)}
+        ${saveButton(b)}
       </div>
       ${b.description ? `<p class="gd-card-desc">${esc(b.description)}</p>` : ""}
       ${contactButtons(b)}
@@ -331,6 +449,7 @@
             ? `<video src="${esc(b.video_url)}" ${poster ? `poster="${esc(poster)}"` : ""} muted playsinline loop preload="none" data-playback-ready="true" aria-hidden="true"></video><span class="gd-promo-play">${I.play}</span>`
             : `<div class="gd-promo-fallback">${logo(b, "xl")}</div>`}
           <span class="gd-tag">Promoted</span>
+          ${saveButton(b)}
         </div>
         <div class="gd-promo-body">
           <h4>${esc(b.name)}</h4>
@@ -381,7 +500,7 @@
             <h2>${esc(b.name)}</h2>
             <p class="gd-biz-meta">${stars(b.rating, b.review_count)} ${[distanceLabel(b.distance_km), place(b)].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}</p>
           </div>
-          ${b.is_own ? `<button type="button" class="primary-button" id="gdManage">${I.edit}<span>Manage</span></button>` : ""}
+          ${b.is_own ? `<button type="button" class="primary-button" id="gdManage">${I.edit}<span>Manage</span></button>` : saveButton(b, true)}
         </header>
         ${contactButtons(b, true)}
         <section class="gd-panel">
@@ -622,6 +741,7 @@
           ${tile("Profile taps", t.profile_taps)}
           ${tile("Contact clicks", t.contacts, [["Calls", t.calls], ["WhatsApp", t.whatsapp], ["Messages", t.messages], ["Website", t.website], ["Directions", t.directions]].filter(([, n]) => n).map(([l, n]) => `${l} ${n}`).join(" · "))}
           ${tile("Promoted impressions", t.impressions)}
+          ${tile("Saved by", s.saves || 0, s.new_saves ? `+${s.new_saves} in ${s.days} days` : "People who bookmarked you")}
           <div class="gd-stat">${s.review_count ? `<b>${s.rating.toFixed(1)}</b>` : "<b>–</b>"}<span>Rating</span><small>${s.review_count} review${s.review_count === 1 ? "" : "s"}</small></div>
         </div>
         <section class="gd-panel">
@@ -717,20 +837,29 @@
   // ---------- Profile integration ----------
   async function decorateProfile(p) {
     const head = document.querySelector(".gp .gp-head");
-    if (!head || document.getElementById("gdProfileBiz")) return;
+    if (!head || document.getElementById("gdProfileRows")) return;
     let business = null;
     try { business = (await api(`/api/business/u/${encodeURIComponent(p.username)}?track=0`)).business; } catch (_e) { business = null; }
-    if (!document.querySelector(".gp .gp-head") || document.getElementById("gdProfileBiz")) return;
+    if (!document.querySelector(".gp .gp-head") || document.getElementById("gdProfileRows")) return;
     await loadCategories();
+    if (p.is_own) {
+      try { state.savedCount = (await api("/api/business/saved/count")).count; } catch (_e) { state.savedCount = null; }
+    }
+    if (!document.querySelector(".gp .gp-head") || document.getElementById("gdProfileRows")) return;
     let html = "";
     if (business) {
       html = `<button type="button" class="gd-row-link gd-profile-biz" id="gdProfileBiz">${logo(business, "sm")}<span><b>${esc(business.name)}</b><small>${esc(catLabel(business.category))}${place(business) ? ` · ${esc(place(business))}` : ""} · ${business.review_count ? `★ ${business.rating.toFixed(1)}` : "New on Discover"}</small></span>${I.right}</button>`;
     } else if (p.is_own) {
       html = `<button type="button" class="gd-row-link gd-profile-biz invite" id="gdProfileBiz">${I.store}<span><b>Have a business?</b><small>List it free on Discover so people nearby can find you.</small></span>${I.right}</button>`;
     }
+    if (p.is_own) {
+      html += `<button type="button" class="gd-row-link gd-profile-biz gd-profile-saved" id="gdProfileSaved">${I.bookmark}<span><b>Saved businesses</b><small id="gdSavedCount">${state.savedCount === null ? "Places you bookmarked on Discover" : savedCountLabel(state.savedCount)}</small></span>${I.right}</button>`;
+    }
     if (!html) return;
-    head.insertAdjacentHTML("afterend", html);
-    document.getElementById("gdProfileBiz").addEventListener("click", () => (business ? openBusiness(business.username) : openManage("edit")));
+    const target = document.querySelector(".gp .gp-head");
+    target.insertAdjacentHTML("afterend", `<div class="gd-profile-rows" id="gdProfileRows">${html}</div>`);
+    document.getElementById("gdProfileBiz")?.addEventListener("click", () => (business ? openBusiness(business.username) : openManage("edit")));
+    document.getElementById("gdProfileSaved")?.addEventListener("click", openSaved);
   }
 
   // ---------- Entry points ----------
@@ -755,5 +884,5 @@
 
   try { const saved = JSON.parse(sessionStorage.getItem(LOC_KEY) || "null"); if (saved && Number.isFinite(saved.lat)) state.coords = saved; } catch (_e) { /* ignore */ }
 
-  window.GalaxyDiscover = { open: openDiscover, openBusiness, openManage, decorateProfile };
+  window.GalaxyDiscover = { open: openDiscover, openBusiness, openManage, openSaved, decorateProfile };
 })();
