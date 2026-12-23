@@ -4,6 +4,10 @@
   const CHATS_CACHE_KEY = "galaxy_chats_cache_v1";
   const MSG_CACHE_PREFIX = "galaxy_msgs_v1:";
   const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+  const MAX_FILES_PER_SEND = 10;
+  const OUTBOX_KEY = "galaxy_chat_outbox_v1"; // unsent text messages survive reloads
+  const RETRY_DELAYS = [2000, 5000, 12000];
+  const STALL_MS = 60000; // abort and retry an upload that makes no progress for a minute
 
   let conversationId = null;
   let refreshTimer = null;
@@ -14,13 +18,23 @@
   let chats = readJsonCache(CHATS_CACHE_KEY, []);
   let messageCache = new Map();
   let pendingMessages = new Map(); // conversationId -> array of optimistic/failed messages
-  let pendingAttachment = null; // { file, previewUrl, kind }
+  let pendingAttachments = []; // [{ file, previewUrl, kind }] waiting in the composer
+  const uploadJobs = new Map(); // client_message_id -> { xhr, file, caption, conversationId, attempts }
   let lastPeerRead = null;
   let lastReactions = [];
   let uploadInFlight = false;
 
   const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const apiBase = () => (typeof GALAXY_API_BASE !== "undefined" ? GALAXY_API_BASE : "");
+  const withBase = (url) => (/^(https?:|blob:|data:)/i.test(String(url || "")) ? url : `${apiBase()}${url}`);
   const featureUrl = (id, suffix) => `/api/chat-features/${encodeURIComponent(id)}${suffix}`;
+  const newClientId = () => (crypto.randomUUID ? crypto.randomUUID() : `msg-${Date.now()}-${Math.random().toString(16).slice(2)}`);
+  const safePhoto = (url) => (/^https:\/\//i.test(String(url || "")) ? String(url) : "");
+  function avatarMarkup(person, name, extraClass = "") {
+    const photo = safePhoto(person?.avatar_url);
+    const tag = person?.username ? ` data-presence="${escape(person.username)}"${typeof person.online === "boolean" ? ` data-online="${person.online}"` : ""}` : "";
+    return `<span class="wa-avatar ${extraClass}"${tag} aria-hidden="true">${photo ? `<img src="${escape(photo)}" alt="" loading="lazy" decoding="async">` : escape((String(name).trim()[0] || "G").toUpperCase())}</span>`;
+  }
   const time = (value) => value ? new Date(value).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
 
   function readJsonCache(key, fallback) {
@@ -38,6 +52,40 @@
     } catch {
       // Ignore storage quota issues.
     }
+  }
+
+  function saveOutbox() {
+    const texts = [];
+    for (const list of pendingMessages.values()) {
+      for (const m of list) if (m.message_type === "text") texts.push({ ...m, _pending: false, _failed: true });
+    }
+    writeJsonCache(OUTBOX_KEY, texts.slice(-200));
+  }
+
+  function loadOutbox() {
+    const saved = readJsonCache(OUTBOX_KEY, []);
+    if (!Array.isArray(saved)) return;
+    for (const m of saved) {
+      if (!m?.conversation_id || !m.client_message_id) continue;
+      const key = String(m.conversation_id);
+      const list = pendingMessages.get(key) || [];
+      if (!list.some((x) => x.client_message_id === m.client_message_id)) list.push(m);
+      pendingMessages.set(key, list);
+    }
+  }
+
+  function updatePending(id, clientId, patch) {
+    const key = String(id);
+    const list = (pendingMessages.get(key) || []).map((m) => (m.client_message_id === clientId ? { ...m, ...patch } : m));
+    pendingMessages.set(key, list);
+    saveOutbox();
+  }
+
+  function removePending(id, clientId) {
+    const key = String(id);
+    const list = (pendingMessages.get(key) || []).filter((m) => m.client_message_id !== clientId);
+    pendingMessages.set(key, list);
+    saveOutbox();
   }
 
   function getCachedMessages(id) {
@@ -141,7 +189,7 @@
     const preview = previewText(conversation.last_message);
     const stamp = conversation.last_message?.created_at ? time(conversation.last_message.created_at) : "";
     return `<button type="button" class="wa-chat-row ${String(conversation.id) === String(conversationId) ? "selected" : ""}" data-chat-id="${escape(conversation.id)}">
-      <span class="wa-avatar" aria-hidden="true">${escape((title.trim()[0] || "G").toUpperCase())}</span>
+      ${avatarMarkup(person, title)}
       <span class="wa-chat-copy"><strong>${escape(title)}</strong><small>${escape(preview)}</small></span>
       <time>${escape(stamp)}</time>
     </button>`;
@@ -165,9 +213,25 @@
     });
   }
 
+  function uploadOverlay(message) {
+    if (!message._upload) return "";
+    const pct = Math.round(message._progress || 0);
+    if (message._failed) {
+      return `<div class="wa-upload-overlay failed"><button type="button" class="wa-upload-retry" data-retry="${escape(message.client_message_id)}">↻ Retry</button></div>`;
+    }
+    return `<div class="wa-upload-overlay"><span class="wa-upload-progress-ring"><span class="wa-upload-ring" style="--p:${pct}"></span><b>${message._waiting ? "…" : `${pct}%`}</b></span><button type="button" class="wa-upload-cancel" data-cancel-upload="${escape(message.client_message_id)}" aria-label="Cancel upload">✕</button></div>`;
+  }
+
   function mediaMarkup(message) {
     if (!message.media_url) return "";
-    const url = escape(message.media_url);
+    if (message._upload) {
+      const local = message.media_url ? escape(message.media_url) : "";
+      const overlay = uploadOverlay(message);
+      if (message.message_type === "image" && local) return `<div class="wa-upload-media"><img src="${local}" alt="">${overlay}</div>`;
+      if (message.message_type === "video" && local) return `<div class="wa-upload-media"><video src="${local}" muted playsinline preload="metadata"></video>${overlay}</div>`;
+      return `<div class="wa-upload-media wa-upload-file"><span class="wa-file-icon" aria-hidden="true">${message.message_type === "audio" ? "🎵" : "📎"}</span><span class="wa-file-name">${escape(message._name || "Attachment")}<small>${escape(formatBytes(message._size))}</small></span>${overlay}</div>`;
+    }
+    const url = escape(withBase(message.media_url));
     const safeLabel = escape(message.content || "Attachment");
     if (message.message_type === "image") {
       return `<a class="wa-image-link" href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="${safeLabel}" loading="lazy"></a>`;
@@ -189,7 +253,9 @@
       ? []
       : reactionRows.filter((item) => String(item.message_id) === String(message.id));
     const read = own && !message._pending && !message._failed && peerRead?.read_at && new Date(peerRead.read_at) >= new Date(message.created_at);
-    const captionHtml = message.content && !message.media_url
+    const captionHtml = message._upload
+      ? (message.content && message.content !== message._name ? `<p class="wa-file-caption">${escape(message.content)}</p>` : "")
+      : message.content && !message.media_url
       ? `<p>${escape(message.content)}</p>`
       : message.media_url && message.message_type !== "file" && message.content
         ? `<p class="wa-file-caption">${escape(message.content)}</p>`
@@ -197,7 +263,7 @@
     const statusIcon = message._pending
       ? '<span class="wa-pending-dot" title="Sending…">◔</span>'
       : message._failed
-        ? '<span class="wa-failed-mark" title="Failed to send">!</span>'
+        ? `<span class="wa-failed-mark" title="Not sent">!</span>${message._upload ? "" : `<button type="button" class="wa-retry-text" data-retry="${escape(message.client_message_id)}">Not sent · Retry</button>`}<button type="button" class="wa-discard" data-discard="${escape(message.client_message_id)}" aria-label="Delete unsent message">✕</button>`
         : read
           ? '<span class="wa-read" title="Read">✓✓</span>'
           : own
@@ -207,7 +273,7 @@
       ? ""
       : `<div class="wa-reactions">${reactions.map((item) => `<button type="button" class="wa-reaction ${item.mine ? "mine" : ""}" data-react="${escape(message.id)}" data-emoji="${escape(item.emoji)}">${escape(item.emoji)} <small>${item.count}</small></button>`).join("")}<button type="button" class="wa-add-reaction" data-reaction-picker="${escape(message.id)}" aria-label="Add reaction">＋</button></div>`;
 
-    return `<article class="wa-message ${own ? "own" : "received"} ${stateClass}" data-message-id="${escape(message.id)}">
+    return `<article class="wa-message ${own ? "own" : "received"} ${stateClass}${message._upload ? " uploading" : ""}" data-message-id="${escape(message.id)}">
       ${!own ? `<strong class="wa-sender">${escape(message.sender_display_name || message.sender_username || "User")}</strong>` : ""}${media}
       ${captionHtml}
       <footer><time datetime="${escape(message.created_at)}">${escape(time(message.created_at))}</time>${statusIcon}</footer>
@@ -255,6 +321,14 @@
       }));
     }));
     list.querySelectorAll("[data-react]").forEach((button) => button.addEventListener("click", () => sendReaction(button.dataset.react, button.dataset.emoji)));
+    list.querySelectorAll("[data-retry]").forEach((button) => button.addEventListener("click", () => retryMessage(button.dataset.retry)));
+    list.querySelectorAll("[data-cancel-upload]").forEach((button) => button.addEventListener("click", () => cancelUpload(button.dataset.cancelUpload)));
+    list.querySelectorAll("[data-discard]").forEach((button) => button.addEventListener("click", () => {
+      const job = uploadJobs.get(button.dataset.discard);
+      if (job) { job.cancelled = true; job.xhr?.abort(); uploadJobs.delete(button.dataset.discard); }
+      removePending(conversationId, button.dataset.discard);
+      renderMessageList(conversationId, getCachedMessages(conversationId));
+    }));
   }
 
   async function sendReaction(messageId, emoji) {
@@ -285,6 +359,7 @@
       const serverClientIds = new Set(messages.map((m) => m.client_message_id).filter(Boolean));
       const pending = (pendingMessages.get(activeId) || []).filter((m) => !serverClientIds.has(m.client_message_id));
       pendingMessages.set(activeId, pending);
+      saveOutbox();
 
       setCachedMessages(activeId, messages);
 
@@ -306,10 +381,13 @@
           bumpConversationPreview(activeId, last);
         }
       }
-      if (!uploadInFlight) setStatus("");
+      if (!uploadInFlight) {
+        if (navigator.onLine) setStatus("");
+        else setStatus("You're offline — messages will send when you reconnect.", "warn");
+      }
     } catch (error) {
       if (!uploadInFlight && String(conversationId) === activeId) {
-        setStatus(error.message || "Offline — showing saved messages", "warn");
+        setStatus(navigator.onLine ? (error.message || "Can't reach Galaxy — showing saved messages") : "You're offline — messages will send when you reconnect.", "warn");
       }
     } finally {
       refreshInFlight = false;
@@ -327,6 +405,7 @@
       if (String(conversationId) !== activeId) return;
       const status = document.getElementById("waOnlineStatus");
       if (status) {
+        if (presence.peer?.username) window.galaxyPresence?.markOnline?.(presence.peer.username, Boolean(presence.peer.online));
         status.innerHTML = presence.peer?.online
           ? '<i class="wa-online-dot"></i> online'
           : presence.peer?.last_seen
@@ -343,107 +422,303 @@
   }
 
   function clearPendingAttachment() {
-    if (pendingAttachment?.previewUrl) {
-      URL.revokeObjectURL(pendingAttachment.previewUrl);
-    }
-    pendingAttachment = null;
-    const preview = document.getElementById("waAttachmentPreview");
-    if (preview) {
-      preview.hidden = true;
-      preview.replaceChildren();
-    }
+    for (const item of pendingAttachments) if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+    pendingAttachments = [];
+    renderAttachmentPreview();
   }
 
-  function setPendingAttachment(file) {
-    if (!file) return;
-    if (file.size > MAX_UPLOAD_BYTES) {
-      setStatus("Attachments must be 50 MB or smaller.", "error");
-      return;
-    }
-    clearPendingAttachment();
-    const kind = detectFileKind(file);
-    const previewUrl = (kind === "image" || kind === "video") ? URL.createObjectURL(file) : null;
-    pendingAttachment = { file, previewUrl, kind };
-
+  function renderAttachmentPreview() {
     const preview = document.getElementById("waAttachmentPreview");
     if (!preview) return;
     preview.replaceChildren();
-
-    const card = document.createElement("div");
-    card.className = "wa-preview-chip";
-
-    if (kind === "image" && previewUrl) {
-      const img = document.createElement("img");
-      img.src = previewUrl;
-      img.alt = file.name;
-      card.append(img);
-    } else if (kind === "video" && previewUrl) {
-      const vid = document.createElement("video");
-      vid.src = previewUrl;
-      vid.muted = true;
-      vid.playsInline = true;
-      vid.preload = "metadata";
-      card.append(vid);
-    } else {
-      const icon = document.createElement("span");
-      icon.className = "wa-preview-icon";
-      icon.textContent = kind === "audio" ? "🎵" : "📎";
-      card.append(icon);
-    }
-
-    const meta = document.createElement("div");
-    meta.className = "wa-preview-meta";
-    const nameEl = document.createElement("strong");
-    nameEl.textContent = file.name || "Attachment";
-    const sizeEl = document.createElement("small");
-    sizeEl.textContent = `${kind.toUpperCase()} · ${formatBytes(file.size)}`;
-    meta.append(nameEl, sizeEl);
-
-    const removeBtn = document.createElement("button");
-    removeBtn.type = "button";
-    removeBtn.className = "wa-preview-remove";
-    removeBtn.setAttribute("aria-label", "Remove attachment");
-    removeBtn.textContent = "✕";
-    removeBtn.addEventListener("click", clearPendingAttachment);
-
-    card.append(meta, removeBtn);
-    preview.append(card);
-    preview.hidden = false;
-    setStatus("");
-    document.getElementById("waMessageInput")?.focus();
+    preview.hidden = !pendingAttachments.length;
+    pendingAttachments.forEach((item, index) => {
+      const { file, previewUrl, kind } = item;
+      const card = document.createElement("div");
+      card.className = "wa-preview-chip";
+      if (kind === "image" && previewUrl) {
+        const img = document.createElement("img");
+        img.src = previewUrl; img.alt = file.name;
+        card.append(img);
+      } else if (kind === "video" && previewUrl) {
+        const vid = document.createElement("video");
+        vid.src = previewUrl; vid.muted = true; vid.playsInline = true; vid.preload = "metadata";
+        card.append(vid);
+      } else {
+        const icon = document.createElement("span");
+        icon.className = "wa-preview-icon";
+        icon.textContent = kind === "audio" ? "🎵" : "📎";
+        card.append(icon);
+      }
+      const meta = document.createElement("div");
+      meta.className = "wa-preview-meta";
+      const nameEl = document.createElement("strong");
+      nameEl.textContent = file.name || "Attachment";
+      const sizeEl = document.createElement("small");
+      sizeEl.textContent = `${kind.toUpperCase()} · ${formatBytes(file.size)}`;
+      meta.append(nameEl, sizeEl);
+      const removeBtn = document.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.className = "wa-preview-remove";
+      removeBtn.setAttribute("aria-label", `Remove ${file.name || "attachment"}`);
+      removeBtn.textContent = "✕";
+      removeBtn.addEventListener("click", () => {
+        const [removed] = pendingAttachments.splice(index, 1);
+        if (removed?.previewUrl) URL.revokeObjectURL(removed.previewUrl);
+        renderAttachmentPreview();
+      });
+      card.append(meta, removeBtn);
+      preview.append(card);
+    });
   }
 
-  function uploadAttachmentWithProgress(targetConversationId, file, caption) {
+  function addPendingAttachments(fileList) {
+    const files = Array.from(fileList || []).filter(Boolean);
+    if (!files.length) return;
+    const tooBig = files.filter((file) => file.size > MAX_UPLOAD_BYTES && detectFileKind(file) !== "image");
+    const accepted = files.filter((file) => !tooBig.includes(file)).slice(0, MAX_FILES_PER_SEND - pendingAttachments.length);
+    for (const file of accepted) {
+      const kind = detectFileKind(file);
+      const previewUrl = (kind === "image" || kind === "video") ? URL.createObjectURL(file) : null;
+      pendingAttachments.push({ file, previewUrl, kind });
+    }
+    renderAttachmentPreview();
+    if (tooBig.length) setStatus(`${tooBig.length === 1 ? `"${tooBig[0].name}" is` : `${tooBig.length} files are`} over 50 MB and can't be sent.`, "error");
+    else if (files.length > accepted.length) setStatus(`You can send up to ${MAX_FILES_PER_SEND} files at once.`, "warn");
+    else setStatus("");
+    document.getElementById("waMessageInput")?.focus();
+  }
+  const setPendingAttachment = (file) => addPendingAttachments([file]);
+
+  // Big phone photos are shrunk before upload: faster, cheaper on data and far less likely to fail.
+  async function prepareImage(file) {
+    const type = (file.type || "").toLowerCase();
+    if (!/^image\/(jpeg|png|webp)$/.test(type) || file.size < 1.5 * 1024 * 1024 || typeof createImageBitmap !== "function") return file;
+    try {
+      const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+      const scale = Math.min(1, 2560 / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close?.();
+      const outType = type === "image/png" ? "image/webp" : "image/jpeg";
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, outType, 0.86));
+      if (!blob || blob.size >= file.size) return file;
+      const name = file.name.replace(/\.[^.]+$/, "") + (outType === "image/webp" ? ".webp" : ".jpg");
+      return new File([blob], name, { type: outType, lastModified: file.lastModified });
+    } catch {
+      return file;
+    }
+  }
+
+  function uploadAttachmentWithProgress(targetConversationId, file, caption, clientMessageId, onProgress) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      xhr.open("POST", featureUrl(targetConversationId, "/media"), true);
+      const job = uploadJobs.get(clientMessageId);
+      if (job) job.xhr = xhr;
+      let stallTimer = null;
+      const armStall = () => {
+        clearTimeout(stallTimer);
+        stallTimer = setTimeout(() => { xhr._stalled = true; xhr.abort(); }, STALL_MS);
+      };
+      xhr.open("POST", withBase(featureUrl(targetConversationId, "/media")), true);
       xhr.withCredentials = true;
-
       xhr.upload.addEventListener("progress", (event) => {
-        if (!event.lengthComputable) return;
-        const pct = Math.round((event.loaded / event.total) * 100);
-        const kind = detectFileKind(file);
-        const label = kind === "video" ? `Uploading video… ${pct}%`
-          : kind === "image" ? `Uploading photo… ${pct}%`
-          : `Uploading file… ${pct}%`;
-        setUploadProgress(pct, label);
+        armStall();
+        if (event.lengthComputable) onProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)));
       });
-
+      xhr.upload.addEventListener("load", () => { onProgress(99); armStall(); });
       xhr.addEventListener("load", () => {
+        clearTimeout(stallTimer);
         let data = {};
         try { data = JSON.parse(xhr.responseText || "{}"); } catch { }
-        if (xhr.status >= 200 && xhr.status < 300) resolve(data);
-        else reject(new Error(data.error || `Upload failed (${xhr.status})`));
+        if (xhr.status >= 200 && xhr.status < 300) return resolve(data);
+        const error = new Error(data.error || `Upload failed (${xhr.status})`);
+        error.retryable = data.retryable !== false && (xhr.status >= 500 || xhr.status === 408 || xhr.status === 429 || xhr.status === 0);
+        error.status = xhr.status;
+        reject(error);
       });
-
-      xhr.addEventListener("error", () => reject(new Error("Network error while uploading.")));
-      xhr.addEventListener("abort", () => reject(new Error("Upload canceled.")));
-
+      xhr.addEventListener("error", () => { clearTimeout(stallTimer); const e = new Error("Connection lost while uploading."); e.retryable = true; reject(e); });
+      xhr.addEventListener("abort", () => {
+        clearTimeout(stallTimer);
+        const e = new Error(xhr._stalled ? "Upload stalled." : "Upload canceled.");
+        e.retryable = Boolean(xhr._stalled); e.cancelled = !xhr._stalled;
+        reject(e);
+      });
       const formData = new FormData();
-      formData.append("file", file);
       if (caption) formData.append("caption", caption);
+      formData.append("client_message_id", clientMessageId);
+      formData.append("file", file, file.name || "attachment"); // file last so fields arrive first
+      armStall();
       xhr.send(formData);
     });
+  }
+
+  const waitForOnline = () => navigator.onLine ? Promise.resolve() : new Promise((resolve) => window.addEventListener("online", resolve, { once: true }));
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  function rerender(id) {
+    if (String(conversationId) === String(id)) renderMessageList(id, getCachedMessages(id));
+  }
+
+  // One upload at a time keeps phones on weak connections from choking.
+  let uploadChain = Promise.resolve();
+  function queueUpload(id, clientId) {
+    uploadChain = uploadChain.then(() => runUpload(id, clientId)).catch(() => {});
+    return uploadChain;
+  }
+
+  async function runUpload(id, clientId) {
+    const job = uploadJobs.get(clientId);
+    if (!job || job.cancelled) return;
+    uploadInFlight = true;
+    let lastPaint = 0;
+    try {
+      if (!job.prepared) {
+        job.file = job.kind === "image" ? await prepareImage(job.file) : job.file;
+        job.prepared = true;
+        if (job.file.size > MAX_UPLOAD_BYTES) {
+          const e = new Error(`"${job.file.name}" is over 50 MB.`); e.retryable = false; throw e;
+        }
+      }
+      for (let attempt = 0; ; attempt += 1) {
+        if (job.cancelled) return;
+        if (!navigator.onLine) {
+          updatePending(id, clientId, { _waiting: true, _pending: true, _failed: false });
+          rerender(id);
+          setStatus("You're offline — the upload will continue when you reconnect.", "warn");
+          await waitForOnline();
+        }
+        updatePending(id, clientId, { _waiting: false, _pending: true, _failed: false, _progress: 0 });
+        rerender(id);
+        try {
+          const result = await uploadAttachmentWithProgress(id, job.file, job.caption, clientId, (pct) => {
+            updatePending(id, clientId, { _progress: pct });
+            if (Date.now() - lastPaint > 150 || pct >= 99) { lastPaint = Date.now(); rerender(id); }
+          });
+          if (result.message) {
+            const cached = getCachedMessages(id).filter((m) => m.client_message_id !== clientId);
+            cached.push({ ...result.message, client_message_id: clientId, is_own: true });
+            setCachedMessages(id, cached);
+            bumpConversationPreview(id, result.message);
+          }
+          const done = (pendingMessages.get(String(id)) || []).find((m) => m.client_message_id === clientId);
+          if (done?._previewUrl) setTimeout(() => URL.revokeObjectURL(done._previewUrl), 8000);
+          removePending(id, clientId);
+          uploadJobs.delete(clientId);
+          rerender(id);
+          setStatus("");
+          return;
+        } catch (error) {
+          if (error.cancelled || job.cancelled) return;
+          if (!error.retryable || attempt >= RETRY_DELAYS.length) throw error;
+          setStatus(`${error.message} Retrying…`, "warn");
+          await sleep(RETRY_DELAYS[attempt]);
+        }
+      }
+    } catch (error) {
+      updatePending(id, clientId, { _pending: false, _failed: true, _waiting: false });
+      rerender(id);
+      setStatus(error.message || "Could not send attachment.", "error");
+    } finally {
+      uploadInFlight = false;
+    }
+  }
+
+  function cancelUpload(clientId) {
+    const job = uploadJobs.get(clientId);
+    const id = job?.conversationId || conversationId;
+    if (job) { job.cancelled = true; job.xhr?.abort(); uploadJobs.delete(clientId); }
+    const item = (pendingMessages.get(String(id)) || []).find((m) => m.client_message_id === clientId);
+    if (item?._previewUrl) URL.revokeObjectURL(item._previewUrl);
+    removePending(id, clientId);
+    rerender(id);
+    setStatus("Upload canceled.");
+  }
+
+  function startAttachmentSend(id, attachments, caption) {
+    attachments.forEach((attachment, index) => {
+      const clientId = newClientId();
+      const kind = attachment.kind;
+      const message = {
+        id: clientId,
+        client_message_id: clientId,
+        conversation_id: id,
+        sender_id: currentUser?.id || "me",
+        message_type: kind,
+        content: index === 0 && caption ? caption : attachment.file.name,
+        media_url: attachment.previewUrl || "pending",
+        created_at: new Date().toISOString(),
+        is_own: true,
+        _upload: true,
+        _pending: true,
+        _progress: 0,
+        _name: attachment.file.name,
+        _size: attachment.file.size,
+        _previewUrl: attachment.previewUrl
+      };
+      const list = pendingMessages.get(id) || [];
+      list.push(message);
+      pendingMessages.set(id, list);
+      uploadJobs.set(clientId, { file: attachment.file, kind, caption: index === 0 ? caption : "", conversationId: id });
+      queueUpload(id, clientId);
+    });
+    renderMessageList(id, getCachedMessages(id), lastPeerRead, lastReactions, true);
+  }
+
+  async function sendText(id, clientId) {
+    const item = (pendingMessages.get(id) || []).find((m) => m.client_message_id === clientId);
+    if (!item) return;
+    updatePending(id, clientId, { _pending: true, _failed: false });
+    rerender(id);
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await waitForOnline();
+        const result = await apiRequest(`/api/chats/${encodeURIComponent(id)}/messages`, {
+          method: "POST",
+          body: JSON.stringify({ content: item.content, clientMessageId: clientId })
+        });
+        removePending(id, clientId);
+        if (result.message) {
+          const next = getCachedMessages(id).filter((m) => m.client_message_id !== clientId);
+          next.push({ ...result.message, client_message_id: clientId, is_own: true });
+          setCachedMessages(id, next);
+        }
+        rerender(id);
+        if (String(conversationId) === id) setStatus("");
+        return true;
+      } catch (error) {
+        const retryable = navigator.onLine === false || /fetch|network|load failed|5\d\d|timed? ?out/i.test(String(error.message));
+        if (!retryable || attempt >= RETRY_DELAYS.length - 1) {
+          updatePending(id, clientId, { _pending: false, _failed: true });
+          rerender(id);
+          if (String(conversationId) === id) setStatus(error.message || "Message failed to send.", "error");
+          return false;
+        }
+        await sleep(RETRY_DELAYS[attempt]);
+      }
+    }
+  }
+
+  function retryMessage(clientId) {
+    const id = String(conversationId || "");
+    const item = (pendingMessages.get(id) || []).find((m) => m.client_message_id === clientId);
+    if (!item) return;
+    if (item._upload) {
+      const job = uploadJobs.get(clientId);
+      if (!job) { setStatus("That file is no longer available — pick it again to send.", "error"); return; }
+      job.cancelled = false;
+      queueUpload(id, clientId);
+    } else {
+      sendText(id, clientId);
+    }
+  }
+
+  // Resend texts that were left unsent (app closed or offline) once we're back online.
+  function flushOutbox(id) {
+    const list = pendingMessages.get(String(id)) || [];
+    for (const m of list) if (!m._upload && m._failed && navigator.onLine) sendText(String(id), m.client_message_id);
   }
 
   function autoGrow(input) {
@@ -481,8 +756,7 @@
 
     [photoInput, videoInput, fileInput].forEach((picker) => {
       picker?.addEventListener("change", () => {
-        const file = picker.files?.[0];
-        if (file) setPendingAttachment(file);
+        if (picker.files?.length) addPendingAttachments(picker.files);
         picker.value = "";
       });
     });
@@ -515,8 +789,7 @@
       thread.addEventListener("drop", (event) => {
         event.preventDefault();
         thread.classList.remove("is-dragover");
-        const file = event.dataTransfer?.files?.[0];
-        if (file) setPendingAttachment(file);
+        if (event.dataTransfer?.files?.length) addPendingAttachments(event.dataTransfer.files);
       });
     }
 
@@ -547,49 +820,29 @@
       if (!activeId) return;
 
       const content = input.value.trim();
-      const attachment = pendingAttachment;
+      const attachments = pendingAttachments.slice();
 
-      if (!content && !attachment) {
+      if (!content && !attachments.length) {
         input.focus();
         return;
       }
 
-      const submit = form.querySelector("[type=submit]");
+      input.value = "";
+      autoGrow(input);
+      clearTimeout(typingTimer);
+      apiRequest(featureUrl(activeId, "/typing"), { method: "POST", body: JSON.stringify({ typing: false }) }).catch(() => {});
 
-      // Upload pending photo/video/file with optional caption.
-      if (attachment) {
-        uploadInFlight = true;
-        submit.disabled = true;
-        const { file } = attachment;
-        clearPendingAttachment();
-        input.value = "";
-        autoGrow(input);
-        setUploadProgress(0, "Preparing upload…");
-        try {
-          const result = await uploadAttachmentWithProgress(activeId, file, content);
-          if (result.message) {
-            const cached = getCachedMessages(activeId);
-            cached.push(result.message);
-            setCachedMessages(activeId, cached);
-            renderMessageList(activeId, cached, lastPeerRead, lastReactions, true);
-            bumpConversationPreview(activeId, result.message);
-          }
-          setUploadProgress(null);
-          setStatus("");
-          await refreshMessages(true);
-        } catch (error) {
-          setUploadProgress(null);
-          setStatus(error.message || "Could not upload attachment.", "error");
-        } finally {
-          uploadInFlight = false;
-          submit.disabled = false;
-          input.focus();
-        }
+      // Photos, videos and files go out as their own bubbles with progress, retry and cancel.
+      if (attachments.length) {
+        pendingAttachments = []; // preview URLs now belong to the upload bubbles
+        renderAttachmentPreview();
+        startAttachmentSend(activeId, attachments, content);
+        input.focus();
         return;
       }
 
-      // Optimistic text message send.
-      const clientMessageId = (crypto.randomUUID ? crypto.randomUUID() : `msg-${Date.now()}-${Math.random().toString(16).slice(2)}`);
+      // Optimistic text message send; kept in the outbox until the server confirms it.
+      const clientMessageId = newClientId();
       const optimisticMsg = {
         id: clientMessageId,
         client_message_id: clientMessageId,
@@ -601,43 +854,14 @@
         is_own: true,
         _pending: true
       };
-
       const pendingList = pendingMessages.get(activeId) || [];
       pendingList.push(optimisticMsg);
       pendingMessages.set(activeId, pendingList);
-
-      input.value = "";
-      autoGrow(input);
-      clearTimeout(typingTimer);
-      apiRequest(featureUrl(activeId, "/typing"), { method: "POST", body: JSON.stringify({ typing: false }) }).catch(() => {});
-
-      const cached = getCachedMessages(activeId);
-      renderMessageList(activeId, cached, lastPeerRead, lastReactions, true);
+      saveOutbox();
+      renderMessageList(activeId, getCachedMessages(activeId), lastPeerRead, lastReactions, true);
       bumpConversationPreview(activeId, optimisticMsg);
-
-      try {
-        const result = await apiRequest(`/api/chats/${encodeURIComponent(activeId)}/messages`, {
-          method: "POST",
-          body: JSON.stringify({ content, clientMessageId })
-        });
-        const remaining = (pendingMessages.get(activeId) || []).filter((m) => m.client_message_id !== clientMessageId);
-        pendingMessages.set(activeId, remaining);
-        if (result.message) {
-          const nextCached = [...getCachedMessages(activeId), { ...result.message, client_message_id: clientMessageId, is_own: true }];
-          setCachedMessages(activeId, nextCached);
-          renderMessageList(activeId, nextCached, lastPeerRead, lastReactions, true);
-        }
-        setStatus("");
-      } catch (error) {
-        const updated = (pendingMessages.get(activeId) || []).map((m) =>
-          m.client_message_id === clientMessageId ? { ...m, _pending: false, _failed: true } : m
-        );
-        pendingMessages.set(activeId, updated);
-        renderMessageList(activeId, getCachedMessages(activeId), lastPeerRead, lastReactions, true);
-        setStatus(error.message || "Message failed to send.", "error");
-      } finally {
-        input.focus();
-      }
+      if (!navigator.onLine) setStatus("You're offline — this will send when you reconnect.", "warn");
+      sendText(activeId, clientMessageId).finally(() => input.focus());
     });
 
     document.getElementById("waMessageList")?.addEventListener("scroll", (event) => {
@@ -742,10 +966,10 @@
       <header class="wa-thread-header">
         <button id="waMobileBack" class="wa-icon-btn wa-mobile-back" type="button" aria-label="Back to chats">‹</button>
         <button id="waThreadDrawerBtn" class="wa-icon-btn wa-thread-menu" type="button" aria-label="Open chats drawer">☰</button>
-        <span class="wa-avatar">${escape((name.trim()[0] || "G").toUpperCase())}</span>
+        ${avatarMarkup(person, name)}
         <div class="wa-thread-name">
           <strong>${escape(name)}</strong>
-          <small id="waOnlineStatus">Galaxy chat</small>
+          <small id="waOnlineStatus">${person.online ? '<i class="wa-online-dot"></i> online' : "Galaxy chat"}</small>
         </div>
         <span class="wa-typing" id="waTypingStatus" aria-live="polite"></span>
       </header>
@@ -766,9 +990,9 @@
               <button type="button" role="menuitem" id="waPickFile"><span>📎</span> File</button>
             </div>
           </div>
-          <input id="waPhotoInput" type="file" accept="image/*" hidden>
-          <input id="waVideoInput" type="file" accept="video/*" hidden>
-          <input id="waFileInput" type="file" accept=".pdf,.txt,.csv,.json,.zip,.doc,.docx,.xls,.xlsx,.ppt,.pptx,audio/*" hidden>
+          <input id="waPhotoInput" type="file" accept="image/*,.heic,.heif" multiple hidden>
+          <input id="waVideoInput" type="file" accept="video/*,.mov,.mkv,.3gp" multiple hidden>
+          <input id="waFileInput" type="file" accept=".pdf,.txt,.csv,.json,.zip,.doc,.docx,.xls,.xlsx,.ppt,.pptx,audio/*,.m4a,.opus" multiple hidden>
           <textarea id="waMessageInput" rows="1" maxlength="4000" placeholder="Message" aria-label="Message"></textarea>
           <button class="wa-send" type="submit" aria-label="Send message">➤</button>
         </form>
@@ -786,8 +1010,43 @@
 
     refreshMessages(true);
     refreshIndicators();
-    refreshTimer = setInterval(() => { refreshMessages(false); refreshIndicators(); }, 3000);
+    startRefresh();
+    flushOutbox(conversationId);
   }
+
+  // Poll while the chat is on screen; pause in the background to save battery and data.
+  function startRefresh() {
+    if (refreshTimer) clearInterval(refreshTimer);
+    refreshTimer = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      refreshMessages(false);
+      refreshIndicators();
+    }, 3000);
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && conversationId && document.getElementById("waMessageList")) {
+      refreshMessages(false);
+      refreshIndicators();
+    }
+  });
+  window.addEventListener("online", () => {
+    if (!conversationId) return;
+    setStatus("");
+    flushOutbox(conversationId);
+    refreshMessages(false);
+  });
+  window.addEventListener("offline", () => {
+    if (conversationId) setStatus("You're offline — messages will send when you reconnect.", "warn");
+  });
+  // Warn before closing the app mid-upload so a video isn't lost silently.
+  window.addEventListener("beforeunload", (event) => {
+    if ([...uploadJobs.values()].some((job) => !job.cancelled && job.xhr && job.xhr.readyState !== 4)) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+  });
+  loadOutbox();
 
   async function loadChatsStable() {
     stopRefresh();

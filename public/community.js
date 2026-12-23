@@ -5,7 +5,9 @@
     const name = profile.display_name || profile.username || "Galaxy creator";
     const photo = String(profile.avatar_url || "");
     const safePhoto = /^https:\/\//i.test(photo) ? photo : "";
-    return `<div class="creator-avatar ${sizeClass}">${safePhoto ? `<img src="${escape(safePhoto)}" alt="${escape(name)} profile photo" loading="lazy">` : `<span>${escape(name.trim().charAt(0).toUpperCase() || "G")}</span>`}</div>`;
+    const me = typeof currentUser !== "undefined" && currentUser ? String(currentUser.username || "").toLowerCase() : "";
+    const tag = profile.username && String(profile.username).toLowerCase() !== me ? ` data-presence="${escape(profile.username)}"` : "";
+    return `<div class="creator-avatar ${sizeClass}"${tag}>${safePhoto ? `<img src="${escape(safePhoto)}" alt="${escape(name)} profile photo" loading="lazy">` : `<span>${escape(name.trim().charAt(0).toUpperCase() || "G")}</span>`}</div>`;
   }
 
   async function checkSession() {

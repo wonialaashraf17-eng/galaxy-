@@ -1,0 +1,166 @@
+/* Galaxy Chats — "deep space" conversation theme.
+   Colours sampled from real galaxy imagery: space black, indigo dust lanes, violet & magenta
+   nebula gas, a teal-cyan glow and the warm gold of a galactic core. */
+:root {
+  --space-0: #04030b;
+  --space-1: #0a0920;
+  --space-2: #12113a;
+  --nebula-violet: #7c4dff;
+  --nebula-purple: #a63fd6;
+  --nebula-magenta: #e0479e;
+  --nebula-cyan: #5ad7f5;
+  --star-gold: #ffd59a;
+  --glass: rgba(14, 14, 42, .62);
+  --glass-line: rgba(140, 170, 255, .16);
+  --presence-ring: var(--space-1);
+}
+
+.welcome:has(.wa-chat-shell), .wa-chat-shell { background: var(--space-0); }
+
+/* Sidebar: indigo night with a faint nebula glow in the corner */
+.wa-sidebar {
+  border-right: 1px solid var(--glass-line);
+  background:
+    radial-gradient(120% 60% at 0% 0%, rgba(124, 77, 255, .16), transparent 60%),
+    radial-gradient(90% 50% at 100% 100%, rgba(224, 71, 158, .10), transparent 60%),
+    linear-gradient(180deg, var(--space-1), var(--space-0));
+}
+.wa-sidebar-header, .wa-thread-header {
+  border-bottom: 1px solid var(--glass-line);
+  background: rgba(10, 9, 32, .72);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
+}
+.wa-brand-mark, .wa-welcome-icon {
+  color: var(--star-gold);
+  text-shadow: 0 0 12px rgba(255, 213, 154, .75), 0 0 28px rgba(224, 71, 158, .45);
+}
+.wa-new-chat input, .wa-search, .wa-search input { background: rgba(28, 28, 72, .55); }
+.wa-search { border: 1px solid var(--glass-line); }
+.wa-new-chat button { background: linear-gradient(135deg, var(--nebula-violet), var(--nebula-magenta)); color: #fff; }
+.wa-chat-row { border-bottom-color: rgba(140, 170, 255, .08); }
+.wa-chat-row:hover { background: rgba(124, 77, 255, .10); }
+.wa-chat-row.selected {
+  background: linear-gradient(90deg, rgba(124, 77, 255, .24), rgba(224, 71, 158, .10));
+  box-shadow: inset 3px 0 0 var(--nebula-magenta);
+}
+
+/* Avatars: photo when there is one, otherwise a little nebula */
+.wa-avatar {
+  background: radial-gradient(circle at 30% 30%, var(--nebula-magenta), var(--nebula-violet) 55%, var(--space-2));
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .12);
+}
+.wa-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.wa-thread-header .wa-avatar { --presence-ring: #0d0c2a; }
+
+/* The conversation: a real deep-space backdrop, darkened at the edges for readable bubbles */
+.wa-thread-panel {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--space-0);
+  background-image:
+    linear-gradient(180deg, rgba(4, 3, 11, .55), rgba(4, 3, 11, .25) 35%, rgba(4, 3, 11, .6)),
+    url("/galaxy-chat-space.webp");
+  background-size: cover, cover;
+  background-position: center, 62% 40%;
+}
+.wa-thread-panel::before {
+  /* twinkling foreground stars */
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background-image:
+    radial-gradient(1.2px 1.2px at 12% 18%, #fff, transparent 60%),
+    radial-gradient(1px 1px at 68% 12%, #cfe8ff, transparent 60%),
+    radial-gradient(1.4px 1.4px at 82% 64%, var(--star-gold), transparent 60%),
+    radial-gradient(1px 1px at 34% 78%, #fff, transparent 60%),
+    radial-gradient(1.2px 1.2px at 52% 42%, #e9d5ff, transparent 60%),
+    radial-gradient(1px 1px at 92% 30%, #fff, transparent 60%);
+  background-size: 340px 300px;
+  animation: galaxy-twinkle 7s ease-in-out infinite alternate;
+  opacity: .7;
+}
+@keyframes galaxy-twinkle { from { opacity: .35; } to { opacity: .85; } }
+.wa-thread { position: relative; z-index: 1; background: transparent; }
+@media (max-width: 700px) {
+  .wa-thread-panel { background-image: linear-gradient(180deg, rgba(4, 3, 11, .6), rgba(4, 3, 11, .3) 35%, rgba(4, 3, 11, .65)), url("/galaxy-chat-space-sm.webp"); background-position: center, 70% 45%; }
+}
+
+/* Bubbles */
+.wa-message {
+  border: 1px solid var(--glass-line);
+  border-radius: 18px 18px 18px 5px;
+  background: var(--glass);
+  color: #eef0ff;
+  -webkit-backdrop-filter: blur(10px) saturate(130%);
+  backdrop-filter: blur(10px) saturate(130%);
+  box-shadow: 0 6px 22px rgba(2, 2, 12, .35);
+}
+.wa-message.own {
+  border: 1px solid rgba(255, 170, 230, .28);
+  border-radius: 18px 18px 5px 18px;
+  background: linear-gradient(135deg, #4a2fd0 0%, #8a36c9 58%, #b83c88 100%);
+  color: #fff;
+  box-shadow: 0 6px 24px rgba(166, 63, 214, .35);
+}
+.wa-message footer { color: rgba(230, 230, 255, .7); }
+.wa-sender { color: var(--nebula-cyan); }
+.wa-read { color: var(--nebula-cyan); }
+.wa-message.failed { border-color: rgba(255, 120, 140, .6); }
+.wa-file-link, .wa-upload-file { background: rgba(4, 3, 18, .35); border: 1px solid var(--glass-line); }
+.wa-reaction, .wa-add-reaction, .wa-reaction-picker, .wa-reaction-picker button { background: rgba(12, 12, 38, .8); border-color: var(--glass-line); }
+.wa-reaction.mine { border-color: var(--nebula-magenta); }
+.wa-empty-thread, .wa-welcome {
+  background: rgba(10, 9, 32, .6); border: 1px solid var(--glass-line); border-radius: 16px;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.wa-welcome { padding: 28px; color: #c8cbe8; }
+
+/* Composer floats like a glass capsule over space */
+.wa-composer-dock .wa-composer {
+  border: 1px solid var(--glass-line);
+  background: rgba(10, 9, 32, .72);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+}
+.wa-composer .wa-send { background: linear-gradient(135deg, var(--nebula-violet), var(--nebula-magenta)); color: #fff; box-shadow: 0 0 18px rgba(224, 71, 158, .45); }
+.wa-online-dot { background: #22c55e; box-shadow: 0 0 6px rgba(34, 197, 94, .8); }
+.wa-status[data-kind="warn"] { color: var(--star-gold); }
+
+/* Upload bubbles: preview with a progress ring, cancel and retry */
+.wa-upload-media { position: relative; display: grid; min-width: 180px; border-radius: 12px; overflow: hidden; }
+.wa-upload-media img, .wa-upload-media video { display: block; max-width: min(320px, 62vw); max-height: 300px; object-fit: cover; filter: brightness(.7); }
+.wa-upload-file { display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 10px 56px 10px 12px; }
+.wa-upload-file .wa-file-name { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.wa-upload-file .wa-file-name small { color: rgba(230, 230, 255, .65); font-size: 11px; }
+.wa-upload-overlay { position: absolute; inset: 0; display: grid; place-items: center; }
+.wa-upload-file .wa-upload-overlay { left: auto; width: 56px; }
+.wa-upload-ring {
+  display: grid; width: 46px; height: 46px; place-items: center; border-radius: 50%;
+  background: conic-gradient(#fff calc(var(--p) * 1%), rgba(255, 255, 255, .18) 0);
+  -webkit-mask: radial-gradient(circle 18px, transparent 98%, #000 100%);
+  mask: radial-gradient(circle 18px, transparent 98%, #000 100%);
+}
+.wa-upload-progress-ring { position: relative; display: grid; place-items: center; }
+.wa-upload-progress-ring b { position: absolute; color: #fff; font-size: 10px; font-weight: 700; text-shadow: 0 1px 3px #000; }
+.wa-upload-overlay .wa-upload-cancel { position: absolute; top: 6px; right: 6px; }
+.wa-upload-file .wa-upload-ring { width: 38px; height: 38px; -webkit-mask: radial-gradient(circle 14px, transparent 98%, #000 100%); mask: radial-gradient(circle 14px, transparent 98%, #000 100%); }
+.wa-upload-file .wa-upload-overlay .wa-upload-cancel { top: -4px; right: -4px; width: 22px; height: 22px; }
+.wa-upload-cancel, .wa-discard {
+  display: grid; width: 26px; height: 26px; min-height: 0; place-items: center; padding: 0; border: 0; border-radius: 50%;
+  background: rgba(4, 3, 11, .65); color: #fff; font-size: 12px;
+}
+.wa-upload-retry, .wa-retry-text {
+  min-height: 34px; padding: 6px 14px; border: 1px solid rgba(255, 255, 255, .35); border-radius: 999px;
+  background: rgba(4, 3, 11, .7); color: #fff; font-size: 13px; font-weight: 600;
+}
+.wa-retry-text { min-height: 24px; padding: 2px 10px; font-size: 11px; }
+.wa-message footer .wa-discard { width: 20px; height: 20px; font-size: 10px; }
+.wa-failed-mark { display: inline-grid; width: 16px; height: 16px; place-items: center; border-radius: 50%; background: #ff5c7c; color: #fff; font-size: 10px; font-weight: 800; }
+
+@media (prefers-reduced-motion: reduce) { .wa-thread-panel::before { animation: none; } }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .wa-message { background: rgba(16, 16, 46, .92); }
+}
+
+/* Keep app notices (e.g. "You're offline") above the composer so they never cover Send */
+body:has(.wa-thread) .galaxy-pwa-toasts { bottom: calc(92px + env(safe-area-inset-bottom)); }
+.wa-upload-progress[hidden] { display: none !important; }

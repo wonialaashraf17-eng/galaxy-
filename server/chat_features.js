@@ -7,6 +7,7 @@ const multer = require("multer");
 const { v2: cloudinary } = require("cloudinary");
 const pool = require("./database/db");
 const { sendPushNotification } = require("./push");
+const presence = require("./presence");
 
 const router = express.Router();
 const COOKIE_NAME = "galaxy_session";
@@ -52,6 +53,31 @@ const INLINE_MEDIA_EXTS = new Set([
   ".mp4", ".webm", ".mov", ".mkv", ".3gp", ".ogv",
   ".mp3", ".m4a", ".ogg", ".wav", ".aac"
 ]);
+// Phones often send HEIC, MOV or MKV as "" or application/octet-stream; trust the extension then.
+const MIME_BY_EXT = {
+  ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".gif": "image/gif", ".webp": "image/webp",
+  ".heic": "image/heic", ".heif": "image/heif", ".avif": "image/avif",
+  ".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime", ".mkv": "video/x-matroska",
+  ".3gp": "video/3gpp", ".ogv": "video/ogg",
+  ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".ogg": "audio/ogg", ".oga": "audio/ogg", ".opus": "audio/ogg", ".wav": "audio/wav", ".aac": "audio/aac",
+  ".pdf": "application/pdf", ".txt": "text/plain", ".csv": "text/csv", ".json": "application/json", ".zip": "application/zip",
+  ".doc": "application/msword", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".xls": "application/vnd.ms-excel", ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".ppt": "application/vnd.ms-powerpoint", ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+};
+const MIME_ALIASES = { "image/jpg": "image/jpeg", "image/pjpeg": "image/jpeg", "audio/x-m4a": "audio/mp4", "audio/mp3": "audio/mpeg",
+  "audio/x-wav": "audio/wav", "audio/wave": "audio/wav", "video/x-m4v": "video/mp4", "audio/aacp": "audio/aac", "audio/x-aac": "audio/aac" };
+function resolveMime(file) {
+  const raw = String(file.mimetype || "").toLowerCase().split(";")[0].trim();
+  const mime = MIME_ALIASES[raw] || raw;
+  const ext = path.extname(String(file.originalname || "")).toLowerCase();
+  const byExt = MIME_BY_EXT[ext];
+  // A .mov/.heic/.m4a labelled as plain text or a generic file is still a video/photo/audio clip.
+  if (byExt && /^(image|video|audio)\//.test(byExt) && !/^(image|video|audio)\//.test(mime)) return byExt;
+  if (allowedMime.has(mime)) return mime;
+  if ((!mime || mime === "application/octet-stream" || mime === "binary/octet-stream") && MIME_BY_EXT[ext]) return MIME_BY_EXT[ext];
+  return null;
+}
 const upload = multer({
   storage: multer.diskStorage({
     destination: (_req, _file, callback) => callback(null, os.tmpdir()),
@@ -62,9 +88,9 @@ const upload = multer({
   }),
   limits: { fileSize: MAX_UPLOAD_BYTES },
   fileFilter: (_req, file, callback) => {
-    if (!allowedMime.has(file.mimetype)) {
-      return callback(new Error("UNSUPPORTED_FILE_TYPE"));
-    }
+    const mime = resolveMime(file);
+    if (!mime) return callback(new Error("UNSUPPORTED_FILE_TYPE"));
+    file.mimetype = mime;
     callback(null, true);
   }
 });
@@ -108,15 +134,15 @@ async function requireMember(req, res, next) {
 router.use(requireUser);
 router.post("/:id/presence", requireMember, async (req, res) => {
   try {
-    await pool.query(`INSERT INTO chat_presence (user_id, last_seen) VALUES ($1, NOW()) ON CONFLICT (user_id) DO UPDATE SET last_seen = NOW()`, [req.user.id]);
+    await presence.touch(req.user.id);
     res.json({ ok: true });
   } catch (error) { console.error("Update presence failed:", error.message); res.status(500).json({ error: "Could not update online status." }); }
 });
 router.get("/:id/presence", requireMember, async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT u.id, u.username, COALESCE(p.last_seen, '-infinity'::timestamptz) AS last_seen,
-         COALESCE(p.last_seen > NOW() - INTERVAL '45 seconds', FALSE) AS online
+      `SELECT u.id, u.username, u.avatar_url, p.last_seen,
+         ${presence.ONLINE_SQL("p")} AS online
        FROM conversation_members cm JOIN users u ON u.id = cm.user_id
        LEFT JOIN chat_presence p ON p.user_id = u.id
        WHERE cm.conversation_id = $1 AND u.id <> $2 LIMIT 1`, [req.params.id, req.user.id]);
@@ -198,8 +224,29 @@ function detectCloudinaryResourceType(mime) {
   return "raw";
 }
 
-function uploadChatMediaToCloudinary(filePath, { resourceType, publicId }) {
+function isTransientUploadError(error) {
+  const code = Number(error?.http_code || error?.error?.http_code || 0);
+  const text = String(error?.message || error?.error?.message || error?.code || "");
+  return code >= 500 || code === 420 || code === 429 || code === 499 ||
+    /ECONNRESET|ETIMEDOUT|EPIPE|ENOTFOUND|EAI_AGAIN|socket hang up|timeout|Request Timeout/i.test(text);
+}
+
+async function uploadChatMediaToCloudinary(filePath, opts) {
+  // Up to 3 attempts with backoff: the storage provider occasionally drops large uploads.
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await uploadChatMediaOnce(filePath, opts);
+    } catch (error) {
+      if (attempt >= 3 || !isTransientUploadError(error)) throw error;
+      console.warn(`Chat media upload attempt ${attempt} failed, retrying:`, error?.message || error?.error?.message);
+      await new Promise((resolve) => setTimeout(resolve, attempt * 1500));
+    }
+  }
+}
+
+function uploadChatMediaOnce(filePath, { resourceType, publicId }) {
   const options = {
+    timeout: 180000,
     resource_type: resourceType,
     type: "authenticated",
     folder: CLOUDINARY_FOLDER,
@@ -216,6 +263,7 @@ function uploadChatMediaToCloudinary(filePath, { resourceType, publicId }) {
         { ...options, chunk_size: 6 * 1024 * 1024 },
         (error, result) => {
           if (error) return reject(error);
+          if (!result?.public_id) return reject(new Error("Upload returned no result"));
           resolve(result);
         }
       );
@@ -272,8 +320,11 @@ router.post("/:id/media", requireMember, (req, res, next) => {
     if (error) {
       const msg = error.code === "LIMIT_FILE_SIZE"
         ? "Attachments must be 50 MB or smaller."
-        : "Unsupported file type. Choose a photo, video, audio clip, PDF, text, ZIP, or Office document.";
-      return res.status(400).json({ error: msg });
+        : error.code === "LIMIT_UNEXPECTED_FILE" || error.message === "UNSUPPORTED_FILE_TYPE"
+          ? "Unsupported file type. Choose a photo, video, audio clip, PDF, text, ZIP, or Office document."
+          : "The upload was interrupted. Tap retry to send it again.";
+      const retryable = !(error.code === "LIMIT_FILE_SIZE" || error.message === "UNSUPPORTED_FILE_TYPE");
+      return res.status(retryable ? 408 : 400).json({ error: msg, retryable });
     }
     next();
   });
@@ -282,8 +333,21 @@ router.post("/:id/media", requireMember, (req, res, next) => {
 
   let uploaded = null;
   let resourceType = "raw";
+  const clientMessageId = String(req.body?.client_message_id || "").trim().slice(0, 80) || null;
+  const messageColumns = "id, conversation_id, sender_id, message_type, content, media_url, client_message_id, created_at";
+  const asOwn = (row) => ({ ...row, sender_username: req.user.username, sender_display_name: req.user.display_name || req.user.username, is_own: true });
 
   try {
+    await presence.ready;
+    // A retry of an upload that already went through: hand back the original message.
+    if (clientMessageId) {
+      const existing = await pool.query(
+        `SELECT ${messageColumns} FROM messages WHERE sender_id = $1 AND client_message_id = $2 AND conversation_id = $3 LIMIT 1`,
+        [req.user.id, clientMessageId, req.params.id]
+      );
+      if (existing.rows[0]) return res.json({ message: asOwn(existing.rows[0]), duplicate: true });
+    }
+
     const messageType = detectMessageType(req.file.mimetype);
     resourceType = detectCloudinaryResourceType(req.file.mimetype);
     const id = crypto.randomUUID();
@@ -307,17 +371,20 @@ router.post("/:id/media", requireMember, (req, res, next) => {
     const fallbackName = path.basename(req.file.originalname).slice(0, 180);
     const content = caption || fallbackName;
     const result = await pool.query(
-      `INSERT INTO messages (conversation_id, sender_id, message_type, content, media_url)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING id, conversation_id, sender_id, message_type, content, media_url, created_at`,
-      [req.params.id, req.user.id, messageType, content, mediaUrl]
+      `INSERT INTO messages (conversation_id, sender_id, message_type, content, media_url, client_message_id)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (sender_id, client_message_id) DO NOTHING
+       RETURNING ${messageColumns}`,
+      [req.params.id, req.user.id, messageType, content, mediaUrl, clientMessageId]
     );
-    const message = {
-      ...result.rows[0],
-      sender_username: req.user.username,
-      sender_display_name: req.user.display_name || req.user.username,
-      is_own: true
-    };
+    if (!result.rows[0]) {
+      // Two copies of the same upload raced; keep the first and drop this file.
+      cloudinary.uploader.destroy(uploaded.public_id, { resource_type: resourceType, type: "authenticated" }).catch(() => {});
+      uploaded = null;
+      const existing = await pool.query(`SELECT ${messageColumns} FROM messages WHERE sender_id = $1 AND client_message_id = $2 LIMIT 1`, [req.user.id, clientMessageId]);
+      return res.json({ message: asOwn(existing.rows[0]), duplicate: true });
+    }
+    const message = asOwn(result.rows[0]);
 
     // Restore archived/trashed threads for recipients on new media activity.
     pool.query(
@@ -350,8 +417,13 @@ router.post("/:id/media", requireMember, (req, res, next) => {
         .destroy(uploaded.public_id, { resource_type: resourceType, type: "authenticated" })
         .catch(() => {});
     }
-    console.error("Upload chat attachment failed:", error.message);
-    res.status(500).json({ error: "Could not share this attachment." });
+    const reason = error?.message || error?.error?.message || String(error);
+    console.error("Upload chat attachment failed:", reason);
+    const transient = isTransientUploadError(error);
+    res.status(transient ? 503 : 500).json({
+      error: transient ? "Media storage didn't respond. Tap retry to send it again." : "Could not share this attachment.",
+      retryable: true
+    });
   } finally {
     fs.unlink(req.file.path, () => {});
   }

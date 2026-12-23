@@ -310,6 +310,7 @@ form button[type="submit"] { margin-top: 16px; }
   background: rgba(167, 139, 250, 0.16);
 }
 
+.drawer-chat-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .drawer-chat-avatar {
   display: grid;
   flex: 0 0 38px;
