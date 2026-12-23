@@ -68,3 +68,13 @@ CREATE INDEX IF NOT EXISTS idx_business_boosts_active ON business_boosts(status,
 CREATE INDEX IF NOT EXISTS idx_business_boosts_business ON business_boosts(business_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_business_events_business ON business_events(business_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_business_events_boost ON business_events(boost_id, event_type);
+
+-- Saved businesses: people bookmark listings to find them again from their profile.
+CREATE TABLE IF NOT EXISTS business_saves (
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  business_id UUID NOT NULL REFERENCES business_profiles(user_id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (user_id, business_id)
+);
+CREATE INDEX IF NOT EXISTS idx_business_saves_user ON business_saves(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_business_saves_business ON business_saves(business_id);
