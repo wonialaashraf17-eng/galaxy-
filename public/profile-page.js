@@ -370,6 +370,7 @@
       <div class="gp-menu">
         <button type="button" data-act="privacy">${ICONS.shield}<span>Privacy</span></button>
         <button type="button" data-act="watch">${ICONS.bookmark}<span>Watch later</span></button>
+        <button type="button" data-act="saved">${ICONS.bookmark}<span>Saved businesses</span></button>
         <button type="button" data-act="people">${ICONS.search}<span>Find people</span></button>
         <button type="button" data-act="chats">${ICONS.message}<span>Conversations</span></button>
         <button type="button" data-act="notify">${ICONS.bell}<span>Notifications</span></button>
@@ -378,6 +379,7 @@
       const on = (act, fn) => body.querySelector(`[data-act="${act}"]`).addEventListener("click", () => { close(); fn(); });
       on("privacy", privacySheet);
       on("watch", () => { window.location.href = "/watch-later.html"; });
+      on("saved", () => window.GalaxyDiscover?.openSaved?.());
       on("people", () => (typeof window.showCommunity === "function" ? window.showCommunity() : document.getElementById("communityBtn")?.click()));
       on("chats", () => loadChats());
       on("notify", () => typeof enablePushNotifications === "function" && enablePushNotifications());
