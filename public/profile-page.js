@@ -602,15 +602,27 @@
     let startDist = 0;
     let startCols = state.columns;
     const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-    el.addEventListener("touchstart", (e) => { if (e.touches.length === 2) { startDist = dist(e.touches); startCols = state.columns; } }, { passive: true });
-    el.addEventListener("touchmove", (e) => {
+    // The blocking touchmove listener only exists while two fingers are down,
+    // so ordinary one-finger scrolling of the grid never waits for JavaScript.
+    const onPinchMove = (e) => {
       if (e.touches.length !== 2 || !startDist) return;
       e.preventDefault();
       const ratio = dist(e.touches) / startDist;
       if (ratio > 1.25) setColumns(startCols - 1);
       else if (ratio < 0.8) setColumns(startCols + 1);
-    }, { passive: false });
-    el.addEventListener("touchend", () => { startDist = 0; }, { passive: true });
+    };
+    const endPinch = () => {
+      if (!startDist) return;
+      startDist = 0;
+      el.removeEventListener("touchmove", onPinchMove);
+    };
+    el.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 2) return;
+      startDist = dist(e.touches); startCols = state.columns;
+      el.addEventListener("touchmove", onPinchMove, { passive: false });
+    }, { passive: true });
+    el.addEventListener("touchend", (e) => { if (e.touches.length < 2) endPinch(); }, { passive: true });
+    el.addEventListener("touchcancel", endPinch, { passive: true });
   }
 
   // ---------- Full-screen viewer ----------

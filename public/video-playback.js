@@ -3,9 +3,10 @@
     if (!(video instanceof HTMLVideoElement) || video.dataset.playbackReady === "true") return;
     video.dataset.playbackReady = "true";
     // Feed videos are tap-to-pause with no controls (TikTok-style); other videos keep controls.
-    if (!video.closest("#videoFeed, [data-personalized-video]")) video.controls = true;
+    if (!video.closest("#videoFeed, [data-personalized-video], .gp-tile")) video.controls = true;
     video.playsInline = true;
-    video.preload = "metadata";
+    // The feed loads clips on demand; everywhere else fetch just the first frame.
+    if (!video.closest("#videoFeed, [data-personalized-video]") && video.preload !== "none") video.preload = "metadata";
   }
 
   document.querySelectorAll("video").forEach(enablePlayback);

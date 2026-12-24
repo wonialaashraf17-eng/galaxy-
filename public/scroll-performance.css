@@ -1,0 +1,76 @@
+/* GALAXY SCROLL PERFORMANCE
+   Loaded last. Keeps the look but removes the work that makes phones stutter:
+   - Frosted-glass blur over a playing video or a scrolling chat has to be
+     recalculated every frame. Over moving content we use a slightly darker
+     solid tint instead, which looks almost the same and costs nothing.
+   - Off-screen chat bubbles, profile tiles and Discover cards skip layout and
+     painting until they are about to scroll into view. */
+
+/* ---------- Video feed ---------- */
+body.video-mode #videoFeed {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+body.video-mode #videoFeed .video-card {
+  contain: layout paint style;
+  transform: translateZ(0);
+}
+body.video-mode #videoFeed .video-card video {
+  background: #05050b;
+}
+
+/* No live blur on buttons that sit over a playing video. */
+body.video-mode #videoFeed .video-action,
+body.video-mode #videoFeed .video-follow-button,
+body.video-mode #videoFeed .video-top-label,
+body.video-mode .galaxy-circle-btn,
+body.video-mode .galaxy-share-btn,
+body.video-mode .galaxy-home-pill,
+body.video-mode .video-feed-tabs,
+body.video-mode .welcome > #backBtn.back-arrow {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+body.video-mode #videoFeed .video-action,
+body.video-mode .galaxy-circle-btn,
+body.video-mode .galaxy-share-btn,
+body.video-mode .galaxy-home-pill {
+  background-color: rgba(12, 10, 20, 0.62);
+}
+body.video-mode .video-feed-tabs { background: rgba(8, 7, 13, 0.82) !important; }
+body.video-mode .galaxy-video-menu { background: rgba(18, 14, 28, 0.97) !important; }
+
+/* ---------- Chats ---------- */
+.wa-conversation-list,
+.wa-message-list,
+#messageList {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: auto;
+}
+
+/* Bubbles: solid glass tint instead of blurring the moving starfield behind each one. */
+.wa-message {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background-color: rgba(18, 18, 52, 0.86);
+  box-shadow: 0 3px 12px rgba(2, 2, 12, 0.3);
+}
+.wa-message.own { box-shadow: 0 3px 14px rgba(166, 63, 214, 0.28); }
+
+/* Skip off-screen chat rows until they come into view (rows have a fixed height). */
+.wa-conversation-list > * {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
+}
+
+/* The twinkling stars animate on their own layer so they never repaint the thread. */
+.wa-thread-panel::before { will-change: opacity; }
+
+/* ---------- Discover ---------- */
+.gd-list > *,
+.gd-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 170px;
+}
+.gd-promo-play { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(9, 9, 18, 0.72); }
