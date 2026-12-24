@@ -1,0 +1,90 @@
+/* Galaxy Global Experience — progressive visual and accessibility foundation. */
+:root {
+  color-scheme: dark;
+  --galaxy-accent: #a78bfa;
+  --galaxy-accent-strong: #8b5cf6;
+  --galaxy-focus: rgba(167, 139, 250, .78);
+}
+
+html {
+  scroll-behavior: smooth;
+  text-size-adjust: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  min-width: 320px;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button, input, textarea, select {
+  font: inherit;
+}
+
+:where(a, button, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--galaxy-focus);
+  outline-offset: 3px;
+}
+
+button, a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+img, video, canvas, svg {
+  max-width: 100%;
+}
+
+video {
+  background: #080812;
+}
+
+/* Keep the existing Galaxy visual identity while giving the shell more depth. */
+.topbar {
+  border-bottom: 1px solid rgba(167, 139, 250, .14);
+  background: rgba(11, 11, 20, .88);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  backdrop-filter: blur(18px) saturate(145%);
+}
+
+.logo {
+  letter-spacing: .075em;
+}
+
+.logo-mark {
+  color: #c4b5fd;
+  text-shadow: 0 0 18px rgba(139, 92, 246, .55);
+}
+
+:where(.galaxy-home-pill, .drawer-item, .icon-button, .primary-button) {
+  touch-action: manipulation;
+}
+
+/* Make layouts resilient on notched phones and compact Android screens. */
+@supports (padding: max(0px)) {
+  body {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+}
+
+@media (max-width: 600px) {
+  .topbar {
+    padding-top: max(8px, env(safe-area-inset-top));
+  }
+
+  .topbar .status {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}
