@@ -2,6 +2,7 @@ const express = require("express");
 const crypto = require("crypto");
 const pool = require("./database/db");
 const { sendPushNotification } = require("./push");
+const { ONLINE_SQL, ready: presenceReady } = require("./presence");
 const router = express.Router();
 const COOKIE_NAME = "galaxy_session";
 
@@ -110,6 +111,7 @@ router.post("/push-subscription", async (req, res) => {
 // List the signed-in user's conversations.
 
 async function listConversations(userId, state = "inbox") {
+  await presenceReady;
   const conditions = {
     inbox: "s.archived_at IS NULL AND s.trashed_at IS NULL",
     archived: "s.archived_at IS NOT NULL AND s.trashed_at IS NULL",
@@ -128,10 +130,14 @@ async function listConversations(userId, state = "inbox") {
          SELECT json_build_object(
            'id', u.id,
            'username', u.username,
-           'display_name', u.display_name
+           'display_name', u.display_name,
+           'avatar_url', u.avatar_url,
+           'online', ${ONLINE_SQL("p")},
+           'last_seen', p.last_seen
          )
          FROM conversation_members cm2
          JOIN users u ON u.id = cm2.user_id
+         LEFT JOIN chat_presence p ON p.user_id = u.id
          WHERE cm2.conversation_id = c.id
            AND cm2.user_id <> $1
          ORDER BY cm2.joined_at
@@ -548,7 +554,7 @@ router.post("/:id/messages", async (req, res) => {
        ON CONFLICT (sender_id, client_message_id)
        DO NOTHING
        RETURNING id, conversation_id, sender_id,
-                 message_type, content, created_at`,
+                 message_type, content, client_message_id, created_at`,
       [
         req.params.id,
         req.user.id,
@@ -651,7 +657,7 @@ await pool.query(
     // This ID was already used. Return the original message.
     const existing = await pool.query(
       `SELECT id, conversation_id, sender_id,
-              message_type, content, created_at
+              message_type, content, media_url, client_message_id, created_at
        FROM messages
        WHERE sender_id = $1
          AND client_message_id = $2

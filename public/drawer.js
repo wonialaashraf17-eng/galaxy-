@@ -97,7 +97,18 @@
       const avatar = document.createElement("span");
       avatar.className = "drawer-chat-avatar";
       avatar.setAttribute("aria-hidden", "true");
-      avatar.textContent = (title.trim()[0] || "G").toUpperCase();
+      const photo = /^https:\/\//i.test(String(person.avatar_url || "")) ? person.avatar_url : "";
+      if (photo) {
+        const img = document.createElement("img");
+        img.src = photo; img.alt = ""; img.loading = "lazy"; img.decoding = "async";
+        avatar.append(img);
+      } else {
+        avatar.textContent = (title.trim()[0] || "G").toUpperCase();
+      }
+      if (person.username) {
+        avatar.dataset.presence = person.username;
+        if (typeof person.online === "boolean") avatar.dataset.online = String(person.online);
+      }
 
       const copy = document.createElement("span");
       copy.className = "drawer-chat-copy";

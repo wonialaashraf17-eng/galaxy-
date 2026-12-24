@@ -79,7 +79,9 @@
   function avatarHtml(profile, size = "") {
     const name = profile.display_name || profile.username || "Galaxy";
     const photo = /^https:\/\//i.test(String(profile.avatar_url || "")) ? profile.avatar_url : "";
-    return `<span class="gp-avatar ${size}">${photo ? `<img src="${esc(photo)}" alt="" loading="lazy" decoding="async">` : `<span>${esc(name.trim().charAt(0).toUpperCase() || "G")}</span>`}</span>`;
+    const me = typeof currentUser !== "undefined" && currentUser ? String(currentUser.username || "").toLowerCase() : "";
+    const tag = profile.username && String(profile.username).toLowerCase() !== me ? ` data-presence="${esc(profile.username)}"` : "";
+    return `<span class="gp-avatar ${size}"${tag}>${photo ? `<img src="${esc(photo)}" alt="" loading="lazy" decoding="async">` : `<span>${esc(name.trim().charAt(0).toUpperCase() || "G")}</span>`}</span>`;
   }
 
   // Cloudinary can render a still frame of any uploaded video as a small JPG.
