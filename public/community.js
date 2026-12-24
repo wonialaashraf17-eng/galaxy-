@@ -19,9 +19,9 @@
     const nav = document.querySelector(".actions");
     if (!nav || document.getElementById("communityBtn")) return;
     const button = document.createElement("button");
-    button.id = "communityBtn"; button.className = "secondary"; button.type = "button"; button.textContent = "✦ Community";
+    button.id = "communityBtn"; button.className = "galaxy-home-pill"; button.type = "button"; button.innerHTML = '<span aria-hidden="true">✦</span> Community';
     button.addEventListener("click", async () => { await checkSession(); currentUser ? showCommunity() : showAccountForm("login"); });
-    nav.append(button);
+    nav.insertBefore(button, document.getElementById("profileBtn"));
   }
 
   function updateProfileActions() {

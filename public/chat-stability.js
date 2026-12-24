@@ -1080,7 +1080,20 @@
     }
   }
 
-  
+  // Open a conversation from anywhere (profile, Discover, Community, drawer):
+  // mount the Chats screen first so the thread shows the same profile photos.
+  async function openFromAnywhere(conversation) {
+    if (!conversation) return;
+    if (!document.getElementById("waThreadPanel")) await loadChatsStable();
+    const known = chats.find((item) => String(item.id) === String(conversation.id));
+    return openStableConversation(known || conversation);
+  }
+
+  // Every Chats entry point (home button, profile, drawer, shortcuts) now uses
+  // this controller instead of the older initials-only list in app.js.
+  window.loadChats = loadChatsStable;
+  window.openConversation = openFromAnywhere;
+
 window.galaxyChats = {
   openChat: openStableConversation,
 

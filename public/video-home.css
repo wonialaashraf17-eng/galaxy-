@@ -1,0 +1,130 @@
+/* =========================================================
+   GALAXY HOME = VIDEO FEED
+   The landing page is gone: Galaxy opens on the videos, with the
+   old home buttons as a compact row at the top of the feed.
+   ========================================================= */
+
+/* The home buttons only appear on the video feed. */
+.galaxy-home-nav { display: none; }
+
+body.video-mode .topbar {
+  display: flex !important;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 6000;
+  min-height: 0;
+  gap: 8px;
+  padding: calc(env(safe-area-inset-top) + 8px) max(10px, env(safe-area-inset-right)) 8px max(10px, env(safe-area-inset-left));
+  border: 0;
+  background: linear-gradient(180deg, rgba(5, 5, 11, 0.72), rgba(5, 5, 11, 0));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  pointer-events: none; /* let swipes through the gradient */
+}
+
+body.video-mode .topbar > * { pointer-events: auto; }
+body.video-mode .topbar .logo,
+body.video-mode .topbar .status { display: none; }
+
+body.video-mode .galaxy-home-nav {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent);
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent);
+  padding-right: 14px;
+}
+body.video-mode .galaxy-home-nav::-webkit-scrollbar { display: none; }
+
+body.video-mode .galaxy-home-pill,
+body.video-mode .topbar .galaxy-menu-btn,
+body.video-mode .topbar #notificationBtn {
+  flex: none;
+  width: auto;
+  overflow-wrap: normal;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 13px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(14, 12, 22, 0.58);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  -webkit-tap-highlight-color: transparent;
+}
+body.video-mode .galaxy-home-pill[hidden] { display: none; }
+body.video-mode .galaxy-home-pill span { color: #d6b8ff; font-size: 12px; }
+body.video-mode .topbar .galaxy-menu-btn { width: 36px; min-width: 36px; padding: 0; justify-content: center; }
+body.video-mode .topbar #notificationBtn { padding: 0 11px; }
+body.video-mode .galaxy-home-pill:hover,
+body.video-mode .topbar button:hover { transform: none; background: rgba(28, 24, 42, 0.72); }
+body.video-mode .galaxy-home-pill:active { transform: scale(0.96); }
+
+body.video-mode #notificationPanel:not(:empty) { top: calc(env(safe-area-inset-top) + 52px); right: 10px; }
+
+/* The feed is home now, so it has no back arrow. */
+body.video-mode #backBtn,
+body.video-mode .welcome:has(.video-feed) > #backBtn.back-arrow { display: none !important; }
+
+/* Feed tabs sit just under the home buttons. */
+body.video-mode .galaxy-video-header {
+  padding-top: calc(env(safe-area-inset-top) + 52px) !important;
+}
+
+/* ---------- Loading state before the first videos arrive ---------- */
+.galaxy-boot { display: none; }
+body.video-mode .welcome > .galaxy-boot {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  color: #b98cff;
+  font-size: 34px;
+}
+body.video-mode .welcome > .galaxy-boot span { animation: galaxy-boot-pulse 1.2s ease-in-out infinite; }
+@keyframes galaxy-boot-pulse { 50% { opacity: 0.35; transform: scale(0.85); } }
+@media (prefers-reduced-motion: reduce) { body.video-mode .welcome > .galaxy-boot span { animation: none; } }
+
+/* ---------- Right-hand stack: Like, Comment, Save, Share, ⋮, Mute ---------- */
+body.video-mode #videoFeed .galaxy-more-action .galaxy-icon circle { fill: currentColor; stroke: none; }
+body.video-mode #videoFeed .galaxy-more-action[aria-expanded="true"] .video-action-icon {
+  background: rgba(185, 140, 255, 0.32);
+  border-color: rgba(214, 173, 255, 0.6);
+}
+
+/* No play icon, controls or tap flash on feed videos. */
+body.video-mode #videoFeed video { -webkit-tap-highlight-color: transparent; }
+body.video-mode #videoFeed video::-webkit-media-controls,
+body.video-mode #videoFeed video::-webkit-media-controls-start-playback-button,
+body.video-mode #videoFeed video::-webkit-media-controls-overlay-play-button { display: none !important; -webkit-appearance: none; }
+
+/* ---------- ⋮ menu opens beside the button ---------- */
+body.video-mode .galaxy-video-menu {
+  position: fixed !important;
+  top: auto !important;
+  left: auto !important;
+  z-index: 7000;
+}
+body.video-mode .galaxy-video-menu button {
+  display: flex !important;
+  align-items: center;
+  gap: 10px;
+}
+body.video-mode .galaxy-video-menu .galaxy-icon { width: 18px; height: 18px; }
+body.video-mode .galaxy-video-menu button:focus-visible { outline: 2px solid #b98cff; outline-offset: -2px; }

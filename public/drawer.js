@@ -152,7 +152,8 @@
     if (refreshInFlight) return;
     refreshInFlight = true;
     try {
-      const res = await fetch("/api/chats", { credentials: "same-origin" });
+      const base = typeof GALAXY_API_BASE === "string" ? GALAXY_API_BASE : "";
+      const res = await fetch(`${base}/api/chats`, { credentials: "include" });
       if (res.status === 401) {
         cachedChats = [];
         saveCachedChats([]);

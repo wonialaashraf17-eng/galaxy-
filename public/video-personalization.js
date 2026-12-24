@@ -3,8 +3,6 @@
   let mode = "popular";
 let feedRequest = 0;
 let savedVideoIds = new Set();
-let soundEnabled = false;
-let playbackObserver = null;
   let activeCommentVideo = null;
 
   // =====================================
@@ -82,7 +80,9 @@ let playbackObserver = null;
         <button class="video-action ${video.liked_by_me ? "liked" : ""}" type="button" data-feed-like="${escape(video.id)}" aria-label="Like video" aria-pressed="${Boolean(video.liked_by_me)}"><span class="video-action-icon">${icon("heart")}</span><span class="video-action-count">${count(video.like_count)}</span></button>
         <button class="video-action" type="button" data-feed-comments="${escape(video.id)}" aria-label="View comments"><span class="video-action-icon">${icon("comment")}</span><span class="video-action-count">${count(video.comment_count)}</span></button>
         <button class="video-action galaxy-bookmark-btn" type="button" data-video-bookmark="${escape(video.id)}" aria-label="${savedVideoIds.has(String(video.id)) ? "Remove saved video" : "Save video"}" aria-pressed="${savedVideoIds.has(String(video.id))}"><span class="video-action-icon bookmark-icon">${icon("bookmark")}</span><span class="video-action-count">Save</span></button>
-        <button class="video-action" type="button" data-feed-mute aria-label="Unmute video" aria-pressed="false"><span class="video-action-icon">${icon("soundOff")}</span></button>
+        <button class="video-action galaxy-share-action" type="button" data-feed-share aria-label="Share video"><span class="video-action-icon">${icon("share")}</span><span class="video-action-count">Share</span></button>
+        <button class="video-action galaxy-more-action" type="button" data-feed-more aria-label="More options" aria-haspopup="menu" aria-expanded="false" aria-controls="galaxyVideoMenu"><span class="video-action-icon">${icon("more")}</span></button>
+        <button class="video-action galaxy-mute-action" type="button" data-feed-mute aria-label="Mute video" aria-pressed="true"><span class="video-action-icon">${icon("soundOn")}</span></button>
       </div></section>`;
   }
 
@@ -201,6 +201,107 @@ async function toggleVideoBookmark(button, videoId) {
 }
   
 
+// ---------- Share, download and the ⋮ menu ----------
+let menuCard = null;
+let menuButton = null;
+
+function closeVideoMenu() {
+  const menu = document.getElementById("galaxyVideoMenu");
+  if (menu) menu.hidden = true;
+  menuButton?.setAttribute("aria-expanded", "false");
+  menuButton = null;
+}
+
+function toggleVideoMenu(card, button) {
+  const menu = document.getElementById("galaxyVideoMenu");
+  if (!menu) return;
+  if (!menu.hidden && menuButton === button) return closeVideoMenu();
+  closeVideoMenu();
+  menuCard = card;
+  menuButton = button;
+  // Open beside the ⋮ button, growing upwards from it.
+  const rect = button.getBoundingClientRect();
+  menu.style.right = `${Math.max(8, window.innerWidth - rect.left + 10)}px`;
+  menu.style.bottom = `${Math.max(8, window.innerHeight - rect.bottom)}px`;
+  menu.hidden = false;
+  button.setAttribute("aria-expanded", "true");
+  menu.querySelector("button")?.focus({ preventScroll: true });
+}
+
+document.addEventListener("click", (event) => {
+  const menu = document.getElementById("galaxyVideoMenu");
+  if (!menu || menu.hidden) return;
+  if (menu.contains(event.target) || event.target.closest("[data-feed-more]")) return;
+  closeVideoMenu();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  const menu = document.getElementById("galaxyVideoMenu");
+  if (!menu || menu.hidden) return;
+  const button = menuButton;
+  closeVideoMenu();
+  button?.focus();
+});
+
+function cardVideoUrl(card) {
+  const src = card?.querySelector("video")?.currentSrc || card?.querySelector("video")?.src;
+  return src ? new URL(src, location.href) : null;
+}
+
+async function shareCardVideo(card) {
+  const url = cardVideoUrl(card);
+  if (!url) return;
+  const shareData = { title: "Watch this video on Galaxy", url: url.href };
+  try {
+    if (navigator.share) {
+      await navigator.share(shareData);
+    } else if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(shareData.url);
+      alert("Video link copied!");
+    } else {
+      window.prompt("Copy video link:", shareData.url);
+    }
+  } catch (error) {
+    if (error.name !== "AbortError") console.error("Video sharing failed:", error);
+  }
+}
+
+function saveLink(href, filename) {
+  const link = document.createElement("a");
+  link.href = href;
+  link.download = filename;
+  link.rel = "noopener";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+
+async function downloadCardVideo(card) {
+  const url = cardVideoUrl(card);
+  if (!url) return;
+  const filename = `galaxy-video-${card.dataset.personalizedVideo || "clip"}.mp4`;
+
+  if (url.origin === location.origin || url.protocol === "blob:") return saveLink(url.href, filename);
+
+  // Cloudinary can send the file as a download when asked with fl_attachment.
+  if (/res\.cloudinary\.com$/i.test(url.hostname) && url.pathname.includes("/upload/")) {
+    const name = filename.replace(/\.mp4$/, "").replace(/[^a-z0-9_-]/gi, "_");
+    url.pathname = url.pathname.replace("/upload/", `/upload/fl_attachment:${name}/`);
+    return saveLink(url.href, filename);
+  }
+
+  try {
+    const response = await fetch(url.href, { mode: "cors", credentials: "omit" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const blobUrl = URL.createObjectURL(await response.blob());
+    saveLink(blobUrl, filename);
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 30000);
+  } catch (error) {
+    console.warn("Video download failed:", error);
+    alert("This video can't be downloaded right now. Please try again.");
+  }
+}
+
 function bindCards(feed) {
   feed.querySelectorAll("[data-personalized-video]").forEach((card) => {
     card.querySelector("[data-video-bookmark]")
@@ -214,8 +315,7 @@ function bindCards(feed) {
     const video = card.querySelector("video");
     if (!video) return;
 
-    // The horizontal controller manages playback.
-    video.muted = true;
+    // The horizontal controller (videos.js) manages playback and sound.
     video.playsInline = true;
     video.loop = true;
     video.preload = "metadata";
@@ -223,14 +323,20 @@ function bindCards(feed) {
     // Do not add another video click handler here.
     // The horizontal controller already handles play/pause.
 
+    // One sound setting for the whole feed, like TikTok.
     card.querySelector("[data-feed-mute]")
+      ?.addEventListener("click", () => {
+        if (window.galaxyFeedSound) window.galaxyFeedSound.toggle(video);
+        else video.muted = !video.muted;
+      });
+
+    card.querySelector("[data-feed-share]")
+      ?.addEventListener("click", () => shareCardVideo(card));
+
+    card.querySelector("[data-feed-more]")
       ?.addEventListener("click", (event) => {
-        video.muted = !video.muted;
-        const muteButton = event.currentTarget;
-        muteButton.querySelector(".video-action-icon").innerHTML =
-          icon(video.muted ? "soundOff" : "soundOn");
-        muteButton.setAttribute("aria-pressed", String(!video.muted));
-        muteButton.setAttribute("aria-label", video.muted ? "Unmute video" : "Mute video");
+        event.stopPropagation();
+        toggleVideoMenu(card, event.currentTarget);
       });
 
     card.querySelector("[data-feed-like]")
@@ -406,45 +512,16 @@ if (currentUser && navigator.onLine) {
 
   
 async function showPersonalizedVideoFeed() {
+  const seq = window.galaxyScreenSeq;
   if (navigator.onLine) {
     await restoreGalaxySession();
   }
+  window.galaxyUpdateHomeNav?.();
+  // The user opened another screen while we were checking the session.
+  if (seq !== undefined && seq !== window.galaxyScreenSeq) return;
 
   showScreen("Videos", `
     <header class="galaxy-video-header">
-
-  <div class="galaxy-floating-top">
-
-    <div class="galaxy-top-actions">
-
-      <button
-        id="galaxyVideoMore"
-        class="galaxy-circle-btn"
-        type="button"
-        aria-label="More options"
-        aria-expanded="false"
-        aria-controls="galaxyVideoMenu">
-        ${icon("more")}
-      </button>
-
-      <button
-        id="galaxyVideoDownload"
-        class="galaxy-circle-btn"
-        type="button"
-        aria-label="Download video">
-        ${icon("download")}
-      </button>
-
-      <button
-        id="galaxyVideoShare"
-        class="galaxy-share-btn"
-        type="button">
-        ${icon("share")}<span>Share</span>
-      </button>
-
-    </div>
-
-  </div>
 
   <nav
     class="galaxy-video-navigation"
@@ -474,22 +551,26 @@ async function showPersonalizedVideoFeed() {
   <div
   id="galaxyVideoMenu"
   class="galaxy-video-menu"
+  role="menu"
+  aria-label="Video options"
   hidden>
 
   ${currentUser
-    ? '<button id="personalizedPost" type="button">＋ Post video</button>'
-    : '<button id="personalizedLoginTop" type="button">Log in</button>'}
+    ? '<button id="personalizedPost" type="button" role="menuitem">＋ Post video</button>'
+    : '<button id="personalizedLoginTop" type="button" role="menuitem">Log in</button>'}
 
   <button
     type="button"
-    id="galaxyEnableSound">
-    ♫ Enable sound
+    id="galaxyVideoDownload"
+    role="menuitem">
+    ${icon("download")}<span>Download video</span>
   </button>
 
   <button
     type="button"
-    id="galaxyWatchLater">
-    🔖 Watch Later
+    id="galaxyWatchLater"
+    role="menuitem">
+    ${icon("bookmark")}<span>Watch Later</span>
   </button>
 
 </div>
@@ -513,118 +594,12 @@ async function showPersonalizedVideoFeed() {
     });
 
   ensureDialogs();
-// GALAXY FLOATING VIDEO CONTROLS
-
-const videoFeed = document.getElementById("videoFeed");
-
-function getActiveGalaxyVideo() {
-  if (!videoFeed) return null;
-
-  const cards = [
-    ...videoFeed.querySelectorAll("[data-personalized-video]")
-  ];
-
-  if (!cards.length) return null;
-
-  const feedRect = videoFeed.getBoundingClientRect();
-  const centreX = feedRect.left + feedRect.width / 2;
-
-  return cards.find((card) => {
-    const rect = card.getBoundingClientRect();
-    return rect.left <= centreX && rect.right >= centreX;
-  }) || cards[0];
-}
-
-// More options
-const moreButton = document.getElementById("galaxyVideoMore");
+// GALAXY VIDEO MENU (opened from the ⋮ button on each video)
 const moreMenu = document.getElementById("galaxyVideoMenu");
-
-moreButton?.addEventListener("click", () => {
-  moreMenu.hidden = !moreMenu.hidden;
-  moreButton.setAttribute(
-    "aria-expanded",
-    String(!moreMenu.hidden)
-  );
-});
-
-// Share currently visible video
-document.getElementById("galaxyVideoShare")
-  ?.addEventListener("click", async () => {
-    const card = getActiveGalaxyVideo();
-    if (!card) return;
-
-    const video = card.querySelector("video");
-    if (!video?.src) return;
-
-    const shareData = {
-      title: "Watch this video on Galaxy",
-      url: new URL(video.src, location.href).href
-    };
-
-    try {
-      if (navigator.share) {
-        await navigator.share(shareData);
-      } else if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(shareData.url);
-        alert("Video link copied!");
-      } else {
-        window.prompt("Copy video link:", shareData.url);
-      }
-    } catch (error) {
-      if (error.name !== "AbortError") {
-        console.error("Video sharing failed:", error);
-      }
-    }
-  });
-
-// Download current video
-document.getElementById("galaxyVideoDownload")
-  ?.addEventListener("click", () => {
-    const card = getActiveGalaxyVideo();
-    const video = card?.querySelector("video");
-    if (!video?.src) return;
-
-    const url = new URL(video.src, location.href);
-
-    if (
-      url.origin !== location.origin &&
-      url.protocol !== "blob:"
-    ) {
-      alert("Direct download is unavailable for this video.");
-      return;
-    }
-
-    const link = document.createElement("a");
-    link.href = url.href;
-    link.download = "galaxy-video.mp4";
-
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-  });
-
-// Sound
-const soundButton = document.getElementById("galaxyEnableSound");
-
-soundButton?.addEventListener("click", async () => {
-  const card = getActiveGalaxyVideo();
-  const video = card?.querySelector("video");
-
-  soundEnabled = !soundEnabled;
-  soundButton.textContent = soundEnabled
-    ? "♫ Mute sound"
-    : "♫ Enable sound";
-
-  if (!video) return;
-  video.muted = !soundEnabled;
-
-  if (!video.muted) {
-    try {
-      await video.play();
-    } catch (error) {
-      console.warn("Could not start playback:", error);
-    }
-  }
+document.getElementById("galaxyVideoDownload")?.addEventListener("click", () => {
+  const card = menuCard;
+  closeVideoMenu();
+  downloadCardVideo(card);
 });
 
   document.querySelectorAll("[data-feed-mode]").forEach((button) => {
@@ -644,15 +619,13 @@ soundButton?.addEventListener("click", async () => {
 
   document.getElementById("personalizedPost")
     ?.addEventListener("click", () => {
-      if (moreMenu) moreMenu.hidden = true;
-      moreButton?.setAttribute("aria-expanded", "false");
+      closeVideoMenu();
       document.getElementById("personalizedUploadDialog").showModal();
     });
 
   document.getElementById("personalizedLoginTop")
     ?.addEventListener("click", () => {
-      if (moreMenu) moreMenu.hidden = true;
-      moreButton?.setAttribute("aria-expanded", "false");
+      closeVideoMenu();
       showAccountForm("login");
     });
 
