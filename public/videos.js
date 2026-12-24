@@ -1,4 +1,9 @@
-/* GALAXY HORIZONTAL VIDEO CONTROLLER & UI ENHANCER */
+/* GALAXY VIDEO FEED PLAYBACK — TikTok-style
+   - The video in view plays by itself, the others pause.
+   - Sound is on by default and remembered across visits. Browsers block sound
+     until the first tap or key press, so the first video may start silent and
+     its sound comes on with the user's first interaction anywhere on the page.
+   - Tap a video to pause or resume. No playback controls or play icon. */
 
 (() => {
   const originalShowVideoFeed = window.showVideoFeed;
@@ -8,21 +13,105 @@
     return;
   }
 
+  const SOUND_KEY = "galaxy_feed_sound";
+  let soundOn = localStorage.getItem(SOUND_KEY) !== "off";
+  let hasInteracted = Boolean(navigator.userActivation?.hasBeenActive);
   let currentFeed = null;
+  let activeVideo = null;
   let activeMutationObserver = null;
   let activeVisibilityObserver = null;
-  let isSoundEnabled = false;
+
+  const ICON_ON = '<path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.4 18.4a9 9 0 0 0 0-12.7"/>';
+  const ICON_OFF = '<path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/>';
+  const svg = (paths) => `<svg class="galaxy-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`;
+
+  // Show what the user actually hears on every mute button.
+  function refreshMuteButtons() {
+    if (!currentFeed) return;
+    const audible = soundOn && activeVideo && !activeVideo.muted;
+    const heard = soundOn && (audible || !activeVideo);
+    currentFeed.querySelectorAll("[data-feed-mute]").forEach((button) => {
+      const iconHolder = button.querySelector(".video-action-icon");
+      if (iconHolder) iconHolder.innerHTML = svg(heard ? ICON_ON : ICON_OFF);
+      button.setAttribute("aria-pressed", String(!heard));
+      button.setAttribute("aria-label", heard ? "Mute video" : "Unmute video");
+      button.classList.toggle("is-muted", !heard);
+    });
+  }
+
+  async function playVideo(video) {
+    if (!video) return;
+    video.muted = !soundOn;
+    if (soundOn) video.volume = 1;
+    try {
+      await video.play();
+    } catch (error) {
+      if (video !== activeVideo) return;
+      // Browser refused sound before any interaction: play silently for now.
+      if (!video.muted && error?.name === "NotAllowedError") {
+        video.muted = true;
+        await video.play().catch(() => {});
+      }
+    }
+    refreshMuteButtons();
+  }
+
+  function setActive(video) {
+    if (activeVideo === video) return;
+    activeVideo = video;
+    currentFeed?.querySelectorAll("video").forEach((other) => {
+      if (other !== video) other.pause();
+    });
+    video.dataset.userPaused = "";
+    playVideo(video);
+
+    // Get the next clip ready so swiping feels instant.
+    const next = video.closest("[data-personalized-video], .video-card")?.nextElementSibling?.querySelector("video");
+    if (next) next.preload = "auto";
+  }
+
+  function toggleSound(video) {
+    const heard = soundOn && (!activeVideo || !activeVideo.muted);
+    soundOn = !heard;
+    localStorage.setItem(SOUND_KEY, soundOn ? "on" : "off");
+    const target = video && video === activeVideo ? video : activeVideo;
+    currentFeed?.querySelectorAll("video").forEach((item) => { item.muted = !soundOn; });
+    if (target && soundOn && target.paused && target.dataset.userPaused !== "true") target.play().catch(() => {});
+    refreshMuteButtons();
+  }
+
+  window.galaxyFeedSound = {
+    isOn: () => soundOn,
+    toggle: toggleSound
+  };
+
+  // The first tap/key press unlocks sound for the video that's playing.
+  let unlockedAt = 0;
+  function unlockSound() {
+    if (hasInteracted) return;
+    hasInteracted = true;
+    if (soundOn && activeVideo && activeVideo.muted && document.body.contains(activeVideo)) {
+      unlockedAt = Date.now();
+      activeVideo.muted = false;
+      activeVideo.volume = 1;
+      if (activeVideo.paused && activeVideo.dataset.userPaused !== "true") activeVideo.play().catch(() => {});
+      refreshMuteButtons();
+    }
+  }
+  ["pointerup", "touchend", "keydown", "click"].forEach((type) =>
+    window.addEventListener(type, (event) => {
+      // A tap on the mute button itself is handled by the button.
+      if (event.target?.closest?.("[data-feed-mute]")) { hasInteracted = true; return; }
+      unlockSound();
+    }, { capture: true, passive: true })
+  );
 
   window.showVideoFeed = async function (...args) {
-    // 1. Clean up previous observers before re-initializing
-    if (activeMutationObserver) {
-      activeMutationObserver.disconnect();
-      activeMutationObserver = null;
-    }
-    if (activeVisibilityObserver) {
-      activeVisibilityObserver.disconnect();
-      activeVisibilityObserver = null;
-    }
+    if (activeMutationObserver) activeMutationObserver.disconnect();
+    if (activeVisibilityObserver) activeVisibilityObserver.disconnect();
+    activeMutationObserver = null;
+    activeVisibilityObserver = null;
+    activeVideo = null;
 
     await originalShowVideoFeed.apply(this, args);
 
@@ -31,147 +120,75 @@
 
     currentFeed = feed;
     feed.classList.add("galaxy-horizontal-feed");
-    feed.setAttribute("aria-label", "Galaxy horizontal video feed");
+    feed.setAttribute("aria-label", "Galaxy video feed");
 
-    // 2. IntersectionObserver: Auto-play active slide, pause off-screen slides
     activeVisibilityObserver = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
           const video = entry.target.querySelector("video");
           if (!video) return;
-
           if (entry.isIntersecting && entry.intersectionRatio >= 0.65) {
-            video.muted = !isSoundEnabled;
-            video.play().catch(() => {
-              // Fallback if browser blocks unmuted autoplay
-              video.muted = true;
-              video.play().catch(() => {});
-            });
+            setActive(video);
           } else {
             video.pause();
+            if (activeVideo === video) activeVideo = null;
           }
         });
       },
-      { root: feed, threshold: 0.65 }
+      { root: feed, threshold: [0, 0.65] }
     );
 
-    // 3. Enhance each card's layout, controls, and audio
     function enhanceCards() {
-      const cards = feed.querySelectorAll(".video-card, [data-personalized-video]");
-
-      cards.forEach((card) => {
+      feed.querySelectorAll(".video-card, [data-personalized-video]").forEach((card) => {
         if (card.dataset.galaxyEnhanced === "true") return;
         card.dataset.galaxyEnhanced = "true";
 
         const video = card.querySelector("video");
         if (video) {
-          video.muted = !isSoundEnabled;
+          video.controls = false;
+          video.removeAttribute("controls");
+          video.muted = true; // stays silent until it becomes the active video
           video.playsInline = true;
           video.loop = true;
+          video.disablePictureInPicture = true;
+          video.setAttribute("controlslist", "nodownload nofullscreen noremoteplayback");
 
-          // Tap video to toggle play/pause
+          // Tap the video to pause or resume — no icon, like TikTok.
           video.addEventListener("click", () => {
+            // The tap that just turned the sound on shouldn't also pause the video.
+            if (Date.now() - unlockedAt < 700) return;
             if (video.paused) {
-              video.play().catch(() => {});
+              video.dataset.userPaused = "";
+              if (video !== activeVideo) activeVideo = video;
+              playVideo(video);
             } else {
+              video.dataset.userPaused = "true";
               video.pause();
             }
           });
         }
 
-        // Relocate any floating top "Share" button into the right-hand .video-controls stack
-        const controls = card.querySelector(".video-controls");
-        const allButtons = Array.from(card.querySelectorAll("button"));
-        const floatingShareBtn = allButtons.find(
-          (btn) =>
-            !controls?.contains(btn) &&
-            /share/i.test(btn.textContent || btn.getAttribute("aria-label") || "")
-        );
-
-        if (controls && floatingShareBtn) {
-          floatingShareBtn.className = "video-action galaxy-share-action";
-          floatingShareBtn.innerHTML = `<span aria-hidden="true">↗</span><span class="video-action-count">Share</span>`;
-          controls.appendChild(floatingShareBtn);
-        }
-
-        // Style creator handle row inside .video-meta
-        const meta = card.querySelector(".video-meta");
-        if (meta && !meta.querySelector(".video-creator-row")) {
-          const handleEl = meta.querySelector("strong, h3, .video-author, [data-creator]");
-          if (handleEl) {
-            const row = document.createElement("div");
-            row.className = "video-creator-row";
-            handleEl.classList.add("video-creator-handle");
-            handleEl.parentNode.insertBefore(row, handleEl);
-            row.appendChild(handleEl);
-          }
-        }
-
         activeVisibilityObserver.observe(card);
       });
+      refreshMuteButtons();
     }
 
     enhanceCards();
 
-    // 4. Wire up Sound Toggle Button (supports both header & toolbar placements)
-    const soundBtn =
-      document.getElementById("galaxyEnableSound") ||
-      feed.querySelector(".galaxy-sound-enable");
-
-    const updateSoundUI = (btn) => {
-      if (!btn) return;
-      btn.setAttribute("aria-pressed", String(isSoundEnabled));
-      btn.textContent = isSoundEnabled ? "♫ Sound on" : "🔇 Enable sound";
-    };
-
-    if (soundBtn && !soundBtn.dataset.bound) {
-      soundBtn.dataset.bound = "true";
-      updateSoundUI(soundBtn);
-      soundBtn.addEventListener("click", () => {
-        isSoundEnabled = !isSoundEnabled;
-        updateSoundUI(soundBtn);
-        feed.querySelectorAll("video").forEach((video) => {
-          video.muted = !isSoundEnabled;
-          if (isSoundEnabled) video.volume = 1;
-        });
-      });
-    } else if (!soundBtn) {
-      const toolbar = feed.querySelector(".video-feed-toolbar");
-      if (toolbar) {
-        const createdBtn = document.createElement("button");
-        createdBtn.type = "button";
-        createdBtn.className = "galaxy-sound-enable";
-        updateSoundUI(createdBtn);
-        createdBtn.addEventListener("click", () => {
-          isSoundEnabled = !isSoundEnabled;
-          updateSoundUI(createdBtn);
-          feed.querySelectorAll("video").forEach((video) => {
-            video.muted = !isSoundEnabled;
-            if (isSoundEnabled) video.volume = 1;
-          });
-        });
-        toolbar.appendChild(createdBtn);
-      }
-    }
-
-    // 5. Watch for newly appended video cards
-    activeMutationObserver = new MutationObserver(() => {
-      enhanceCards();
-    });
-
-    activeMutationObserver.observe(feed, {
-      childList: true,
-      subtree: false,
-    });
+    activeMutationObserver = new MutationObserver(enhanceCards);
+    activeMutationObserver.observe(feed, { childList: true, subtree: false });
   };
 
-  // Pause videos and disconnect observers when leaving the page
+  // Pause when the app goes to the background; resume when it comes back.
+  document.addEventListener("visibilitychange", () => {
+    if (!activeVideo || !document.body.contains(activeVideo)) return;
+    if (document.hidden) activeVideo.pause();
+    else if (activeVideo.dataset.userPaused !== "true") playVideo(activeVideo);
+  });
+
   window.addEventListener("pagehide", () => {
     if (activeMutationObserver) activeMutationObserver.disconnect();
     if (activeVisibilityObserver) activeVisibilityObserver.disconnect();
-    if (currentFeed) {
-      currentFeed.querySelectorAll("video").forEach((video) => video.pause());
-    }
+    currentFeed?.querySelectorAll("video").forEach((video) => video.pause());
   });
 })();
-

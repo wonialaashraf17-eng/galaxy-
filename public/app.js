@@ -288,7 +288,11 @@ function escapeHtml(value) {
   })[char]);
 }
 
+// Bumped on every screen change so slow async loads never replace a screen the user already opened.
+window.galaxyScreenSeq = 0;
+
 function showScreen(title, content) {
+  window.galaxyScreenSeq += 1;
   document.body.classList.remove("video-mode");
   welcome.innerHTML = `
     <button id="backBtn" class="secondary back-arrow" type="button" aria-label="Go back">←</button>
@@ -385,6 +389,7 @@ function showAccountForm(mode = "login") {
         body: JSON.stringify(data)
       });
       currentUser = result.user;
+      updateHomeNav();
       showSignedInScreen();
     } catch (error) {
       showMessage(error.message || "Could not reach Galaxy. Please try again.");
@@ -453,7 +458,7 @@ document.getElementById("profileWatchLaterBtn")
   ?.addEventListener("click", () => {
     window.location.href = "/watch-later.html";
   });
-  document.getElementById("profileChatsBtn").addEventListener("click", loadChats);
+  document.getElementById("profileChatsBtn").addEventListener("click", () => loadChats());
   document.getElementById("enableNotificationsBtn").addEventListener("click", enablePushNotifications);
   document.getElementById("logoutBtn").addEventListener("click", async () => {
     try { await apiRequest("/api/auth/logout", { method: "POST" }); }
@@ -494,7 +499,6 @@ function showVideoFeed() {
     card.className = "video-card";
     const video = document.createElement("video");
     video.src = URL.createObjectURL(file);
-    video.controls = true;
     video.playsInline = true;
     video.loop = true;
     video.muted = true;
@@ -1413,13 +1417,25 @@ console.log("Galaxy homepage buttons connected.");
 // RESTORE GALAXY LOGIN SESSION
 // =====================================
 
+// Galaxy opens straight into the video feed (there is no separate landing page).
+// Links that open another screen (?open=chats, ?boost=…) are handled by pwa.js / discover.js instead.
 document.addEventListener("DOMContentLoaded", async () => {
-  if (!navigator.onLine) {
-    if (typeof window.showVideoFeed === "function") {
-      await window.showVideoFeed();
-    }
-    return;
-  }
+  const params = new URLSearchParams(window.location.search);
+  const opensElsewhere = (params.get("open") && params.get("open") !== "videos") || params.has("boost");
+  const seq = window.galaxyScreenSeq;
 
-  await restoreGalaxySession();
+  if (navigator.onLine) await restoreGalaxySession();
+  updateHomeNav();
+  if (opensElsewhere || seq !== window.galaxyScreenSeq) return;
+  if (typeof window.showVideoFeed === "function") await window.showVideoFeed();
 });
+
+// Show "Profile" when signed in and "Log in" when signed out in the top bar.
+function updateHomeNav() {
+  const signedIn = Boolean(currentUser);
+  const profile = document.getElementById("profileBtn");
+  const account = document.getElementById("accountBtn");
+  if (profile) profile.hidden = !signedIn;
+  if (account) account.hidden = signedIn;
+}
+window.galaxyUpdateHomeNav = updateHomeNav;
