@@ -71,7 +71,7 @@ let savedVideoIds = new Set();
 
   function cardMarkup(video) {
     return `<section class="video-card" data-personalized-video="${escape(video.id)}">
-      <video src="${escape(video.video_url)}" playsinline muted loop preload="metadata" aria-label="Video by ${escape(video.display_name || video.username || "Galaxy creator")}"></video>
+      <video src="${escape(video.video_url)}" playsinline muted loop preload="none" aria-label="Video by ${escape(video.display_name || video.username || "Galaxy creator")}"></video>
       <div class="video-top-label">GALAXY VIDEOS</div>
       <div class="video-meta"><div class="video-creator-row"><strong>@${escape(video.username || "creator")}</strong>
         ${currentUser && String(video.user_id) !== String(currentUser.id) ? (video.is_following ? `<button type="button" class="video-follow-button following" data-unfollow="${escape(video.username)}">Following</button>` : `<button type="button" class="video-follow-button" data-follow="${escape(video.username)}">＋ Follow</button>`) : ""}
@@ -318,7 +318,8 @@ function bindCards(feed) {
     // The horizontal controller (videos.js) manages playback and sound.
     video.playsInline = true;
     video.loop = true;
-    video.preload = "metadata";
+    // videos.js decides which clips load (current, next and close neighbours).
+    if (!video.preload) video.preload = "none";
 
     // Do not add another video click handler here.
     // The horizontal controller already handles play/pause.
@@ -412,14 +413,20 @@ async function loadFeed(resetScroll = false) {
       videos = result.videos || [];
       signedIn = result.signed_in;
 
-      await saveOfflineVideos(mode, videos);
+      // Save the list for offline use without holding up the feed.
+      saveOfflineVideos(mode, videos).catch(() => {});
 
-      // Cache up to 3 videos in the background.
-      (async () => {
-        for (const video of videos.slice(0, 3)) {
-          await cacheOfflineVideo(video);
-        }
-      })();
+      // Cache up to 3 videos for offline use once the first clip has had time
+      // to buffer, so the download never competes with what's on screen.
+      // Skipped on data saver and slow connections.
+      const connection = navigator.connection || {};
+      if (!connection.saveData && !/(^|-)2g$|^3g$/.test(connection.effectiveType || "")) {
+        setTimeout(async () => {
+          for (const video of videos.slice(0, 3)) {
+            await cacheOfflineVideo(video);
+          }
+        }, 8000);
+      }
     } else {
       videos = await getOfflineVideos(mode);
 

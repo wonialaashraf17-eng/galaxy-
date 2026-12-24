@@ -25,6 +25,45 @@
   const ICON_OFF = '<path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/>';
   const svg = (paths) => `<svg class="galaxy-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`;
 
+
+  // ---------- Smooth, fast swiping ----------
+  // Only the clips around the one on screen load. The current and next clip
+  // buffer fully, neighbours fetch just their first frame, and clips far away
+  // are released so the phone keeps memory and network for what's next.
+  const AHEAD_FULL = 1;     // clips after the current one that fully buffer
+  const KEEP_RANGE = 3;     // clips either side that keep their source
+  function feedCards() {
+    return currentFeed ? [...currentFeed.querySelectorAll(".video-card, [data-personalized-video]")] : [];
+  }
+  function posterFor(url) {
+    const m = String(url || "").match(/^(https:\/\/res\.cloudinary\.com\/[^/]+\/video\/upload\/)(.+)\.[a-z0-9]+(\?.*)?$/i);
+    return m ? `${m[1]}so_0,w_720,c_limit,q_auto/${m[2]}.jpg` : "";
+  }
+  function updateLoadWindow(activeCard) {
+    const cards = feedCards();
+    const active = Math.max(0, cards.indexOf(activeCard));
+    cards.forEach((card, index) => {
+      const video = card.querySelector("video");
+      if (!video) return;
+      const distance = index - active;
+      const near = Math.abs(distance) <= KEEP_RANGE;
+      const source = video.getAttribute("src") || video.dataset.galaxySrc || "";
+      if (!video.dataset.galaxySrc && source) video.dataset.galaxySrc = source;
+
+      if (near) {
+        if (!video.getAttribute("src") && video.dataset.galaxySrc) video.setAttribute("src", video.dataset.galaxySrc);
+        if (!video.poster && video.dataset.galaxyPoster) video.poster = video.dataset.galaxyPoster;
+        video.preload = distance >= 0 && distance <= AHEAD_FULL ? "auto" : (Math.abs(distance) <= 1 ? "metadata" : "none");
+      } else if (video.getAttribute("src") && video !== activeVideo) {
+        // Far away: free the decoder and stop any download.
+        video.pause();
+        video.removeAttribute("src");
+        video.preload = "none";
+        try { video.load(); } catch { /* ignore */ }
+      }
+    });
+  }
+
   // Show what the user actually hears on every mute button.
   function refreshMuteButtons() {
     if (!currentFeed) return;
@@ -65,9 +104,8 @@
     video.dataset.userPaused = "";
     playVideo(video);
 
-    // Get the next clip ready so swiping feels instant.
-    const next = video.closest("[data-personalized-video], .video-card")?.nextElementSibling?.querySelector("video");
-    if (next) next.preload = "auto";
+    // Get the next clip ready so swiping feels instant; release far-away ones.
+    updateLoadWindow(video.closest("[data-personalized-video], .video-card"));
   }
 
   function toggleSound(video) {
@@ -152,6 +190,8 @@
           video.loop = true;
           video.disablePictureInPicture = true;
           video.setAttribute("controlslist", "nodownload nofullscreen noremoteplayback");
+          const poster = posterFor(video.dataset.galaxySrc || video.getAttribute("src"));
+          if (poster) video.dataset.galaxyPoster = poster;
 
           // Tap the video to pause or resume — no icon, like TikTok.
           video.addEventListener("click", () => {
@@ -171,9 +211,11 @@
         activeVisibilityObserver.observe(card);
       });
       refreshMuteButtons();
+      if (activeVideo) updateLoadWindow(activeVideo.closest("[data-personalized-video], .video-card"));
     }
 
     enhanceCards();
+    updateLoadWindow(activeVideo?.closest("[data-personalized-video], .video-card") || feedCards()[0]);
 
     activeMutationObserver = new MutationObserver(enhanceCards);
     activeMutationObserver.observe(feed, { childList: true, subtree: false });

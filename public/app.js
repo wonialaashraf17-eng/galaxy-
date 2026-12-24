@@ -1417,6 +1417,10 @@ console.log("Galaxy homepage buttons connected.");
 // RESTORE GALAXY LOGIN SESSION
 // =====================================
 
+// Shortcuts (pwa.js) wait for this so "Profile" doesn't open Log in while the session is still loading.
+let resolveGalaxySession = () => {};
+window.galaxySessionReady = new Promise((resolve) => { resolveGalaxySession = resolve; });
+
 // Galaxy opens straight into the video feed (there is no separate landing page).
 // Links that open another screen (?open=chats, ?boost=…) are handled by pwa.js / discover.js instead.
 document.addEventListener("DOMContentLoaded", async () => {
@@ -1426,6 +1430,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   if (navigator.onLine) await restoreGalaxySession();
   updateHomeNav();
+  resolveGalaxySession(Boolean(currentUser));
   if (opensElsewhere || seq !== window.galaxyScreenSeq) return;
   if (typeof window.showVideoFeed === "function") await window.showVideoFeed();
 });

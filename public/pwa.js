@@ -181,7 +181,7 @@
   }
 
   // ---------- Home screen shortcuts (?open=chats|videos|profile|discover) ----------
-  function handleShortcut() {
+  async function handleShortcut() {
     const params = new URLSearchParams(window.location.search);
     const target = params.get("open");
     const buttons = { chats: "chatBtn", videos: "exploreBtn", profile: "profileBtn", discover: "discoverBtn" };
@@ -191,6 +191,8 @@
     const clean = window.location.pathname + (params.toString() ? "?" + params : "") + window.location.hash;
     history.replaceState(history.state, "", clean);
 
+    // Wait until the saved login has been checked (max 8s), then open the screen.
+    if (window.galaxySessionReady) await Promise.race([window.galaxySessionReady, new Promise((r) => setTimeout(r, 8000))]);
     document.getElementById(buttons[target])?.click();
   }
 

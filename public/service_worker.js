@@ -1,4 +1,4 @@
-const CACHE_NAME = "galaxy-v16";
+const CACHE_NAME = "galaxy-v17";
 const OFFLINE_URL = "/offline.html";
 
 // Core files cached at install so the app opens instantly and works offline.
@@ -31,23 +31,24 @@ const APP_FILES = [
   "/video-buttons.css?v=1",
   "/discover.css?v=2",
   "/video-home.css?v=1",
+  "/scroll-performance.css?v=1",
 
   // Application scripts
   "/socket.io/socket.io.js",
-  "/app.js?v=4",
+  "/app.js?v=5",
   "/drawer.js?v=4",
   "/chat-stability.js?v=6",
   "/chat-features.js?v=1",
-  "/video-personalization.js?v=5",
-  "/videos.js?v=4",
+  "/video-personalization.js?v=6",
+  "/videos.js?v=5",
   "/community.js?v=4",
-  "/profile-page.js?v=5",
+  "/profile-page.js?v=6",
   "/discover.js?v=2",
-  "/video-playback.js?v=2",
+  "/video-playback.js?v=3",
   "/notifications.js?v=3",
   "/watch-later.js",
   "/presence.js?v=1",
-  "/pwa.js?v=1"
+  "/pwa.js?v=2"
 ];
 
 self.addEventListener("install", (event) => {
