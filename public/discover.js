@@ -34,12 +34,24 @@
     close: icon('<path d="M6 6l12 12M18 6 6 18"/>'),
     bookmark: icon('<path d="M6.5 4h11a.5.5 0 0 1 .5.5V20l-6-4.2L6 20V4.5a.5.5 0 0 1 .5-.5z"/>'),
     bookmarkOn: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M6.5 4h11a.5.5 0 0 1 .5.5V20l-6-4.2L6 20V4.5a.5.5 0 0 1 .5-.5z"/></svg>',
-    play: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13l11-6.5z"/></svg>'
+    play: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13l11-6.5z"/></svg>',
+    like: icon('<path d="M7 10v10H4V10zM7 10l4-7c1.7 0 2.6 1.2 2.2 2.8L12.5 9H19a2 2 0 0 1 2 2.3l-1.2 6.9A2 2 0 0 1 17.8 20H7"/>'),
+    likeOn: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 10h4v10H3zM8.5 20V10l4-7c1.9 0 3 1.4 2.5 3.2L14.3 9H19a2 2 0 0 1 2 2.3l-1.2 6.9A2 2 0 0 1 17.8 20z"/></svg>',
+    comment: icon('<path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4A8 8 0 1 1 20 12z"/>'),
+    share: icon('<path d="M14 5l7 6.5-7 6.5v-4c-5 0-8 1.5-10 5 .5-5.5 3.5-9.5 10-10.5z"/>'),
+    more: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="5" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="19" cy="12" r="1.9" fill="currentColor"/></svg>',
+    media: icon('<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.8"/><path d="m21 16-5-5-8 9"/>'),
+    send: icon('<path d="M4 12 20 4l-4 16-4-7z"/><path d="m12 13 8-9"/>'),
+    trash: icon('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
+    back: icon('<path d="m15 5-7 7 7 7"/>'),
+    soundOn: icon('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>'),
+    soundOff: icon('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="m17 9 5 6M22 9l-5 6"/>')
   };
 
   const state = {
     categories: [], category: "", q: "", near: false, coords: null, radius: 25,
-    offset: 0, loading: false, seq: 0, savedCount: null
+    offset: 0, loading: false, seq: 0, savedCount: null,
+    view: "posts", myBiz: undefined, muted: true
   };
 
   // ---------- Small helpers ----------
@@ -96,6 +108,7 @@
   const originalShowScreen = window.showScreen;
   window.showScreen = function (...args) {
     document.body.classList.remove("discover-mode");
+    document.querySelectorAll("video[data-feed-video]").forEach((v) => v.pause());
     return originalShowScreen.apply(this, args);
   };
 
@@ -252,33 +265,48 @@
   // ---------- Discover screen ----------
   async function openDiscover() {
     screen("Discover", `
-      <section class="gd" aria-labelledby="gdTitle">
-        <header class="gd-head">
-          <div>
-            <h2 id="gdTitle">Discover</h2>
-            <p>Find local businesses on Galaxy, or promote your own.</p>
+      <section class="gd gd-fb" aria-labelledby="gdTitle">
+        <aside class="gd-side">
+          <header class="gd-head">
+            <div>
+              <h2 id="gdTitle">Discover</h2>
+              <p>See what businesses near you are selling.</p>
+            </div>
+            <div class="gd-head-actions">
+              ${me() ? `<button type="button" class="secondary" id="gdSavedBtn">${I.bookmark}<span>Saved</span></button>` : ""}
+              <button type="button" class="secondary gd-mine" id="gdMine">${I.store}<span>${me() ? "Your business" : "List your business"}</span></button>
+            </div>
+          </header>
+          <div class="gd-toolbar">
+            <label class="gd-search">${I.search}<input id="gdSearch" type="search" placeholder="Search Discover" aria-label="Search posts and businesses" value="${esc(state.q)}" autocomplete="off"></label>
+            <button type="button" class="gd-near" id="gdNear" aria-pressed="${state.near}">${I.locate}<span>Near me</span></button>
           </div>
-          <div class="gd-head-actions">
-            ${me() ? `<button type="button" class="secondary" id="gdSavedBtn">${I.bookmark}<span>Saved</span></button>` : ""}
-            <button type="button" class="secondary gd-mine" id="gdMine">${I.store}<span>${me() ? "Your business" : "List your business"}</span></button>
+          <div class="gd-chips gd-radius" id="gdRadius" ${state.near ? "" : "hidden"} aria-label="Distance">
+            ${RADII.map((r) => `<button type="button" data-radius="${r}" aria-pressed="${state.radius === r}">${r ? `${r} km` : "Any distance"}</button>`).join("")}
           </div>
-        </header>
-        <div class="gd-toolbar">
-          <label class="gd-search">${I.search}<input id="gdSearch" type="search" placeholder="Search businesses or cities" aria-label="Search businesses" value="${esc(state.q)}" autocomplete="off"></label>
-          <button type="button" class="gd-near" id="gdNear" aria-pressed="${state.near}">${I.locate}<span>Near me</span></button>
+          <div class="gd-views" role="tablist" aria-label="Show">
+            <button type="button" role="tab" data-view="posts" aria-selected="${state.view === "posts"}">${I.media}<span>Posts</span></button>
+            <button type="button" role="tab" data-view="businesses" aria-selected="${state.view === "businesses"}">${I.store}<span>Businesses</span></button>
+          </div>
+          <h3 class="gd-side-title">Categories</h3>
+          <div class="gd-chips gd-cats" id="gdCats" aria-label="Categories"></div>
+        </aside>
+        <div class="gd-main">
+          <p class="gd-note" id="gdNote" role="status" hidden></p>
+          <div id="gdComposer" ${state.view === "posts" ? "" : "hidden"}>${composerCard()}</div>
+          <section class="gd-promoted-wrap" id="gdPromotedWrap" hidden aria-label="Promoted businesses">
+            <h3 class="gd-section-title">Promoted</h3>
+            <div class="gd-promoted" id="gdPromoted"></div>
+          </section>
+          <div id="gdPostsView" ${state.view === "posts" ? "" : "hidden"}>
+            <div class="gd-feed" id="gdFeed" aria-live="polite" aria-busy="true"></div>
+          </div>
+          <div id="gdBizView" ${state.view === "businesses" ? "" : "hidden"}>
+            <h3 class="gd-section-title" id="gdListTitle">${state.near ? "Near you" : "Top rated"}</h3>
+            <div class="gd-list" id="gdList" aria-busy="true">${skeletons()}</div>
+            <button type="button" class="secondary gd-more" id="gdMore" hidden>Show more</button>
+          </div>
         </div>
-        <div class="gd-chips gd-radius" id="gdRadius" ${state.near ? "" : "hidden"} aria-label="Distance">
-          ${RADII.map((r) => `<button type="button" data-radius="${r}" aria-pressed="${state.radius === r}">${r ? `${r} km` : "Any distance"}</button>`).join("")}
-        </div>
-        <div class="gd-chips gd-cats" id="gdCats" aria-label="Categories"></div>
-        <p class="gd-note" id="gdNote" role="status" hidden></p>
-        <section class="gd-promoted-wrap" id="gdPromotedWrap" hidden aria-label="Promoted businesses">
-          <h3 class="gd-section-title">Promoted</h3>
-          <div class="gd-promoted" id="gdPromoted"></div>
-        </section>
-        <h3 class="gd-section-title" id="gdListTitle">${state.near ? "Near you" : "Top rated"}</h3>
-        <div class="gd-list" id="gdList" aria-busy="true">${skeletons()}</div>
-        <button type="button" class="secondary gd-more" id="gdMore" hidden>Show more</button>
       </section>`);
 
     document.getElementById("gdMine").addEventListener("click", () => (me() ? openManage() : needLogin()));
@@ -290,7 +318,15 @@
       const b = e.target.closest("[data-radius]"); if (!b) return;
       state.radius = Number(b.dataset.radius); syncChips(); load();
     });
-    document.getElementById("gdMore").addEventListener("click", () => load(true));
+    document.querySelector(".gd-views").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-view]"); if (!b || b.dataset.view === state.view) return;
+      state.view = b.dataset.view;
+      syncView();
+      load();
+    });
+    document.getElementById("gdMore").addEventListener("click", () => loadBusinesses(true));
+    bindComposerCard(document.getElementById("gdComposer"));
+    document.getElementById("gdFeed").innerHTML = postSkeletons();
 
     await loadCategories();
     renderCats();
@@ -299,6 +335,41 @@
       try { if ((await navigator.permissions.query({ name: "geolocation" })).state === "granted") return locate(true); } catch (_e) { /* ignore */ }
     }
     load();
+  }
+
+  function syncView() {
+    document.querySelectorAll(".gd-views [data-view]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === state.view)));
+    const posts = state.view === "posts";
+    const set = (id, show) => { const el = document.getElementById(id); if (el) el.hidden = !show; };
+    set("gdPostsView", posts); set("gdComposer", posts); set("gdBizView", !posts);
+    if (!posts) pauseFeedVideos();
+  }
+
+  // Posts and Businesses share search, Near me and categories.
+  function load(more = false) {
+    if (state.view === "posts") {
+      const feed = document.getElementById("gdFeed");
+      if (!feed) return;
+      if (!more) loadPromoted();
+      return loadPosts(feed, more);
+    }
+    return loadBusinesses(more);
+  }
+
+  async function loadPromoted() {
+    const params = new URLSearchParams({ limit: "1" });
+    if (state.category) params.set("category", state.category);
+    if (state.q) params.set("q", state.q);
+    if (state.near && state.coords) {
+      params.set("lat", state.coords.lat.toFixed(4));
+      params.set("lng", state.coords.lng.toFixed(4));
+      if (state.radius) params.set("radius_km", String(state.radius));
+    }
+    const seq = ++state.seq;
+    try {
+      const data = await api(`/api/business/discover?${params}`);
+      if (seq === state.seq) renderPromoted(data.promoted || []);
+    } catch (_e) { if (seq === state.seq) renderPromoted([]); }
   }
 
   const skeletons = () => Array.from({ length: 4 }, () => '<div class="gd-card gd-skel"></div>').join("");
@@ -371,7 +442,7 @@
     }
   }
 
-  async function load(more = false) {
+  async function loadBusinesses(more = false) {
     const list = document.getElementById("gdList");
     if (!list) return;
     const seq = ++state.seq;
@@ -401,7 +472,7 @@
       if (seq !== state.seq) return;
       list.removeAttribute("aria-busy");
       list.innerHTML = `<div class="gd-empty"><p>${esc(navigator.onLine ? error.message : "You're offline. Discover needs a connection.")}</p><button type="button" class="secondary" data-retry>Try again</button></div>`;
-      list.querySelector("[data-retry]").addEventListener("click", () => load());
+      list.querySelector("[data-retry]").addEventListener("click", () => loadBusinesses());
     }
   }
 
@@ -483,6 +554,710 @@
     list.querySelector("[data-list-own]")?.addEventListener("click", () => (me() ? openManage("edit") : needLogin()));
   }
 
+  // =========================================================
+  // POSTS: a Facebook-style feed of what businesses sell
+  // =========================================================
+  const posts = new Map();
+  const MAX_MEDIA = 10;
+  const MAX_VIDEO = 100 * 1024 * 1024;
+
+  const cldRe = /^(https:\/\/res\.cloudinary\.com\/[^/]+\/(image|video)\/upload\/)(.+?)(\.[a-z0-9]+)?(\?.*)?$/i;
+  function imageUrl(url, width) {
+    const m = String(url || "").match(cldRe);
+    return m && m[2] === "image" ? `${m[1]}f_auto,q_auto,c_limit,w_${width}/${m[3]}${m[4] || ""}` : url;
+  }
+  function posterUrl(url, width) {
+    const m = String(url || "").match(cldRe);
+    return m && m[2] === "video" ? `${m[1]}so_0,f_jpg,q_auto,c_limit,w_${width}/${m[3]}.jpg` : "";
+  }
+  const duration = (sec) => {
+    const n = Math.round(Number(sec) || 0);
+    return n ? `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}` : "";
+  };
+  const plural = (n, one, many = `${one}s`) => `${Number(n).toLocaleString()} ${n === 1 ? one : many}`;
+  const postSkeletons = (n = 2) => Array.from({ length: n }, () => '<div class="gd-post gd-post-skel" aria-hidden="true"><i></i><b></b><span></span></div>').join("");
+
+  // ---------- Composer card ("What are you selling?") ----------
+  function composerCard() {
+    const u = me();
+    if (!u) {
+      return `<div class="gd-composer gd-composer-guest">
+        <span class="gd-composer-icon">${I.store}</span>
+        <p><b>Selling something?</b><span>Log in to post photos and videos of what your business sells.</span></p>
+        <button type="button" class="primary-button" data-compose-login>Log in</button>
+      </div>`;
+    }
+    return `<div class="gd-composer">
+      <div class="gd-composer-row">
+        ${logo({ name: u.display_name || u.username, avatar_url: u.avatar_url }, "sm")}
+        <button type="button" class="gd-composer-input" data-compose>What are you selling?</button>
+      </div>
+      <div class="gd-composer-actions">
+        <button type="button" data-compose="pick">${I.media}<span>Photo/video</span></button>
+        <button type="button" data-compose-biz>${I.store}<span>Your business</span></button>
+      </div>
+    </div>`;
+  }
+  function bindComposerCard(root) {
+    if (!root) return;
+    root.addEventListener("click", (e) => {
+      if (e.target.closest("[data-compose-login]")) return needLogin();
+      if (e.target.closest("[data-compose-biz]")) return openManage();
+      const c = e.target.closest("[data-compose]");
+      if (c) openComposer({ pick: c.dataset.compose === "pick" });
+    });
+  }
+
+  async function myBusiness() {
+    if (!me()) return null;
+    if (state.myBiz !== undefined) return state.myBiz;
+    try { state.myBiz = (await api("/api/business/me")).business || null; } catch (_e) { return null; }
+    return state.myBiz;
+  }
+
+  // ---------- Post card ----------
+  function textBlock(caption) {
+    if (!caption) return "";
+    const long = caption.length > 240 || caption.split("\n").length > 4;
+    return `<div class="gd-post-text ${long ? "clamped" : ""}"><p>${esc(caption)}</p>${long ? '<button type="button" class="gd-see-more" data-see-more>See more</button>' : ""}</div>`;
+  }
+  function mediaTile(p, m, i, opts) {
+    const label = `${m.type === "video" ? "Video" : "Photo"} ${i + 1} of ${p.media.length}`;
+    const more = opts.more ? `<span class="gd-m-more">+${opts.more}</span>` : "";
+    if (m.type === "video") {
+      const poster = posterUrl(m.url, opts.single ? 1080 : 540);
+      if (opts.single) {
+        return `<div class="gd-m gd-m-video" data-media="${i}" role="button" tabindex="0" aria-label="Play ${label}">
+          <video src="${esc(m.url)}" ${poster ? `poster="${esc(poster)}"` : ""} muted playsinline loop preload="metadata" data-playback-ready="true" data-feed-video></video>
+          <button type="button" class="gd-m-sound" data-sound aria-label="${state.muted ? "Turn sound on" : "Turn sound off"}">${state.muted ? I.soundOff : I.soundOn}</button>
+          ${duration(m.duration) ? `<span class="gd-m-dur">${duration(m.duration)}</span>` : ""}
+        </div>`;
+      }
+      return `<button type="button" class="gd-m gd-m-video" data-media="${i}" aria-label="${label}">
+        ${poster ? `<img src="${esc(poster)}" alt="" loading="lazy" decoding="async">` : `<video src="${esc(m.url)}#t=0.5" muted playsinline preload="metadata" data-playback-ready="true"></video>`}
+        <span class="gd-m-play">${I.play}</span>${more}
+      </button>`;
+    }
+    return `<button type="button" class="gd-m" data-media="${i}" aria-label="${label}">
+      <img src="${esc(imageUrl(m.url, opts.single ? 1080 : 640))}" alt="" loading="lazy" decoding="async">${more}
+    </button>`;
+  }
+  function mediaGrid(p) {
+    const media = p.media || [];
+    if (!media.length) return "";
+    if (media.length === 1) {
+      const m = media[0];
+      const ratio = m.width && m.height ? Math.min(1.91, Math.max(0.8, m.width / m.height)) : (m.type === "video" ? 0.8 : 1);
+      return `<div class="gd-media one" style="aspect-ratio:${ratio.toFixed(3)}">${mediaTile(p, m, 0, { single: true })}</div>`;
+    }
+    const shown = media.slice(0, 4);
+    const cls = ["", "", "two", "three", "four"][shown.length];
+    return `<div class="gd-media ${cls}">${shown.map((m, i) => mediaTile(p, m, i, { more: i === 3 && media.length > 4 ? media.length - 4 : 0 })).join("")}</div>`;
+  }
+  function statsRow(p) {
+    const likes = p.like_count ? `<span class="gd-post-likes"><i>${I.likeOn}</i>${Number(p.like_count).toLocaleString()}</span>` : "<span></span>";
+    const comments = p.comment_count ? `<button type="button" class="gd-link-btn" data-comment-toggle>${plural(p.comment_count, "comment")}</button>` : "";
+    return `${likes}${comments}`;
+  }
+  function postCard(p) {
+    const meta = [catLabel(p.category), distanceLabel(p.distance_km) || place(p), timeAgo(p.created_at)].filter(Boolean);
+    return `<article class="gd-post" data-post="${esc(p.id)}" data-username="${esc(p.username)}" aria-label="Post by ${esc(p.name)}">
+      <header class="gd-post-head">
+        <button type="button" class="gd-post-logo" data-open-biz aria-label="Open ${esc(p.name)}">${logo(p, "sm")}</button>
+        <div class="gd-post-id">
+          <p class="gd-post-name"><button type="button" data-open-biz>${esc(p.name)}</button>${p.is_promoted ? '<span class="gd-tag">Promoted</span>' : ""}</p>
+          <p class="gd-post-meta">${meta.map(esc).join(" · ")}</p>
+        </div>
+        ${saveButton(p)}
+        ${p.is_own ? `<button type="button" class="gd-post-menu" data-post-menu aria-label="Post options" aria-haspopup="menu">${I.more}</button>` : ""}
+      </header>
+      ${p.price ? `<p class="gd-price">${esc(p.price)}</p>` : ""}
+      ${textBlock(p.caption)}
+      ${mediaGrid(p)}
+      <div class="gd-post-stats">${statsRow(p)}</div>
+      <div class="gd-post-actions">
+        <button type="button" data-like aria-pressed="${Boolean(p.liked)}">${p.liked ? I.likeOn : I.like}<span>Like</span></button>
+        <button type="button" data-comment>${I.comment}<span>Comment</span></button>
+        ${p.is_own ? "" : `<button type="button" data-message>${I.message}<span>Message</span></button>`}
+        <button type="button" data-share>${I.share}<span>Share</span></button>
+      </div>
+      <section class="gd-comments" hidden aria-label="Comments"></section>
+    </article>`;
+  }
+  function paintPost(card, p) {
+    card.querySelector(".gd-post-stats").innerHTML = statsRow(p);
+    const like = card.querySelector("[data-like]");
+    like.setAttribute("aria-pressed", String(Boolean(p.liked)));
+    like.innerHTML = `${p.liked ? I.likeOn : I.like}<span>Like</span>`;
+  }
+  const cardsFor = (id) => document.querySelectorAll(`.gd-post[data-post="${CSS.escape(id)}"]`);
+
+  // ---------- Feed loading (Discover, a business page, one shared post) ----------
+  function feedEmpty() {
+    const filtered = state.q || state.category || state.near;
+    return `<div class="gd-empty">
+      ${I.media}
+      <p><b>${filtered ? "No posts match" : "No posts yet"}</b></p>
+      <p>${filtered ? "Try another category, a bigger distance, or clear your search." : "Businesses post photos and videos of what they sell here. Be the first."}</p>
+      <div class="gd-empty-actions">
+        ${state.view === "posts" ? '<button type="button" class="secondary" data-see-biz>Browse businesses</button>' : ""}
+        <button type="button" class="primary-button" data-compose>Create a post</button>
+      </div>
+    </div>`;
+  }
+  async function loadPosts(el, more = false) {
+    const f = el._feed || (el._feed = { next: null, seq: 0, loading: false, username: el.dataset.username || "" });
+    if (more && (!f.next || f.loading)) return;
+    const seq = ++f.seq;
+    f.loading = true;
+    if (!more) { f.next = null; el.setAttribute("aria-busy", "true"); el.innerHTML = postSkeletons(); }
+    const params = new URLSearchParams({ limit: "8" });
+    if (f.username) params.set("username", f.username);
+    else {
+      if (state.category) params.set("category", state.category);
+      if (state.q) params.set("q", state.q);
+      if (state.near && state.coords) {
+        params.set("lat", state.coords.lat.toFixed(4));
+        params.set("lng", state.coords.lng.toFixed(4));
+        if (state.radius) params.set("radius_km", String(state.radius));
+      }
+    }
+    if (more && f.next) { params.set("before", f.next.before); params.set("before_id", f.next.before_id); }
+    if (state.coords && f.username) { params.set("lat", state.coords.lat.toFixed(4)); params.set("lng", state.coords.lng.toFixed(4)); }
+    let tail = el.querySelector(":scope > .gd-feed-tail");
+    if (tail) tail.innerHTML = '<span class="gd-spinner" aria-label="Loading more posts"></span>';
+    try {
+      const data = await api(`/api/business/posts?${params}`);
+      if (seq !== f.seq) return;
+      data.posts.forEach((p) => posts.set(p.id, p));
+      const html = data.posts.map(postCard).join("");
+      tail?.remove();
+      if (more) el.insertAdjacentHTML("beforeend", html); else el.innerHTML = html;
+      f.next = data.next;
+      if (!el.querySelector(".gd-post")) {
+        el.innerHTML = f.username ? `<p class="gd-muted gd-feed-none">No posts yet.</p>` : feedEmpty();
+      } else if (f.next) {
+        el.insertAdjacentHTML("beforeend", '<div class="gd-feed-tail"><button type="button" class="secondary gd-more" data-more-posts>Show more posts</button></div>');
+        watchTail(el);
+      } else if (!f.username) {
+        el.insertAdjacentHTML("beforeend", `<p class="gd-feed-end">You're all caught up.</p>`);
+      }
+      el.removeAttribute("aria-busy");
+      bindPosts(el);
+      observeVideos(el);
+    } catch (error) {
+      if (seq !== f.seq) return;
+      el.removeAttribute("aria-busy");
+      const msg = esc(navigator.onLine ? error.message : "You're offline. Posts need a connection.");
+      if (more && tail) tail.innerHTML = `<p class="gd-muted">${msg}</p><button type="button" class="secondary" data-more-posts>Try again</button>`;
+      else el.innerHTML = `<div class="gd-empty"><p>${msg}</p><button type="button" class="secondary" data-retry-posts>Try again</button></div>`;
+      bindPosts(el);
+    } finally {
+      if (seq === f.seq) f.loading = false;
+    }
+  }
+
+  // Load the next page as the end of the feed comes into view.
+  const tailIO = "IntersectionObserver" in window ? new IntersectionObserver((entries) => entries.forEach((en) => {
+    if (!en.isIntersecting) return;
+    tailIO.unobserve(en.target);
+    const feed = en.target.closest(".gd-feed");
+    if (feed) loadPosts(feed, true);
+  }), { rootMargin: "600px 0px" }) : null;
+  function watchTail(el) {
+    const tail = el.querySelector(":scope > .gd-feed-tail");
+    if (tail && tailIO) tailIO.observe(tail);
+  }
+
+  // Videos in single-video posts play muted while mostly on screen, one at a time.
+  const videoIO = "IntersectionObserver" in window ? new IntersectionObserver((entries) => entries.forEach((en) => {
+    const v = en.target;
+    if (en.isIntersecting && en.intersectionRatio >= 0.6 && !document.querySelector(".gd-viewer")) {
+      document.querySelectorAll("video[data-feed-video]").forEach((o) => { if (o !== v) o.pause(); });
+      v.muted = state.muted;
+      v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
+    } else v.pause();
+  }), { threshold: [0, 0.6, 1] }) : null;
+  function observeVideos(el) {
+    if (!videoIO) return;
+    el.querySelectorAll("video[data-feed-video]:not([data-observed])").forEach((v) => { v.dataset.observed = "1"; videoIO.observe(v); });
+  }
+  function pauseFeedVideos() { document.querySelectorAll("video[data-feed-video]").forEach((v) => v.pause()); }
+  function paintSound() {
+    document.querySelectorAll("[data-sound]").forEach((b) => {
+      b.innerHTML = state.muted ? I.soundOff : I.soundOn;
+      b.setAttribute("aria-label", state.muted ? "Turn sound on" : "Turn sound off");
+    });
+    document.querySelectorAll("video[data-feed-video]").forEach((v) => { v.muted = state.muted; });
+  }
+
+  // ---------- Post interactions ----------
+  function bindPosts(el) {
+    if (el.dataset.postsBound) return;
+    el.dataset.postsBound = "1";
+    el.addEventListener("click", (e) => {
+      const t = e.target;
+      if (t.closest("[data-retry-posts]")) return loadPosts(el);
+      if (t.closest("[data-more-posts]")) return loadPosts(el, true);
+      if (t.closest("[data-see-biz]")) { state.view = "businesses"; syncView(); return load(); }
+      if (t.closest("[data-compose]")) return openComposer({});
+      const card = t.closest(".gd-post");
+      const p = card && posts.get(card.dataset.post);
+      if (!p) return;
+      if (t.closest("[data-open-biz]")) return openBusiness(p.username);
+      if (t.closest("[data-see-more]")) { card.querySelector(".gd-post-text").classList.remove("clamped"); t.closest("[data-see-more]").remove(); return; }
+      if (t.closest("[data-sound]")) { e.stopPropagation(); state.muted = !state.muted; paintSound(); const v = card.querySelector("video[data-feed-video]"); if (v && v.paused) v.play().catch(() => {}); return; }
+      const tile = t.closest("[data-media]");
+      if (tile) return openViewer(p, Number(tile.dataset.media));
+      if (t.closest("[data-like]")) return toggleLike(p);
+      if (t.closest("[data-comment]")) return toggleComments(card, p, true);
+      if (t.closest("[data-comment-toggle]")) return toggleComments(card, p);
+      if (t.closest("[data-message]")) return messageBusiness(p.username);
+      if (t.closest("[data-share]")) return sharePost(p);
+      if (t.closest("[data-post-menu]")) return postMenu(t.closest("[data-post-menu]"), p);
+      if (t.closest("[data-delete-comment]")) return deleteComment(card, p, t.closest("[data-delete-comment]").dataset.deleteComment);
+      if (t.closest("[data-comment-login]")) return needLogin();
+    });
+    el.addEventListener("keydown", (e) => {
+      const tile = e.target.closest?.("[data-media][role=button]");
+      if (tile && (e.key === "Enter" || e.key === " ")) {
+        e.preventDefault();
+        const card = tile.closest(".gd-post");
+        const p = card && posts.get(card.dataset.post);
+        if (p) openViewer(p, Number(tile.dataset.media));
+      }
+    });
+    el.addEventListener("submit", (e) => {
+      const form = e.target.closest(".gd-comment-form");
+      if (!form) return;
+      e.preventDefault();
+      const card = form.closest(".gd-post");
+      const p = card && posts.get(card.dataset.post);
+      if (p) addComment(card, p, form);
+    });
+  }
+
+  async function messageBusiness(username) {
+    if (!me()) return needLogin();
+    track(username, "message");
+    try {
+      const { conversation } = await api("/api/chats", { method: "POST", body: JSON.stringify({ username }) });
+      pauseFeedVideos();
+      await openConversation(conversation);
+    } catch (error) { toast(error.message); }
+  }
+
+  async function toggleLike(p) {
+    if (!me()) return needLogin();
+    if (p._liking) return;
+    p._liking = true;
+    const next = !p.liked;
+    p.liked = next;
+    p.like_count = Math.max(0, p.like_count + (next ? 1 : -1));
+    cardsFor(p.id).forEach((c) => paintPost(c, p));
+    try {
+      const r = await api(`/api/business/posts/${encodeURIComponent(p.id)}/like`, { method: next ? "PUT" : "DELETE" });
+      p.liked = r.liked; p.like_count = r.like_count;
+    } catch (error) {
+      p.liked = !next;
+      p.like_count = Math.max(0, p.like_count + (next ? -1 : 1));
+      toast(error.message);
+    } finally {
+      p._liking = false;
+      cardsFor(p.id).forEach((c) => paintPost(c, p));
+    }
+  }
+
+  async function sharePost(p) {
+    const url = `${window.location.origin}/?post=${encodeURIComponent(p.id)}`;
+    const text = [p.name, p.price, p.caption && p.caption.slice(0, 120)].filter(Boolean).join(" · ");
+    if (navigator.share) {
+      try { await navigator.share({ title: p.name, text, url }); return; } catch (error) { if (error?.name === "AbortError") return; }
+    }
+    try { await navigator.clipboard.writeText(url); toast("Link copied."); } catch (_e) { window.prompt("Copy this link", url); }
+  }
+
+  function postMenu(btn, p) {
+    document.querySelector(".gd-pop")?.remove();
+    const pop = document.createElement("div");
+    pop.className = "gd-pop";
+    pop.setAttribute("role", "menu");
+    pop.innerHTML = `<button type="button" role="menuitem" data-act="edit">${I.edit}<span>Edit post</span></button>
+      <button type="button" role="menuitem" data-act="delete" class="danger">${I.trash}<span>Delete post</span></button>`;
+    btn.closest(".gd-post-head").append(pop);
+    pop.querySelector("button").focus();
+    const close = (e) => {
+      if (e && pop.contains(e.target)) return;
+      pop.remove();
+      document.removeEventListener("click", close, true);
+      document.removeEventListener("keydown", onKey, true);
+    };
+    const onKey = (e) => { if (e.key === "Escape") { close(); btn.focus(); } };
+    setTimeout(() => { document.addEventListener("click", close, true); document.addEventListener("keydown", onKey, true); });
+    pop.addEventListener("click", async (e) => {
+      const act = e.target.closest("[data-act]")?.dataset.act;
+      if (!act) return;
+      close();
+      if (act === "edit") return openComposer({ edit: p });
+      if (!window.confirm("Delete this post? Its photos, videos, likes and comments will be removed.")) return;
+      try {
+        await api(`/api/business/posts/${encodeURIComponent(p.id)}`, { method: "DELETE" });
+        cardsFor(p.id).forEach((c) => c.remove());
+        posts.delete(p.id);
+        toast("Post deleted.");
+        if (document.querySelector(".gd-single")) openDiscover();
+      } catch (error) { toast(error.message); }
+    });
+  }
+
+  // ---------- Comments ----------
+  function commentHtml(c) {
+    return `<article class="gd-comment" data-comment-id="${esc(c.id)}">
+      ${logo({ name: c.display_name || c.username, avatar_url: c.avatar_url }, "xs")}
+      <div class="gd-comment-body">
+        <div class="gd-bubble"><b>${esc(c.display_name || c.username)}</b><p>${esc(c.content)}</p></div>
+        <small>${esc(timeAgo(c.created_at))}${c.can_delete ? ` · <button type="button" class="gd-link-btn" data-delete-comment="${esc(c.id)}">Delete</button>` : ""}</small>
+      </div>
+    </article>`;
+  }
+  function commentForm() {
+    const u = me();
+    if (!u) return '<button type="button" class="secondary gd-comment-login" data-comment-login>Log in to comment</button>';
+    return `<form class="gd-comment-form">
+      ${logo({ name: u.display_name || u.username, avatar_url: u.avatar_url }, "xs")}
+      <input name="content" maxlength="1000" placeholder="Write a comment…" aria-label="Write a comment" autocomplete="off" required>
+      <button type="submit" aria-label="Post comment">${I.send}</button>
+    </form>`;
+  }
+  async function toggleComments(card, p, focus = false) {
+    const box = card.querySelector(".gd-comments");
+    if (!box.hidden && !focus) { box.hidden = true; return; }
+    box.hidden = false;
+    if (!box.dataset.loaded) {
+      box.dataset.loaded = "1";
+      box.innerHTML = `<div class="gd-comment-list"><p class="gd-muted">Loading comments…</p></div>${commentForm()}`;
+      try {
+        const data = await api(`/api/business/posts/${encodeURIComponent(p.id)}/comments`);
+        box.querySelector(".gd-comment-list").innerHTML = data.comments.length ? data.comments.map(commentHtml).join("") : '<p class="gd-muted gd-no-comments">No comments yet. Ask about price, sizes or delivery.</p>';
+      } catch (error) {
+        delete box.dataset.loaded;
+        box.querySelector(".gd-comment-list").innerHTML = `<p class="gd-muted">${esc(error.message)}</p>`;
+      }
+    }
+    if (focus) box.querySelector(".gd-comment-form input")?.focus();
+  }
+  async function addComment(card, p, form) {
+    const input = form.content;
+    const content = input.value.trim();
+    if (!content) return;
+    const btn = form.querySelector("button[type=submit]");
+    btn.disabled = true; input.disabled = true;
+    try {
+      const { comment, comment_count } = await api(`/api/business/posts/${encodeURIComponent(p.id)}/comments`, { method: "POST", body: JSON.stringify({ content }) });
+      const list = card.querySelector(".gd-comment-list");
+      list.querySelector(".gd-no-comments")?.remove();
+      list.insertAdjacentHTML("beforeend", commentHtml(comment));
+      input.value = "";
+      p.comment_count = comment_count;
+      cardsFor(p.id).forEach((c) => paintPost(c, p));
+    } catch (error) { toast(error.message); }
+    finally { btn.disabled = false; input.disabled = false; input.focus(); }
+  }
+  async function deleteComment(card, p, id) {
+    if (!window.confirm("Delete this comment?")) return;
+    try {
+      const r = await api(`/api/business/posts/${encodeURIComponent(p.id)}/comments/${encodeURIComponent(id)}`, { method: "DELETE" });
+      card.querySelector(`[data-comment-id="${CSS.escape(id)}"]`)?.remove();
+      p.comment_count = r.comment_count;
+      cardsFor(p.id).forEach((c) => paintPost(c, p));
+      const list = card.querySelector(".gd-comment-list");
+      if (list && !list.querySelector(".gd-comment")) list.innerHTML = '<p class="gd-muted gd-no-comments">No comments yet.</p>';
+    } catch (error) { toast(error.message); }
+  }
+
+  // ---------- Full-screen photo and video viewer ----------
+  function openViewer(p, start = 0) {
+    if (!p.media?.length) return;
+    pauseFeedVideos();
+    const opener = document.activeElement;
+    let i = Math.min(Math.max(start, 0), p.media.length - 1);
+    const v = document.createElement("div");
+    v.className = "gd-viewer";
+    v.setAttribute("role", "dialog");
+    v.setAttribute("aria-modal", "true");
+    v.setAttribute("aria-label", `${p.name}: photos and videos`);
+    v.innerHTML = `
+      <header class="gd-viewer-top">
+        <button type="button" data-v="close" aria-label="Close">${I.close}</button>
+        <div class="gd-viewer-id">${logo(p, "xs")}<b>${esc(p.name)}</b></div>
+        <span class="gd-viewer-count" aria-live="polite"></span>
+      </header>
+      <div class="gd-viewer-stage"></div>
+      <button type="button" class="gd-viewer-nav prev" data-v="prev" aria-label="Previous">${I.back}</button>
+      <button type="button" class="gd-viewer-nav next" data-v="next" aria-label="Next">${I.right}</button>
+      <footer class="gd-viewer-foot">
+        ${p.price ? `<b class="gd-price">${esc(p.price)}</b>` : ""}
+        ${p.caption ? `<p>${esc(p.caption)}</p>` : ""}
+        ${p.is_own ? "" : `<button type="button" class="primary-button" data-v="message">${I.message}<span>Message ${esc(p.name)}</span></button>`}
+      </footer>`;
+    document.body.append(v);
+    document.documentElement.classList.add("gd-lock");
+    const stage = v.querySelector(".gd-viewer-stage");
+    const paint = () => {
+      const m = p.media[i];
+      stage.innerHTML = m.type === "video"
+        ? `<video src="${esc(m.url)}" ${posterUrl(m.url, 1080) ? `poster="${esc(posterUrl(m.url, 1080))}"` : ""} controls autoplay playsinline data-playback-ready="true"></video>`
+        : `<img src="${esc(imageUrl(m.url, 2048))}" alt="${esc(`Photo ${i + 1} from ${p.name}`)}">`;
+      v.querySelector(".gd-viewer-count").textContent = p.media.length > 1 ? `${i + 1} / ${p.media.length}` : "";
+      v.querySelector(".prev").hidden = i === 0;
+      v.querySelector(".next").hidden = i === p.media.length - 1;
+    };
+    const go = (d) => { const n = i + d; if (n >= 0 && n < p.media.length) { i = n; paint(); } };
+    const close = () => {
+      v.remove();
+      document.documentElement.classList.remove("gd-lock");
+      document.removeEventListener("keydown", onKey);
+      opener?.focus?.();
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") close();
+      else if (e.key === "ArrowLeft") go(-1);
+      else if (e.key === "ArrowRight") go(1);
+    };
+    document.addEventListener("keydown", onKey);
+    v.addEventListener("click", (e) => {
+      const a = e.target.closest("[data-v]")?.dataset.v;
+      if (a === "close") close();
+      else if (a === "prev") go(-1);
+      else if (a === "next") go(1);
+      else if (a === "message") { close(); messageBusiness(p.username); }
+    });
+    let sx = 0, sy = 0;
+    stage.addEventListener("touchstart", (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+    stage.addEventListener("touchend", (e) => {
+      const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) go(dx < 0 ? 1 : -1);
+      else if (dy > 90 && Math.abs(dy) > Math.abs(dx)) close();
+    }, { passive: true });
+    paint();
+    v.querySelector("[data-v=close]").focus();
+  }
+
+  // ---------- Create / edit a post ----------
+  async function shrinkImage(file) {
+    if (!/^image\/(jpeg|png|webp)$/i.test(file.type) || !window.createImageBitmap) return file;
+    try {
+      const bmp = await createImageBitmap(file);
+      const scale = Math.min(1, 2048 / Math.max(bmp.width, bmp.height));
+      if (scale === 1 && file.size < 1.5 * 1024 * 1024) { bmp.close?.(); return file; }
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(bmp.width * scale);
+      canvas.height = Math.round(bmp.height * scale);
+      canvas.getContext("2d").drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      bmp.close?.();
+      const blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.86));
+      if (!blob || blob.size >= file.size) return file;
+      return new File([blob], file.name.replace(/\.[a-z0-9]+$/i, "") + ".jpg", { type: "image/jpeg" });
+    } catch (_e) { return file; }
+  }
+
+  async function openComposer({ pick = false, edit = null } = {}) {
+    if (!me()) return needLogin();
+    if (document.querySelector(".gd-sheet-wrap")) return;
+    const biz = await myBusiness();
+    const wrap = document.createElement("div");
+    wrap.className = "gd-sheet-wrap";
+    document.body.append(wrap);
+    document.documentElement.classList.add("gd-lock");
+    pauseFeedVideos();
+    const opener = document.activeElement;
+    const closeSheet = () => {
+      wrap.remove();
+      document.documentElement.classList.remove("gd-lock");
+      document.removeEventListener("keydown", onKey);
+      items.forEach((it) => URL.revokeObjectURL(it.url));
+      opener?.focus?.();
+    };
+    const items = [];
+    let xhr = null;
+
+    if (!biz) {
+      wrap.innerHTML = `<div class="gd-sheet gd-sheet-small" role="dialog" aria-modal="true" aria-labelledby="gdSheetTitle">
+        <header class="gd-sheet-head"><h3 id="gdSheetTitle">Set up your business first</h3><button type="button" class="gd-icon-btn" data-close aria-label="Close">${I.close}</button></header>
+        <div class="gd-sheet-body">
+          <p class="gd-muted">Posts on Discover come from businesses, so people can call, message and find you. It's free and takes a minute.</p>
+          <button type="button" class="primary-button" data-setup>${I.store}<span>Set up my business</span></button>
+        </div>
+      </div>`;
+      wrap.querySelector("[data-setup]").addEventListener("click", () => { closeSheet(); openManage("edit"); });
+    } else {
+      wrap.innerHTML = `<div class="gd-sheet gd-compose" role="dialog" aria-modal="true" aria-labelledby="gdSheetTitle">
+        <header class="gd-sheet-head">
+          <button type="button" class="gd-icon-btn" data-close aria-label="Close">${I.close}</button>
+          <h3 id="gdSheetTitle">${edit ? "Edit post" : "Create post"}</h3>
+          <button type="button" class="primary-button gd-post-btn" data-submit ${edit ? "" : "disabled"}>${edit ? "Save" : "Post"}</button>
+        </header>
+        <div class="gd-sheet-body">
+          <div class="gd-compose-who">${logo(biz, "sm")}<div><b>${esc(biz.name)}</b><small>${biz.is_listed ? "Posting to Discover" : "Your listing is hidden, so only you will see this"} · ${esc(catLabel(biz.category))}</small></div></div>
+          <textarea name="caption" maxlength="2000" rows="4" placeholder="What are you selling? Add details like size, colour, condition or delivery." aria-label="Description">${esc(edit?.caption || "")}</textarea>
+          <label class="gd-compose-price"><span>Price</span><input name="price" maxlength="40" placeholder="e.g. $25, 300 EGP or Free" value="${esc(edit?.price || "")}" autocomplete="off"></label>
+          ${edit ? `<p class="gd-fine">Photos and videos can't be changed after posting. Delete the post and post again to change them.</p>` : `
+          <div class="gd-compose-media" id="gdComposeMedia"></div>
+          <button type="button" class="gd-compose-add" data-add>${I.media}<span><b>Add photos and videos</b><small>Up to ${MAX_MEDIA}. Videos up to 100 MB.</small></span></button>
+          <input type="file" accept="image/*,video/*" multiple hidden data-file>`}
+          <p class="gd-error" data-error role="alert" hidden></p>
+          <div class="gd-progress" data-progress hidden><i></i><span>Uploading…</span></div>
+        </div>
+      </div>`;
+    }
+    const sheet = wrap.querySelector(".gd-sheet");
+    const caption = wrap.querySelector("[name=caption]");
+    const price = wrap.querySelector("[name=price]");
+    const submit = wrap.querySelector("[data-submit]");
+    const errEl = wrap.querySelector("[data-error]");
+    const dirty = () => items.length || (caption && caption.value.trim() !== (edit?.caption || "")) || (price && price.value.trim() !== (edit?.price || ""));
+    const tryClose = () => {
+      if (xhr) { if (!window.confirm("Stop uploading this post?")) return; xhr.abort(); }
+      else if (biz && dirty() && !window.confirm(edit ? "Discard your changes?" : "Discard this post?")) return;
+      closeSheet();
+    };
+    const onKey = (e) => { if (e.key === "Escape") tryClose(); };
+    document.addEventListener("keydown", onKey);
+    wrap.addEventListener("click", (e) => { if (e.target === wrap || e.target.closest("[data-close]")) tryClose(); });
+    (caption || wrap.querySelector("[data-setup]"))?.focus();
+    if (!biz) return;
+
+    const showErr2 = (m) => { errEl.textContent = m; errEl.hidden = !m; };
+    const sync = () => { if (!edit) submit.disabled = !items.length || Boolean(xhr); };
+    const fileInput = wrap.querySelector("[data-file]");
+    const mediaBox = wrap.querySelector("#gdComposeMedia");
+    const paintMedia = () => {
+      if (!mediaBox) return;
+      mediaBox.innerHTML = items.map((it, i) => `<div class="gd-compose-tile">
+          ${it.file.type.startsWith("video/") ? `<video src="${esc(it.url)}#t=0.5" muted playsinline preload="metadata" data-playback-ready="true"></video><span class="gd-m-play">${I.play}</span>` : `<img src="${esc(it.url)}" alt="">`}
+          <button type="button" data-remove="${i}" aria-label="Remove ${it.file.type.startsWith("video/") ? "video" : "photo"} ${i + 1}">${I.close}</button>
+        </div>`).join("");
+      mediaBox.hidden = !items.length;
+      const add = wrap.querySelector("[data-add]");
+      if (add) add.hidden = items.length >= MAX_MEDIA;
+      sync();
+    };
+    paintMedia();
+    wrap.querySelector("[data-add]")?.addEventListener("click", () => fileInput.click());
+    mediaBox?.addEventListener("click", (e) => {
+      const r = e.target.closest("[data-remove]");
+      if (!r) return;
+      const [it] = items.splice(Number(r.dataset.remove), 1);
+      URL.revokeObjectURL(it.url);
+      paintMedia();
+    });
+    fileInput?.addEventListener("change", async () => {
+      const picked = [...fileInput.files];
+      fileInput.value = "";
+      showErr2("");
+      const notes = [];
+      for (const file of picked) {
+        if (items.length >= MAX_MEDIA) { notes.push(`You can add up to ${MAX_MEDIA} photos and videos.`); break; }
+        if (!/^(image|video)\//.test(file.type)) { notes.push(`${file.name} isn't a photo or video.`); continue; }
+        if (file.type.startsWith("video/") && file.size > MAX_VIDEO) { notes.push(`${file.name} is over 100 MB.`); continue; }
+        const ready = file.type.startsWith("image/") ? await shrinkImage(file) : file;
+        if (ready.type.startsWith("image/") && ready.size > 15 * 1024 * 1024) { notes.push(`${file.name} is over 15 MB.`); continue; }
+        items.push({ file: ready, url: URL.createObjectURL(ready) });
+      }
+      showErr2(notes.join(" "));
+      paintMedia();
+    });
+    if (pick && fileInput) fileInput.click();
+
+    submit.addEventListener("click", async () => {
+      showErr2("");
+      if (edit) {
+        submit.disabled = true;
+        try {
+          const { post } = await api(`/api/business/posts/${encodeURIComponent(edit.id)}`, { method: "PATCH", body: JSON.stringify({ caption: caption.value, price: price.value }) });
+          Object.assign(edit, post);
+          posts.set(post.id, edit);
+          cardsFor(post.id).forEach((c) => { c.outerHTML = postCard(edit); });
+          document.querySelectorAll(".gd-feed").forEach(observeVideos);
+          closeSheet();
+          toast("Post updated.");
+        } catch (error) { showErr2(error.message); submit.disabled = false; }
+        return;
+      }
+      if (!items.length) return showErr2("Add at least one photo or video of what you sell.");
+      const form = new FormData();
+      form.append("caption", caption.value);
+      form.append("price", price.value);
+      items.forEach((it) => form.append("media", it.file, it.file.name));
+      const bar = wrap.querySelector("[data-progress]");
+      bar.hidden = false;
+      sheet.classList.add("busy");
+      xhr = new XMLHttpRequest();
+      sync();
+      xhr.open("POST", `${typeof GALAXY_API_BASE === "string" ? GALAXY_API_BASE : ""}/api/business/posts`);
+      xhr.withCredentials = true;
+      xhr.upload.onprogress = (e) => {
+        if (!e.lengthComputable) return;
+        const pct = Math.round((e.loaded / e.total) * 100);
+        bar.querySelector("i").style.width = `${pct}%`;
+        bar.querySelector("span").textContent = pct < 100 ? `Uploading… ${pct}%` : "Processing your media…";
+      };
+      const fail = (message) => {
+        xhr = null;
+        bar.hidden = true;
+        bar.querySelector("i").style.width = "0";
+        sheet.classList.remove("busy");
+        showErr2(message);
+        sync();
+      };
+      xhr.onerror = () => fail(navigator.onLine ? "The upload was interrupted. Please try again." : "You're offline. Connect and try again.");
+      xhr.onabort = () => { xhr = null; };
+      xhr.onload = () => {
+        let body = {};
+        try { body = JSON.parse(xhr.responseText || "{}"); } catch (_e) { /* ignore */ }
+        if (xhr.status !== 201 || !body.post) return fail(body.error || "We couldn't post that. Please try again.");
+        xhr = null;
+        const post = body.post;
+        posts.set(post.id, post);
+        closeSheet();
+        toast(biz.is_listed ? "Posted to Discover." : "Posted. Turn on “Show on Discover” so people can see it.");
+        document.querySelectorAll(".gd-feed").forEach((feed) => {
+          if (feed.id === "gdSingle") return;
+          if (feed._feed?.username && feed._feed.username.toLowerCase() !== post.username.toLowerCase()) return;
+          feed.querySelector(":scope > .gd-empty, :scope > .gd-feed-none")?.remove();
+          feed.insertAdjacentHTML("afterbegin", postCard(post));
+          bindPosts(feed);
+          observeVideos(feed);
+        });
+      };
+      xhr.send(form);
+    });
+  }
+
+  // ---------- One shared post (/?post=<id>) ----------
+  async function openPost(id) {
+    screen("Post", `<section class="gd gd-single" aria-label="Post">
+        <button type="button" class="secondary gd-back-discover" id="gdBackDiscover">${I.back}<span>Discover</span></button>
+        <div class="gd-feed" id="gdSingle" aria-busy="true">${postSkeletons(1)}</div>
+      </section>`);
+    document.getElementById("gdBackDiscover").addEventListener("click", openDiscover);
+    await loadCategories();
+    const el = document.getElementById("gdSingle");
+    try {
+      const { post } = await api(`/api/business/posts/${encodeURIComponent(id)}`);
+      posts.set(post.id, post);
+      el.innerHTML = postCard(post);
+      el.removeAttribute("aria-busy");
+      bindPosts(el);
+      observeVideos(el);
+      toggleComments(el.querySelector(".gd-post"), post);
+    } catch (error) {
+      el.removeAttribute("aria-busy");
+      el.innerHTML = `<div class="gd-empty">${I.media}<p><b>${esc(error.message)}</b></p><p>It may have been deleted.</p><div class="gd-empty-actions"><button type="button" class="primary-button" data-go-discover>Browse Discover</button></div></div>`;
+      el.querySelector("[data-go-discover]").addEventListener("click", openDiscover);
+    }
+  }
+
   // ---------- Business page ----------
   async function openBusiness(username) {
     screen("Business", `<section class="gd gd-biz" aria-busy="true"><div class="gd-card gd-skel tall"></div><div class="gd-card gd-skel"></div></section>`);
@@ -513,6 +1288,13 @@
           </ul>
           <button type="button" class="gd-row-link" id="gdProfile">${I.user}<span><b>See videos from @${esc(b.username)}</b><small>Open their Galaxy profile</small></span>${I.right}</button>
         </section>
+        <section class="gd-biz-posts" aria-labelledby="gdBizPostsTitle">
+          <div class="gd-biz-posts-head">
+            <h3 class="gd-section-title" id="gdBizPostsTitle">Posts</h3>
+            ${b.is_own ? `<button type="button" class="primary-button" id="gdBizCompose">${I.media}<span>Create post</span></button>` : ""}
+          </div>
+          <div class="gd-feed" id="gdBizFeed" data-username="${esc(b.username)}"></div>
+        </section>
         <section class="gd-panel" id="gdReviews" aria-label="Reviews"><p class="gd-muted">Loading reviews…</p></section>`;
       bindContacts(root);
       document.getElementById("gdManage")?.addEventListener("click", () => openManage());
@@ -520,6 +1302,8 @@
         if (!b.is_own) track(b.username, "profile");
         window.GalaxyProfile?.open(b.username);
       });
+      document.getElementById("gdBizCompose")?.addEventListener("click", () => openComposer({}));
+      loadPosts(document.getElementById("gdBizFeed"));
       loadReviews(b);
     } catch (error) {
       root.removeAttribute("aria-busy");
@@ -712,6 +1496,7 @@
       btn.disabled = true;
       try {
         await api("/api/business/me", { method: "PUT", body: JSON.stringify(data) });
+        state.myBiz = undefined;
         toast(b ? "Saved." : "Your business is on Discover.");
         openManage(b ? "edit" : "stats");
       } catch (error) { showErr(err, error.message); btn.disabled = false; }
@@ -720,6 +1505,7 @@
       if (!window.confirm("Remove your business from Galaxy? Its reviews and stats will be deleted.")) return;
       try {
         await api("/api/business/me", { method: "DELETE" });
+        state.myBiz = null;
         toast("Business removed.");
         openDiscover();
       } catch (error) { toast(error.message); }
@@ -882,7 +1668,18 @@
     }, 200);
   });
 
+  // A shared post link: /?post=<id>
+  window.addEventListener("load", async () => {
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("post");
+    if (!id) return;
+    params.delete("post");
+    history.replaceState(history.state, "", window.location.pathname + (params.toString() ? `?${params}` : "") + window.location.hash);
+    if (window.galaxySessionReady) await Promise.race([window.galaxySessionReady, new Promise((r) => setTimeout(r, 8000))]);
+    openPost(id);
+  });
+
   try { const saved = JSON.parse(sessionStorage.getItem(LOC_KEY) || "null"); if (saved && Number.isFinite(saved.lat)) state.coords = saved; } catch (_e) { /* ignore */ }
 
-  window.GalaxyDiscover = { open: openDiscover, openBusiness, openManage, openSaved, decorateProfile };
+  window.GalaxyDiscover = { open: openDiscover, openBusiness, openManage, openSaved, openPost, openComposer, decorateProfile };
 })();

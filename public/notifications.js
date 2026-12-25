@@ -1,5 +1,6 @@
 
 let galaxyNotifications = [];
+const notificationsApi = (path) => `${typeof GALAXY_API_BASE === "string" ? GALAXY_API_BASE : ""}${path}`;
 
 function notificationMessage(n) {
   return (
@@ -20,7 +21,7 @@ function renderNotifications(notifications, unreadCount) {
     ? notifications
     : [];
 
-  count.textContent = String(unreadCount ?? 0);
+  setBellCount(unreadCount ?? 0);
 
   panel.replaceChildren();
 
@@ -44,9 +45,9 @@ function renderNotifications(notifications, unreadCount) {
 
   markAll.addEventListener("click", async () => {
     try {
-      const response = await fetch("/api/notifications/read-all", {
+      const response = await fetch(notificationsApi("/api/notifications/read-all"), {
         method: "POST",
-        credentials: "same-origin"
+        credentials: "include"
       });
 
       if (!response.ok) throw new Error("Could not update notifications.");
@@ -80,10 +81,10 @@ item.addEventListener("click", async () => {
   if (!n.is_read) {
     try {
       const response = await fetch(
-        `/api/notifications/${encodeURIComponent(n.id)}/read`,
+        notificationsApi(`/api/notifications/${encodeURIComponent(n.id)}/read`),
         {
           method: "POST",
-          credentials: "same-origin"
+          credentials: "include"
         }
       );
 
@@ -116,9 +117,7 @@ item.addEventListener("click", async () => {
       );
 
       if (opened) {
-        document.getElementById("notificationPanel").hidden = true;
-        document.getElementById("notificationBtn")
-          ?.setAttribute("aria-expanded", "false");
+        closeNotificationPanel();
         return;
       }
     } catch (error) {
@@ -151,12 +150,12 @@ async function loadNotifications() {
   if (!panel || !count) return;
 
   try {
-    const response = await fetch("/api/notifications", {
-      credentials: "same-origin"
+    const response = await fetch(notificationsApi("/api/notifications"), {
+      credentials: "include"
     });
 
     if (response.status === 401) {
-      count.textContent = "0";
+      setBellCount(0);
       panel.replaceChildren();
 
       const notice = document.createElement("div");
@@ -183,40 +182,126 @@ async function loadNotifications() {
   }
 }
 
+// ---------- Bell: only shown when there's something new ----------
+let galaxyBellCount = 0;
+
+function setBellCount(value) {
+  const btn = document.getElementById("notificationBtn");
+  const count = document.getElementById("notificationCount");
+  const panel = document.getElementById("notificationPanel");
+  if (!btn || !count) return;
+
+  const next = Math.max(0, Number(value) || 0);
+  const grew = next > galaxyBellCount;
+  galaxyBellCount = next;
+
+  count.textContent = next > 99 ? "99+" : String(next);
+  btn.setAttribute("aria-label", next ? `Notifications, ${next} new` : "Notifications");
+  btn.classList.toggle("has-new", next > 0);
+
+  // Keep it on screen while the panel is open, even after everything is read.
+  btn.hidden = next === 0 && (!panel || panel.hidden);
+
+  if (grew) {
+    btn.classList.remove("bell-pop");
+    void btn.offsetWidth;
+    btn.classList.add("bell-pop");
+  }
+}
+
+async function markNotificationsSeen() {
+  if (!galaxyBellCount) return;
+  try {
+    const response = await fetch(notificationsApi("/api/notifications/read-all"), { method: "POST", credentials: "include" });
+    if (response.ok) galaxyBellCount = 0;
+  } catch {}
+}
+
+function closeNotificationPanel() {
+  const btn = document.getElementById("notificationBtn");
+  const panel = document.getElementById("notificationPanel");
+  if (!panel || panel.hidden) return;
+  panel.hidden = true;
+  btn?.setAttribute("aria-expanded", "false");
+  setBellCount(galaxyBellCount);
+}
+
+let galaxyBellTimer = null;
+let galaxyBellSignedOut = false;
+
+async function checkNewNotifications() {
+  if (document.visibilityState === "hidden") return;
+  try {
+    const response = await fetch(notificationsApi("/api/notifications/unread-count"), { credentials: "include" });
+    if (response.status === 401) {
+      galaxyBellSignedOut = true;
+      setBellCount(0);
+      return;
+    }
+    galaxyBellSignedOut = false;
+    if (!response.ok) return;
+    const result = await response.json();
+    setBellCount(result.unread_count);
+  } catch (_error) {
+    // Offline or the server is waking up; try again on the next tick.
+  }
+}
+
+function scheduleBellChecks() {
+  clearTimeout(galaxyBellTimer);
+  // Check often while signed in, rarely while signed out (in case they log in).
+  galaxyBellTimer = setTimeout(async () => {
+    await checkNewNotifications();
+    scheduleBellChecks();
+  }, galaxyBellSignedOut ? 120000 : 30000);
+}
+
 (() => {
   const btn = document.getElementById("notificationBtn");
   const panel = document.getElementById("notificationPanel");
 
   if (btn && panel) {
+    btn.hidden = true;
     btn.setAttribute("aria-expanded", "false");
 
     btn.addEventListener("click", event => {
       event.stopPropagation();
 
-      const willOpen = panel.hidden;
+      if (!panel.hidden) return closeNotificationPanel();
 
-      panel.hidden = !willOpen;
-      btn.setAttribute("aria-expanded", String(willOpen));
-
-      if (willOpen) loadNotifications();
+      panel.hidden = false;
+      btn.setAttribute("aria-expanded", "true");
+      // Opening the bell counts as seeing what's new, so it hides again once the panel closes.
+      loadNotifications().finally(markNotificationsSeen);
     });
 
     document.addEventListener("click", event => {
       if (panel.hidden) return;
 
       if (!panel.contains(event.target) && !btn.contains(event.target)) {
-        panel.hidden = true;
-        btn.setAttribute("aria-expanded", "false");
+        closeNotificationPanel();
       }
     });
 
     document.addEventListener("keydown", event => {
       if (event.key === "Escape" && !panel.hidden) {
-        panel.hidden = true;
-        btn.setAttribute("aria-expanded", "false");
+        closeNotificationPanel();
       }
     });
   }
 
-  loadNotifications();
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") checkNewNotifications();
+  });
+  window.addEventListener("focus", checkNewNotifications);
+  window.addEventListener("online", checkNewNotifications);
+  navigator.serviceWorker?.addEventListener("message", (event) => {
+    if (event.data?.type === "galaxy:notification") checkNewNotifications();
+  });
+
+  // After log in or log out, check again once the session settles.
+  Promise.resolve(window.galaxySessionReady).then(checkNewNotifications);
+  checkNewNotifications();
+  scheduleBellChecks();
+  window.GalaxyNotifications = { refresh: checkNewNotifications };
 })();

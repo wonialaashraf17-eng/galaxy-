@@ -10,6 +10,22 @@ router.use(requireUser);
 // GET NOTIFICATIONS
 // =====================================
 
+// Lightweight check the bell polls, so it only shows up when something new arrives.
+router.get("/unread-count", async (req, res) => {
+  try {
+    const { rows } = await db.query(
+      `SELECT COUNT(*)::int AS unread_count
+       FROM notifications
+       WHERE user_id = $1 AND is_read = FALSE`,
+      [req.user.id]
+    );
+    res.json({ unread_count: rows[0]?.unread_count || 0 });
+  } catch (error) {
+    console.error("Could not count notifications:", error.message);
+    res.status(500).json({ error: "Could not load notifications." });
+  }
+});
+
 router.get("/", async (req, res) => {
   try {
     const { rows } = await db.query(

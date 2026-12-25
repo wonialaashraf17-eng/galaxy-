@@ -193,6 +193,11 @@ form button[type="submit"] { margin-top: 16px; }
   transform: translateX(0);
 }
 
+/* The closed drawer sits just off-screen; without this its shadow darkens the left edge of every page. */
+.galaxy-drawer:not(.open) {
+  box-shadow: none;
+}
+
 .galaxy-drawer-header {
   display: flex;
   align-items: center;

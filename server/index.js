@@ -66,6 +66,7 @@ app.use(
   require("./routes/video-bookmarks")
 );
 app.use("/api/payments", payments.router);
+app.use("/api/business/posts", require("./business-posts").router);
 app.use("/api/business", require("./business").router);
 app.use(express.static(path.join(__dirname, "../public")));
 
