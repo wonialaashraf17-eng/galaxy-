@@ -51,6 +51,8 @@ app.use((req, res, next) => {
 app.use(helmet({ contentSecurityPolicy: false }));
 app.post("/api/payments/webhook", express.raw({ type: "application/json" }), payments.webhookHandler);
 app.use(express.json({ limit: "1mb" }));
+// Galaxy Control Center administrator API
+app.use("/api/admin", require("./routes/admin"));
 app.use(
   '/api/notifications',
   notificationsRoutes
