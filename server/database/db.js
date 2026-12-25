@@ -6,6 +6,18 @@ const connectionString = rawConnectionString
   .trim()
   .replace(/^(['"])(.*)\1$/, "$2")
   .trim();
+try {
+  const parsed = new URL(connectionString);
+
+  console.log("Galaxy database diagnostic:", {
+    protocol: parsed.protocol,
+    hostname: parsed.hostname,
+    databaseConfigured: Boolean(parsed.pathname),
+    sslConfigured: parsed.searchParams.get("sslmode")
+  });
+} catch {
+  console.error("Galaxy database URL parsing failed.");
+}
 
 if (!connectionString) {
   throw new Error("DATABASE_URL is not configured.");
