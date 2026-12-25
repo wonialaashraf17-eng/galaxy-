@@ -1,0 +1,11 @@
+/* The bell only shows when something new arrives (see notifications.js). */
+#notificationBtn[hidden] { display: none !important; }
+#notificationBtn.has-new #notificationCount {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  background: #ff4d6d; color: #fff; font: 700 11px/1 var(--font); box-shadow: 0 0 0 2px rgba(10, 10, 20, .6);
+}
+#notificationBtn.bell-pop { animation: galaxy-bell-pop .6s cubic-bezier(.3, 1.6, .5, 1); }
+#notificationBtn.bell-pop > span:first-child { display: inline-block; animation: galaxy-bell-ring .9s ease-in-out .1s; transform-origin: 50% 10%; }
+@keyframes galaxy-bell-pop { 0% { transform: scale(.4); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes galaxy-bell-ring { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(16deg); } 40% { transform: rotate(-14deg); } 60% { transform: rotate(9deg); } 80% { transform: rotate(-5deg); } }
+@media (prefers-reduced-motion: reduce) { #notificationBtn.bell-pop, #notificationBtn.bell-pop > span:first-child { animation: none; } }

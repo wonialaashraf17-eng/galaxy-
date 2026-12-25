@@ -1,4 +1,4 @@
-const CACHE_NAME = "galaxy-v18";
+const CACHE_NAME = "galaxy-v19";
 const OFFLINE_URL = "/offline.html";
 
 // Core files cached at install so the app opens instantly and works offline.
@@ -12,7 +12,7 @@ const APP_FILES = [
   "/watch-later.html",
 
   // Stylesheets
-  "/styles.css?v=2",
+  "/styles.css?v=3",
   "/back-arrow.css",
   "/video-features.css",
   "/video-feed-tabs.css",
@@ -30,9 +30,11 @@ const APP_FILES = [
   "/pwa.css?v=1",
   "/video-buttons.css?v=1",
   "/discover.css?v=2",
+  "/discover-posts.css?v=1",
   "/video-home.css?v=1",
   "/scroll-performance.css?v=1",
   "/galaxy-settings.css?v=1",
+  "/notification-bell.css?v=1",
 
   // Application scripts
   "/socket.io/socket.io.js",
@@ -45,9 +47,9 @@ const APP_FILES = [
   "/videos.js?v=6",
   "/community.js?v=4",
   "/profile-page.js?v=7",
-  "/discover.js?v=2",
+  "/discover.js?v=3",
   "/video-playback.js?v=3",
-  "/notifications.js?v=3",
+  "/notifications.js?v=4",
   "/watch-later.js?v=2",
   "/presence.js?v=1",
   "/pwa.js?v=2"
@@ -217,6 +219,10 @@ self.addEventListener("push", (event) => {
         title,
         options
       );
+
+      // Tell open Galaxy tabs, so the bell appears straight away.
+      const openTabs = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      openTabs.forEach((tab) => tab.postMessage({ type: "galaxy:notification" }));
     })()
   );
 });
