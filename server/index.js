@@ -19,7 +19,7 @@ const notificationsRoutes =
 const GALAXY_ALLOWED_ORIGINS = [
   "https://localhost",
   "capacitor://localhost",
-  "https://galaxy-i262.onrender.com"
+  "https://galaxy-i262.onrender.com",
   "https://galaxy-admin-dashboard.netlify.app"
 ];
 
