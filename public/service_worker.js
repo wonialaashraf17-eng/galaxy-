@@ -1,4 +1,4 @@
-const CACHE_NAME = "galaxy-v17";
+const CACHE_NAME = "galaxy-v18";
 const OFFLINE_URL = "/offline.html";
 
 // Core files cached at install so the app opens instantly and works offline.
@@ -26,12 +26,13 @@ const APP_FILES = [
   "/presence.css?v=1",
   "/galaxy-chat-space-sm.webp",
   "/responsive.css?v=2",
-  "/watch-later.css",
+  "/watch-later.css?v=2",
   "/pwa.css?v=1",
   "/video-buttons.css?v=1",
   "/discover.css?v=2",
   "/video-home.css?v=1",
   "/scroll-performance.css?v=1",
+  "/galaxy-settings.css?v=1",
 
   // Application scripts
   "/socket.io/socket.io.js",
@@ -39,14 +40,15 @@ const APP_FILES = [
   "/drawer.js?v=4",
   "/chat-stability.js?v=6",
   "/chat-features.js?v=1",
-  "/video-personalization.js?v=6",
-  "/videos.js?v=5",
+  "/galaxy-settings.js?v=1",
+  "/video-personalization.js?v=7",
+  "/videos.js?v=6",
   "/community.js?v=4",
-  "/profile-page.js?v=6",
+  "/profile-page.js?v=7",
   "/discover.js?v=2",
   "/video-playback.js?v=3",
   "/notifications.js?v=3",
-  "/watch-later.js",
+  "/watch-later.js?v=2",
   "/presence.js?v=1",
   "/pwa.js?v=2"
 ];

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#10091e">
+  <meta name="theme-color" content="#08070f">
   <title>Watch Later | Galaxy</title>
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/icon-192.png" type="image/png">
@@ -12,18 +12,40 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Galaxy">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <link rel="stylesheet" href="/watch-later.css">
-  <script src="/watch-later.js" defer></script>
+  <link rel="stylesheet" href="/watch-later.css?v=2">
+  <script src="/watch-later.js?v=2" defer></script>
 </head>
 <body>
-  <main class="page">
-    <header class="topbar">
-      <a class="back" href="/" aria-label="Back to Galaxy">&#8592;</a>
-      <div><span class="eyebrow">GALAXY</span><h1>Watch Later</h1></div>
-      <button type="button" id="reload">Refresh</button>
-    </header>
-    <p id="status" role="status" aria-live="polite">Loading your saved videos…</p>
-    <section id="savedVideos" class="grid" aria-label="Saved videos"></section>
+  <header class="wl-bar" id="bar">
+    <div class="wl-bar-normal">
+      <a class="wl-round" href="/" aria-label="Back to Galaxy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></a>
+      <h2 class="wl-bar-title">Watch later</h2>
+      <div class="wl-bar-actions">
+        <button type="button" class="wl-round" id="zoomOut" aria-label="Smaller thumbnails"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg></button>
+        <button type="button" class="wl-round" id="zoomIn" aria-label="Bigger thumbnails"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/></svg></button>
+        <button type="button" class="wl-text-btn" id="selectBtn">Select</button>
+      </div>
+    </div>
+    <div class="wl-bar-select" hidden>
+      <label class="wl-all"><input type="checkbox" id="selectAll"><span class="wl-check" aria-hidden="true"></span><span>All</span></label>
+      <h2 class="wl-bar-count" id="selectedCount" aria-live="polite">Select videos</h2>
+      <button type="button" class="wl-text-btn" id="cancelSelect">Cancel</button>
+    </div>
+  </header>
+
+  <main class="wl-page" id="page">
+    <div class="wl-hero">
+      <h1>Watch later</h1>
+      <p id="status" role="status" aria-live="polite">Loading your saved videos…</p>
+    </div>
+    <section id="savedVideos" class="wl-groups" aria-label="Saved videos" data-cols="3"></section>
   </main>
+
+  <nav class="wl-actionbar" id="actionBar" hidden aria-label="Selected videos">
+    <button type="button" id="shareSelected"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.5M8.2 13.2l7.6 4.5"/></svg><span>Share</span></button>
+    <button type="button" id="removeSelected" class="danger"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span>Remove</span></button>
+  </nav>
+
+  <div class="wl-toast" id="toast" role="status" aria-live="polite"><span></span><button type="button" hidden>Undo</button></div>
 </body>
 </html>

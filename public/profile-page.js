@@ -43,6 +43,7 @@
     logout: icon('<path d="M10 5H5v14h5M15 8l4 4-4 4M19 12H9"/>'),
     lock: icon('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
     shield: icon('<path d="M12 3 5 6v5c0 4.5 3 8.4 7 10 4-1.6 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/>'),
+    settings: icon('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
     globe: icon('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>')
   };
 
@@ -128,6 +129,7 @@
     window.showScreen = function (...args) {
       document.body.classList.remove("profile-mode");
       closeViewer(true);
+      window.GalaxySettings?.close?.();
       return originalShowScreen.apply(this, args);
     };
   }
@@ -184,6 +186,7 @@
     const actions = p.is_own
       ? `<button type="button" class="primary-button" id="profileVideosBtn">${ICONS.play}<span>Share a video</span></button>
          <button type="button" class="secondary" id="gpEdit">${ICONS.edit}<span>Edit profile</span></button>
+         <button type="button" class="secondary gp-icon-btn" id="gpSettings" aria-label="Settings">${ICONS.settings}</button>
          <button type="button" class="secondary gp-icon-btn" id="gpMore" aria-label="More options" aria-haspopup="menu">${ICONS.more}</button>`
       : `<button type="button" class="${p.is_following ? "secondary" : "primary-button"}" id="gpFollow" aria-pressed="${p.is_following}">${p.is_following ? "Following" : "Follow"}</button>
          <button type="button" class="secondary" id="gpMessage">${ICONS.message}<span>Message</span></button>`;
@@ -239,6 +242,7 @@
       document.getElementById("gpPhoto").addEventListener("click", photoMenu);
       document.getElementById("gpEdit").addEventListener("click", editSheet);
       document.getElementById("gpMore").addEventListener("click", moreMenu);
+      document.getElementById("gpSettings").addEventListener("click", openSettings);
       ["gpFile", "gpCamera"].forEach((id) => document.getElementById(id).addEventListener("change", (e) => {
         const file = e.target.files?.[0];
         e.target.value = "";
@@ -368,6 +372,7 @@
   function moreMenu() {
     sheet("More", `
       <div class="gp-menu">
+        <button type="button" data-act="settings">${ICONS.settings}<span>Settings</span></button>
         <button type="button" data-act="privacy">${ICONS.shield}<span>Privacy</span></button>
         <button type="button" data-act="watch">${ICONS.bookmark}<span>Watch later</span></button>
         <button type="button" data-act="saved">${ICONS.bookmark}<span>Saved businesses</span></button>
@@ -377,13 +382,29 @@
         <button type="button" data-act="logout" class="danger">${ICONS.logout}<span>Log out</span></button>
       </div>`, (body, close) => {
       const on = (act, fn) => body.querySelector(`[data-act="${act}"]`).addEventListener("click", () => { close(); fn(); });
+      on("settings", openSettings);
       on("privacy", privacySheet);
       on("watch", () => { window.location.href = "/watch-later.html"; });
       on("saved", () => window.GalaxyDiscover?.openSaved?.());
       on("people", () => (typeof window.showCommunity === "function" ? window.showCommunity() : document.getElementById("communityBtn")?.click()));
       on("chats", () => loadChats());
       on("notify", () => typeof enablePushNotifications === "function" && enablePushNotifications());
-      on("logout", async () => { try { await apiRequest("/api/auth/logout", { method: "POST" }); } finally { window.location.reload(); } });
+      on("logout", logOut);
+    });
+  }
+
+  const logOut = async () => { try { await apiRequest("/api/auth/logout", { method: "POST" }); } finally { window.location.reload(); } };
+
+  function openSettings() {
+    if (!window.GalaxySettings) return toast("Settings could not load. Refresh and try again.");
+    window.GalaxySettings.open({
+      actions: {
+        privacy: privacySheet,
+        notify: () => typeof enablePushNotifications === "function" && enablePushNotifications(),
+        watch: () => { window.location.href = "/watch-later.html"; },
+        saved: () => window.GalaxyDiscover?.openSaved?.(),
+        logout: logOut
+      }
     });
   }
 
