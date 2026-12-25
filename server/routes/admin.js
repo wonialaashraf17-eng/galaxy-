@@ -76,6 +76,19 @@ function hashToken(token) {
   return crypto.createHash("sha256").update(token).digest("hex");
 }
 
+function readAdminCookie(req) {
+  const cookies = (req.headers.cookie || "").split(";");
+
+  for (const cookie of cookies) {
+    const [name, ...parts] = cookie.trim().split("=");
+
+    if (name === COOKIE_NAME) {
+      return decodeURIComponent(parts.join("="));
+    }
+  }
+
+  return null;
+}
 async function verifyPassword(password, storedHash) {
   try {
     const parts = storedHash.split("$");
