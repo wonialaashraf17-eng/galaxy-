@@ -502,7 +502,19 @@
   }
 
   // ---------- Header shadow on scroll ----------
-  window.addEventListener("scroll", () => bar.classList.toggle("scrolled", window.scrollY > 56), { passive: true });
+  let headerScrollRaf = 0;
+  let headerScrolled = null;
+  window.addEventListener("scroll", () => {
+    if (headerScrollRaf) return;
+    headerScrollRaf = requestAnimationFrame(() => {
+      headerScrollRaf = 0;
+      const next = window.scrollY > 56;
+      if (next !== headerScrolled) {
+        headerScrolled = next;
+        bar.classList.toggle("scrolled", next);
+      }
+    });
+  }, { passive: true });
 
   // ---------- Load ----------
   async function load() {

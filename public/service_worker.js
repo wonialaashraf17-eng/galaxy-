@@ -1,4 +1,4 @@
-const CACHE_NAME = "galaxy-v21";
+const CACHE_NAME = "galaxy-v22";
 const RUNTIME_CACHE = "galaxy-runtime-v1";
 const MAX_RUNTIME_ENTRIES = 60;
 const OFFLINE_URL = "/offline.html";
@@ -37,32 +37,32 @@ const APP_FILES = [
   "/presence.css?v=1",
   "/galaxy-chat-space-sm.webp",
   "/responsive.css?v=2",
-  "/watch-later.css?v=2",
+  "/watch-later.css?v=3",
   "/pwa.css?v=1",
   "/video-buttons.css?v=1",
   "/discover.css?v=2",
   "/discover-posts.css?v=1",
   "/video-home.css?v=1",
-  "/scroll-performance.css?v=1",
   "/galaxy-settings.css?v=1",
   "/notification-bell.css?v=1",
+  "/scroll-performance.css?v=2",
 
   // Application scripts
   "/socket.io/socket.io.js",
   "/app.js?v=6",
   "/drawer.js?v=4",
-  "/chat-stability.js?v=6",
+  "/chat-stability.js?v=7",
   "/chat-features.js?v=2",
   "/chat-voice-notes.js?v=1",
   "/galaxy-settings.js?v=3",
   "/video-personalization.js?v=7",
-  "/videos.js?v=6",
+  "/videos.js?v=7",
   "/community.js?v=4",
   "/profile-page.js?v=7",
   "/discover.js?v=3",
   "/video-playback.js?v=3",
   "/notifications.js?v=5",
-  "/watch-later.js?v=2",
+  "/watch-later.js?v=3",
   "/presence.js?v=1",
   "/pwa.js?v=4"
 ];

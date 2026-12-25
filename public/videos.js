@@ -84,18 +84,24 @@
   function updateLoadWindow(activeCard) {
     const cards = feedCards();
     const active = Math.max(0, cards.indexOf(activeCard));
+    const saveData = Boolean(window.GalaxyDataSaver?.isOn?.());
     cards.forEach((card, index) => {
       const video = card.querySelector("video");
       if (!video) return;
       const distance = index - active;
       const near = Math.abs(distance) <= KEEP_RANGE;
-      const source = video.getAttribute("src") || video.dataset.galaxySrc || "";
-      if (!video.dataset.galaxySrc && source) video.dataset.galaxySrc = source;
+      const rawSource = video.getAttribute("src") || video.dataset.galaxySrc || "";
+      if (!video.dataset.galaxySrc && rawSource) video.dataset.galaxySrc = rawSource;
+      const desiredSrc = video.dataset.galaxySrc
+        ? (window.GalaxyDataSaver?.transformVideoUrl?.(video.dataset.galaxySrc) || video.dataset.galaxySrc)
+        : "";
 
       if (near) {
-        if (!video.getAttribute("src") && video.dataset.galaxySrc) video.setAttribute("src", video.dataset.galaxySrc);
+        if (desiredSrc && video.getAttribute("src") !== desiredSrc) video.setAttribute("src", desiredSrc);
         if (!video.poster && video.dataset.galaxyPoster) video.poster = video.dataset.galaxyPoster;
-        video.preload = distance >= 0 && distance <= AHEAD_FULL ? "auto" : (Math.abs(distance) <= 1 ? "metadata" : "none");
+        video.preload = (!saveData && distance >= 0 && distance <= AHEAD_FULL)
+          ? "auto"
+          : (Math.abs(distance) <= 1 ? "metadata" : "none");
       } else if (video.getAttribute("src") && video !== activeVideo) {
         // Far away: free the decoder and stop any download.
         video.pause();

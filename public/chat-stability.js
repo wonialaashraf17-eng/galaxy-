@@ -864,10 +864,22 @@
       sendText(activeId, clientMessageId).finally(() => input.focus());
     });
 
-    document.getElementById("waMessageList")?.addEventListener("scroll", (event) => {
-      const list = event.currentTarget;
-      list.dataset.userScrolled = String(list.scrollHeight - list.scrollTop - list.clientHeight > 120);
-    });
+    const waList = document.getElementById("waMessageList");
+    if (waList) {
+      let scrollRaf = 0;
+      let lastUserScrolled = null;
+      waList.addEventListener("scroll", () => {
+        if (scrollRaf) return;
+        scrollRaf = requestAnimationFrame(() => {
+          scrollRaf = 0;
+          const userScrolled = waList.scrollHeight - waList.scrollTop - waList.clientHeight > 120;
+          if (userScrolled !== lastUserScrolled) {
+            lastUserScrolled = userScrolled;
+            waList.dataset.userScrolled = String(userScrolled);
+          }
+        });
+      }, { passive: true });
+    }
 
     document.getElementById("waMobileBack")?.addEventListener("click", () => {
       document.querySelector(".wa-chat-shell")?.classList.remove("has-conversation");

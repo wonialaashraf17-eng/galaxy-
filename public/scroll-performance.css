@@ -1,32 +1,54 @@
 /* GALAXY SCROLL PERFORMANCE
-   Loaded last. Keeps the look but removes the work that makes phones stutter:
-   - Frosted-glass blur over a playing video or a scrolling chat has to be
-     recalculated every frame. Over moving content we use a slightly darker
-     solid tint instead, which looks almost the same and costs nothing.
-   - Off-screen chat bubbles, profile tiles and Discover cards skip layout and
-     painting until they are about to scroll into view. */
+   Loaded LAST so it always wins the cascade. Keeps the visual look while
+   removing the GPU/CPU work that makes phones stutter during scrolling:
+   - Frosted-glass backdrop-filter blurs over playing video, animated starfields,
+     or scrolling feeds force the GPU to re-blur every frame. We use rich
+     matching solid translucent tints instead.
+   - Off-screen rows, chat bubbles, Discover posts, and video tiles use
+     content-visibility: auto to skip layout & paint until near the viewport.
+   - Passive scroll containers isolate repaints with contain: layout paint style. */
+
+/* ---------- Global topbar & drawers ---------- */
+.topbar {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background: rgba(9, 9, 18, 0.92);
+}
+
+.gs-scroll,
+.galaxy-drawer,
+.galaxy-drawer-chats {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
 
 /* ---------- Video feed ---------- */
 body.video-mode #videoFeed {
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+  will-change: scroll-position;
 }
-body.video-mode #videoFeed .video-card {
+body.video-mode #videoFeed .video-card,
+body.video-mode #videoFeed [data-personalized-video] {
   contain: layout paint style;
   transform: translateZ(0);
+  backface-visibility: hidden;
 }
 body.video-mode #videoFeed .video-card video {
   background: #05050b;
 }
 
-/* No live blur on buttons that sit over a playing video. */
+/* No live blur on any control floating over a playing video. */
 body.video-mode #videoFeed .video-action,
 body.video-mode #videoFeed .video-follow-button,
 body.video-mode #videoFeed .video-top-label,
 body.video-mode .galaxy-circle-btn,
 body.video-mode .galaxy-share-btn,
 body.video-mode .galaxy-home-pill,
+body.video-mode .topbar .galaxy-menu-btn,
+body.video-mode .topbar #notificationBtn,
 body.video-mode .video-feed-tabs,
+body.video-mode .galaxy-video-navigation button,
 body.video-mode .welcome > #backBtn.back-arrow {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
@@ -34,11 +56,16 @@ body.video-mode .welcome > #backBtn.back-arrow {
 body.video-mode #videoFeed .video-action,
 body.video-mode .galaxy-circle-btn,
 body.video-mode .galaxy-share-btn,
-body.video-mode .galaxy-home-pill {
-  background-color: rgba(12, 10, 20, 0.62);
+body.video-mode .galaxy-home-pill,
+body.video-mode .topbar .galaxy-menu-btn,
+body.video-mode .topbar #notificationBtn {
+  background-color: rgba(12, 10, 20, 0.72);
 }
-body.video-mode .video-feed-tabs { background: rgba(8, 7, 13, 0.82) !important; }
+body.video-mode .video-feed-tabs { background: rgba(8, 7, 13, 0.86) !important; }
 body.video-mode .galaxy-video-menu { background: rgba(18, 14, 28, 0.97) !important; }
+body.video-mode .topbar {
+  background: linear-gradient(180deg, rgba(5, 5, 11, 0.76), rgba(5, 5, 11, 0));
+}
 
 /* ---------- Chats ---------- */
 .wa-conversation-list,
@@ -47,16 +74,39 @@ body.video-mode .galaxy-video-menu { background: rgba(18, 14, 28, 0.97) !importa
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   scroll-behavior: auto;
+  contain: layout paint style;
+  will-change: scroll-position;
 }
 
-/* Bubbles: solid glass tint instead of blurring the moving starfield behind each one. */
+/* Remove expensive live blur over the animated starfield & scrolling messages. */
+.wa-sidebar-header,
+.wa-thread-header,
+.wa-composer-dock .wa-composer,
+.wa-empty-thread,
+.wa-welcome,
+.wa-attach-menu,
 .wa-message {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  background-color: rgba(18, 18, 52, 0.86);
+}
+.wa-sidebar-header,
+.wa-thread-header {
+  background-color: rgba(10, 9, 32, 0.92);
+}
+.wa-composer-dock .wa-composer {
+  background-color: rgba(10, 9, 32, 0.92);
+}
+.wa-message {
+  background-color: rgba(18, 18, 52, 0.88);
   box-shadow: 0 3px 12px rgba(2, 2, 12, 0.3);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
 }
 .wa-message.own { box-shadow: 0 3px 14px rgba(166, 63, 214, 0.28); }
+.wa-empty-thread,
+.wa-welcome {
+  background-color: rgba(10, 9, 32, 0.84);
+}
 
 /* Skip off-screen chat rows until they come into view (rows have a fixed height). */
 .wa-conversation-list > * {
@@ -65,12 +115,36 @@ body.video-mode .galaxy-video-menu { background: rgba(18, 14, 28, 0.97) !importa
 }
 
 /* The twinkling stars animate on their own layer so they never repaint the thread. */
-.wa-thread-panel::before { will-change: opacity; }
+.wa-thread-panel::before {
+  will-change: opacity;
+  transform: translateZ(0);
+}
 
-/* ---------- Discover ---------- */
+/* ---------- Discover & Business Posts ---------- */
+.gd-promoted {
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  will-change: scroll-position;
+}
 .gd-list > *,
 .gd-card {
   content-visibility: auto;
   contain-intrinsic-size: auto 170px;
 }
-.gd-promo-play { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(9, 9, 18, 0.72); }
+.gd-post {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 380px;
+}
+.gd-promo-play,
+.gd-post-play,
+.gd-back {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background-color: rgba(9, 9, 18, 0.78);
+}
+
+/* ---------- Profile video grid ---------- */
+.gp-tile {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 160px;
+}
