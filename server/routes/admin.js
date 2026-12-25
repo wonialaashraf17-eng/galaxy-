@@ -230,7 +230,7 @@ router.post(
 // Check the current administrator session.
 router.get("/auth/me", async (req, res) => {
   try {
-    const token = req.cookies?.[COOKIE_NAME];
+    const token = readAdminCookie(req);
 
     if (!token) {
       return res.json({ authenticated: false });
@@ -280,7 +280,7 @@ router.get("/auth/me", async (req, res) => {
 // Administrator logout.
 router.post("/auth/logout", requireAllowedOrigin, async (req, res) => {
   try {
-    const token = req.cookies?.[COOKIE_NAME];
+    const token = readAdminCookie(req);
 
     if (token) {
       await db.query(
