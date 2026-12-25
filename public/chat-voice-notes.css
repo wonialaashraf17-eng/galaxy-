@@ -1,0 +1,72 @@
+/* Galaxy voice note recorder controls inside the chat composer */
+.wa-voice-btn {
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  background: rgba(167, 139, 250, 0.16);
+  color: #e9d5ff;
+  font-size: 16px;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+.wa-voice-btn:hover {
+  background: rgba(167, 139, 250, 0.28);
+}
+.wa-voice-btn:active {
+  transform: scale(0.94);
+}
+.wa-voice-btn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.wa-voice-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  border-radius: 999px;
+  background: rgba(239, 68, 68, 0.16);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  color: #fee2e2;
+  font: 500 13px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.wa-voice-bar[hidden] { display: none; }
+.wa-voice-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ef4444;
+  animation: wa-voice-pulse 1s ease-in-out infinite;
+}
+.wa-voice-timer {
+  font-variant-numeric: tabular-nums;
+  margin-right: auto;
+}
+.wa-voice-action {
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.wa-voice-cancel {
+  background: rgba(255, 255, 255, 0.12);
+  color: #f3f0ff;
+}
+.wa-voice-send {
+  background: linear-gradient(135deg, #7c3aed, #c026d3);
+  color: #fff;
+}
+@keyframes wa-voice-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.85); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wa-voice-dot { animation: none; }
+}

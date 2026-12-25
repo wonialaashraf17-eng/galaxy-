@@ -127,5 +127,79 @@ router.post("/read-all", async (req, res) => {
   }
 });
 
+// =====================================
+// NOTIFICATION PREFERENCES
+// =====================================
+
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+router.get("/preferences", async (req, res) => {
+  try {
+    const result = await db.query(
+      `SELECT messages_enabled, likes_enabled, comments_enabled, follows_enabled,
+              push_enabled, quiet_hours_start, quiet_hours_end
+       FROM notification_preferences
+       WHERE user_id = $1`,
+      [req.user.id]
+    );
+    res.json({
+      preferences: result.rows[0] || {
+        messages_enabled: true,
+        likes_enabled: true,
+        comments_enabled: true,
+        follows_enabled: true,
+        push_enabled: true,
+        quiet_hours_start: null,
+        quiet_hours_end: null
+      }
+    });
+  } catch (error) {
+    console.error("Load notification preferences failed:", error.message);
+    res.status(500).json({ error: "Could not load notification preferences." });
+  }
+});
+
+router.put("/preferences", async (req, res) => {
+  const b = req.body || {};
+  const quietStart = b.quiet_hours_start ? String(b.quiet_hours_start).trim() : null;
+  const quietEnd = b.quiet_hours_end ? String(b.quiet_hours_end).trim() : null;
+  if ((quietStart && !TIME_RE.test(quietStart)) || (quietEnd && !TIME_RE.test(quietEnd))) {
+    return res.status(400).json({ error: "Quiet hours must use HH:MM (24-hour) format." });
+  }
+
+  try {
+    const result = await db.query(
+      `INSERT INTO notification_preferences
+         (user_id, messages_enabled, likes_enabled, comments_enabled, follows_enabled, push_enabled, quiet_hours_start, quiet_hours_end, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
+       ON CONFLICT (user_id) DO UPDATE SET
+         messages_enabled = EXCLUDED.messages_enabled,
+         likes_enabled = EXCLUDED.likes_enabled,
+         comments_enabled = EXCLUDED.comments_enabled,
+         follows_enabled = EXCLUDED.follows_enabled,
+         push_enabled = EXCLUDED.push_enabled,
+         quiet_hours_start = EXCLUDED.quiet_hours_start,
+         quiet_hours_end = EXCLUDED.quiet_hours_end,
+         updated_at = NOW()
+       RETURNING messages_enabled, likes_enabled, comments_enabled, follows_enabled,
+                 push_enabled, quiet_hours_start, quiet_hours_end`,
+      [
+        req.user.id,
+        b.messages_enabled !== false,
+        b.likes_enabled !== false,
+        b.comments_enabled !== false,
+        b.follows_enabled !== false,
+        b.push_enabled !== false,
+        quietStart,
+        quietEnd
+      ]
+    );
+    res.json({ ok: true, preferences: result.rows[0] });
+  } catch (error) {
+    console.error("Save notification preferences failed:", error.message);
+    res.status(500).json({ error: "Could not save notification preferences." });
+  }
+});
+
 module.exports = router;
 

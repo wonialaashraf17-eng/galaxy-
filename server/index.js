@@ -68,9 +68,72 @@ app.use(
   "/api/videos",
   require("./routes/video-bookmarks")
 );
+app.use("/api/payments/mobile-money", require("./routes/mobile-money"));
 app.use("/api/payments", payments.router);
 app.use("/api/business/posts", require("./business-posts").router);
+app.use("/api/business/:businessId/products", require("./routes/business-catalog"));
 app.use("/api/business", require("./business").router);
+app.use("/api/safety", require("./routes/safety"));
+app.use("/api/search", require("./routes/search"));
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+  ));
+}
+
+// Shareable short link with Open Graph preview tags for videos.
+app.get("/v/:id", async (req, res) => {
+  const id = String(req.params.id || "").trim();
+  const baseUrl = (process.env.PUBLIC_APP_URL || "https://galaxy-i262.onrender.com").replace(/\/$/, "");
+  let title = "Watch on Galaxy";
+  let description = "Short videos and real-time chats on Galaxy.";
+  let image = `${baseUrl}/icon-512.png`;
+  try {
+    if (/^[0-9a-f-]{36}$/i.test(id)) {
+      const db = require("./database/db");
+      const result = await db.query(
+        `SELECT v.caption, u.display_name, u.username
+         FROM videos v JOIN users u ON u.id = v.user_id WHERE v.id = $1 LIMIT 1`,
+        [id]
+      );
+      if (result.rows[0]) {
+        const row = result.rows[0];
+        title = `${row.display_name || row.username} on Galaxy`;
+        if (row.caption) description = row.caption.slice(0, 180);
+      }
+    }
+  } catch {}
+  const target = `/?video=${encodeURIComponent(id)}`;
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><meta property="og:type" content="video.other"><meta property="og:title" content="${escapeHtml(title)}"><meta property="og:description" content="${escapeHtml(description)}"><meta property="og:image" content="${escapeHtml(image)}"><meta property="og:url" content="${escapeHtml(`${baseUrl}/v/${id}`)}"><meta name="twitter:card" content="summary"><meta http-equiv="refresh" content="0;url=${escapeHtml(target)}"></head><body><script>location.replace(${JSON.stringify(target)});</script></body></html>`);
+});
+
+// Shareable short link with Open Graph preview tags for Discover businesses.
+app.get("/b/:id", async (req, res) => {
+  const id = String(req.params.id || "").trim();
+  const baseUrl = (process.env.PUBLIC_APP_URL || "https://galaxy-i262.onrender.com").replace(/\/$/, "");
+  let title = "Discover on Galaxy";
+  let description = "Explore local businesses on Galaxy Discover.";
+  const image = `${baseUrl}/icon-512.png`;
+  try {
+    if (/^[0-9a-f-]{36}$/i.test(id)) {
+      const db = require("./database/db");
+      const result = await db.query(
+        `SELECT name, description, city FROM business_profiles WHERE user_id = $1 AND is_listed = TRUE LIMIT 1`,
+        [id]
+      );
+      if (result.rows[0]) {
+        title = `${result.rows[0].name} — Galaxy Discover`;
+        if (result.rows[0].description) description = result.rows[0].description.slice(0, 180);
+      }
+    }
+  } catch {}
+  const target = `/?open=discover&business=${encodeURIComponent(id)}`;
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><meta property="og:type" content="website"><meta property="og:title" content="${escapeHtml(title)}"><meta property="og:description" content="${escapeHtml(description)}"><meta property="og:image" content="${escapeHtml(image)}"><meta property="og:url" content="${escapeHtml(`${baseUrl}/b/${id}`)}"><meta name="twitter:card" content="summary"><meta http-equiv="refresh" content="0;url=${escapeHtml(target)}"></head><body><script>location.replace(${JSON.stringify(target)});</script></body></html>`);
+});
+
 app.use(express.static(path.join(__dirname, "../public"), {
   setHeaders(res, filePath) {
     const base = path.basename(filePath);
@@ -98,8 +161,5 @@ app.get("/api/health/database", async (_req, res) => {
   }
 });
 
-io.on("connection", (socket) => {
-  console.log("Galaxy client connected:", socket.id);
-  socket.on("disconnect", () => console.log("Galaxy client disconnected:", socket.id));
-});
+require("./realtime").attachSocketServer(io);
 server.listen(PORT, "0.0.0.0", () => console.log(`Galaxy is running on port ${PORT}`));

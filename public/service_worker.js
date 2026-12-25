@@ -1,4 +1,4 @@
-const CACHE_NAME = "galaxy-v20";
+const CACHE_NAME = "galaxy-v21";
 const RUNTIME_CACHE = "galaxy-runtime-v1";
 const MAX_RUNTIME_ENTRIES = 60;
 const OFFLINE_URL = "/offline.html";
@@ -18,6 +18,7 @@ const APP_FILES = [
   "/icon-192.png",
   "/icon-512.png",
   "/apple-touch-icon.png",
+  "/badge-96.png",
   "/watch-later.html",
 
   // Stylesheets
@@ -31,6 +32,7 @@ const APP_FILES = [
   "/chat-features.css",
   "/chat-stability.css?v=3",
   "/chat-composer.css?v=2",
+  "/chat-voice-notes.css?v=1",
   "/chat-galaxy-theme.css?v=1",
   "/presence.css?v=1",
   "/galaxy-chat-space-sm.webp",
@@ -50,8 +52,9 @@ const APP_FILES = [
   "/app.js?v=6",
   "/drawer.js?v=4",
   "/chat-stability.js?v=6",
-  "/chat-features.js?v=1",
-  "/galaxy-settings.js?v=2",
+  "/chat-features.js?v=2",
+  "/chat-voice-notes.js?v=1",
+  "/galaxy-settings.js?v=3",
   "/video-personalization.js?v=7",
   "/videos.js?v=6",
   "/community.js?v=4",
@@ -61,7 +64,7 @@ const APP_FILES = [
   "/notifications.js?v=5",
   "/watch-later.js?v=2",
   "/presence.js?v=1",
-  "/pwa.js?v=3"
+  "/pwa.js?v=4"
 ];
 
 function isCacheableResponse(response) {
@@ -250,7 +253,7 @@ self.addEventListener("push", (event) => {
         body: data.body || "You have a new notification.",
 
         icon: "/icon-192.png",
-        badge: "/icon-192.png",
+        badge: "/badge-96.png",
 
         tag: data.tag || "galaxy-notification",
 

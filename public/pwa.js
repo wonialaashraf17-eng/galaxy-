@@ -271,6 +271,36 @@
   async function handleShortcut(targetUrl = window.location.href) {
     const parsed = new URL(targetUrl, window.location.origin);
     const params = parsed.searchParams;
+
+    // Web Share Target (?share=1&title=...&text=...&url=...)
+    if (params.get("share") === "1") {
+      const payload = {
+        title: params.get("title") || "",
+        text: params.get("text") || "",
+        url: params.get("url") || ""
+      };
+      ["share", "title", "text", "url"].forEach((k) => params.delete(k));
+      const clean = window.location.pathname + (params.toString() ? "?" + params : "") + parsed.hash;
+      history.replaceState(history.state, "", clean);
+      window.galaxyIncomingShare = payload;
+      window.dispatchEvent(new CustomEvent("galaxy:incoming-share", { detail: payload }));
+      const combined = [payload.title, payload.text, payload.url].filter(Boolean).join(" ").trim();
+      if (combined) {
+        toast({
+          id: "galaxyShareToast",
+          text: "Ready to share to a Galaxy chat.",
+          actionLabel: "Copy",
+          autoHideMs: 8000,
+          onAction: async (el) => {
+            try { await navigator.clipboard.writeText(combined); } catch {}
+            el.remove();
+          }
+        });
+      }
+      await openShortcutTarget("chats");
+      return;
+    }
+
     const target = params.get("open");
     if (!target || !SHORTCUT_BUTTONS[target]) return;
 

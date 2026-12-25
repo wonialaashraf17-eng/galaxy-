@@ -37,7 +37,11 @@
           const own = message.is_own === true || (currentUser && String(message.sender_id) === String(currentUser.id));
           const attached = message.media_url ? (message.message_type === "image"
             ? `<a class="chat-attachment-image" href="${escape(message.media_url)}" target="_blank" rel="noopener"><img src="${escape(message.media_url)}" alt="${escape(message.content || "Shared image")}" loading="lazy"></a>`
-            : `<a class="chat-attachment-file" href="${escape(message.media_url)}" target="_blank" rel="noopener">📎 ${escape(message.content || "Download file")}</a>`) : "";
+            : message.message_type === "audio"
+              ? `<div class="wa-audio-wrap"><audio src="${escape(message.media_url)}" controls preload="metadata"></audio></div>`
+              : message.message_type === "video"
+                ? `<div class="chat-attachment-video"><video src="${escape(message.media_url)}" controls playsinline preload="metadata"></video></div>`
+                : `<a class="chat-attachment-file" href="${escape(message.media_url)}" target="_blank" rel="noopener">📎 ${escape(message.content || "Download file")}</a>`) : "";
           const pills = (grouped.get(message.id) || []).map((r) => `<button class="chat-reaction ${r.mine ? "mine" : ""}" data-react="${escape(message.id)}" data-emoji="${escape(r.emoji)}" type="button" aria-label="React ${escape(r.emoji)}; ${r.count} reactions">${escape(r.emoji)} <small>${r.count}</small></button>`).join("");
           return `<article class="chat-message ${own ? "own" : ""}" data-message-id="${escape(message.id)}"><strong>${own ? "You" : escape(message.sender_display_name || message.sender_username || "User")}</strong>${attached}<p>${escape(message.content || "")}</p><footer class="chat-message-meta"><time datetime="${escape(message.created_at)}">${formatTime(message.created_at)}</time>${own && receipt.receipt?.read_at && new Date(receipt.receipt.read_at) >= new Date(message.created_at) ? '<span class="chat-read-receipt" title="Read">✓✓</span>' : ""}</footer><div class="chat-reactions">${pills}<button class="chat-add-reaction" type="button" data-open-reactions="${escape(message.id)}" aria-label="Add reaction">＋</button></div></article>`;
         }).join("");

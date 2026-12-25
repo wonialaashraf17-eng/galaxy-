@@ -175,6 +175,124 @@ router.post("/", requireUser, (req, res, next) => {
   }
 });
 
+// Direct-to-Cloudinary signed upload parameters (avoids buffering large videos in server RAM).
+router.post("/upload-signature", requireUser, (_req, res) => {
+  const cloudName = (process.env.CLOUDINARY_CLOUD_NAME || "").trim();
+  const apiKey = (process.env.CLOUDINARY_API_KEY || "").trim();
+  const apiSecret = (process.env.CLOUDINARY_API_SECRET || "").trim();
+  if (!cloudName || !apiKey || !apiSecret) {
+    return res.status(503).json({ error: "Direct uploads are unavailable right now." });
+  }
+
+  const timestamp = Math.floor(Date.now() / 1000);
+  const folder = "galaxy/videos";
+  const signature = cloudinary.utils.api_sign_request({ timestamp, folder }, apiSecret);
+
+  return res.json({
+    cloudName,
+    apiKey,
+    timestamp,
+    folder,
+    signature,
+    uploadUrl: `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/video/upload`
+  });
+});
+
+// Register a video after the browser completes a direct Cloudinary upload.
+router.post("/register", requireUser, async (req, res) => {
+  const rawUrl = String(req.body.video_url || req.body.videoUrl || "").trim();
+  const caption = String(req.body.caption || "").trim();
+  const businessId = req.body.business_id ? String(req.body.business_id).trim() : null;
+  const productId = req.body.product_id ? String(req.body.product_id).trim() : null;
+  const coverUrl = req.body.cover_url ? String(req.body.cover_url).trim() : null;
+
+  if (caption.length > 500) {
+    return res.status(400).json({ error: "Caption must be 500 characters or fewer." });
+  }
+
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(rawUrl);
+  } catch {
+    return res.status(400).json({ error: "Invalid video URL." });
+  }
+  if (parsedUrl.protocol !== "https:" || !parsedUrl.hostname.endsWith("cloudinary.com")) {
+    return res.status(400).json({ error: "Only Cloudinary HTTPS video URLs are accepted." });
+  }
+  if (coverUrl) {
+    try {
+      const cUrl = new URL(coverUrl);
+      if (cUrl.protocol !== "https:") return res.status(400).json({ error: "Invalid cover URL." });
+    } catch {
+      return res.status(400).json({ error: "Invalid cover URL." });
+    }
+  }
+  if (businessId && !validId(businessId)) return res.status(400).json({ error: "Invalid business ID." });
+  if (productId && !validId(productId)) return res.status(400).json({ error: "Invalid product ID." });
+
+  const hashtags = [...new Set((caption.match(/#([A-Za-z0-9_]{2,40})/g) || []).map((t) => t.slice(1).toLowerCase()))].slice(0, 15);
+
+  try {
+    const result = await pool.query(
+      `INSERT INTO videos (user_id, video_url, caption, cover_url, hashtags, business_id, product_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING id, user_id, video_url, caption, created_at`,
+      [req.user.id, parsedUrl.href, caption, coverUrl, hashtags, businessId === req.user.id ? businessId : null, productId]
+    );
+    return res.status(201).json({
+      video: {
+        ...result.rows[0],
+        username: req.user.username,
+        display_name: req.user.display_name,
+        like_count: 0,
+        comment_count: 0,
+        liked_by_me: false,
+        is_following: false
+      }
+    });
+  } catch (error) {
+    console.error("Register direct video failed:", error.message);
+    return res.status(500).json({ error: "Could not publish video." });
+  }
+});
+
+// Creator analytics summary for the signed-in user's videos.
+router.get("/insights/me", requireUser, async (req, res) => {
+  try {
+    const [totalsRes, topRes] = await Promise.all([
+      pool.query(
+        `SELECT
+           COUNT(DISTINCT v.id)::int AS video_count,
+           COUNT(DISTINCT l.user_id || ':' || l.video_id)::int AS total_likes,
+           COUNT(DISTINCT c.id)::int AS total_comments,
+           (SELECT COUNT(*)::int FROM user_follows WHERE following_id = $1) AS follower_count
+         FROM videos v
+         LEFT JOIN video_likes l ON l.video_id = v.id
+         LEFT JOIN video_comments c ON c.video_id = v.id
+         WHERE v.user_id = $1`,
+        [req.user.id]
+      ),
+      pool.query(
+        `SELECT v.id, v.caption, v.created_at,
+                COUNT(DISTINCT l.user_id)::int AS like_count,
+                COUNT(DISTINCT c.id)::int AS comment_count
+         FROM videos v
+         LEFT JOIN video_likes l ON l.video_id = v.id
+         LEFT JOIN video_comments c ON c.video_id = v.id
+         WHERE v.user_id = $1
+         GROUP BY v.id
+         ORDER BY (COUNT(DISTINCT l.user_id) * 2 + COUNT(DISTINCT c.id)) DESC, v.created_at DESC
+         LIMIT 10`,
+        [req.user.id]
+      )
+    ]);
+    return res.json({ totals: totalsRes.rows[0], top_videos: topRes.rows });
+  } catch (error) {
+    console.error("Creator insights failed:", error.message);
+    return res.status(500).json({ error: "Could not load creator insights." });
+  }
+});
+
 
 router.post("/:id/like", requireUser, async (req, res) => {
   if (!validId(req.params.id)) {

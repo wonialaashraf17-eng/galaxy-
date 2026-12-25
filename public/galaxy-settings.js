@@ -10,8 +10,12 @@
 (function () {
   "use strict";
 
-  const KEYS = { feedDirection: "galaxy.feed.direction", autoAdvance: "galaxy.feed.autoAdvance" };
-  const DEFAULTS = { feedDirection: "horizontal", autoAdvance: false };
+  const KEYS = {
+    feedDirection: "galaxy.feed.direction",
+    autoAdvance: "galaxy.feed.autoAdvance",
+    dataSaver: "galaxy.feed.dataSaver"
+  };
+  const DEFAULTS = { feedDirection: "horizontal", autoAdvance: false, dataSaver: false };
   const listeners = new Set();
 
   function read(key) {
@@ -19,6 +23,7 @@
     try { raw = localStorage.getItem(KEYS[key]); } catch { /* private mode */ }
     if (key === "feedDirection") return raw === "vertical" ? "vertical" : DEFAULTS.feedDirection;
     if (key === "autoAdvance") return raw === null ? DEFAULTS.autoAdvance : raw === "on";
+    if (key === "dataSaver") return raw === null ? DEFAULTS.dataSaver : raw === "on";
     return undefined;
   }
 
@@ -26,13 +31,28 @@
     document.documentElement.classList.toggle("feed-vertical", direction === "vertical");
   }
 
+  function applyDataSaver(enabled) {
+    document.documentElement.classList.toggle("data-saver", Boolean(enabled));
+  }
+
+  function transformVideoUrl(url) {
+    if (!url || !read("dataSaver")) return url;
+    return String(url).replace(
+      /^(https:\/\/res\.cloudinary\.com\/[^/]+\/video\/upload\/)(?!.*q_auto)/,
+      "$1f_auto,q_auto:eco,w_720/"
+    );
+  }
+
   function get(key) { return read(key); }
 
   function set(key, value) {
     if (!(key in KEYS)) return;
-    const stored = key === "autoAdvance" ? (value ? "on" : "off") : (value === "vertical" ? "vertical" : "horizontal");
+    const stored = (key === "autoAdvance" || key === "dataSaver")
+      ? (value ? "on" : "off")
+      : (value === "vertical" ? "vertical" : "horizontal");
     try { localStorage.setItem(KEYS[key], stored); } catch { /* private mode */ }
     if (key === "feedDirection") applyDirection(stored);
+    if (key === "dataSaver") applyDataSaver(stored === "on");
     const current = read(key);
     listeners.forEach((fn) => { try { fn(key, current); } catch (error) { console.error(error); } });
   }
@@ -40,11 +60,17 @@
   function on(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
   applyDirection(read("feedDirection"));
+  applyDataSaver(read("dataSaver"));
+  window.GalaxyDataSaver = {
+    isOn: () => read("dataSaver"),
+    transformVideoUrl
+  };
   // Another tab changed a setting.
   window.addEventListener("storage", (event) => {
     const key = Object.keys(KEYS).find((k) => KEYS[k] === event.key);
     if (!key) return;
     if (key === "feedDirection") applyDirection(read(key));
+    if (key === "dataSaver") applyDataSaver(read(key));
     listeners.forEach((fn) => fn(key, read(key)));
   });
 
@@ -126,6 +152,8 @@
             ${switchRow("gsAuto", ICONS.next, "Auto-scroll", "When a video ends, go to the next one.", read("autoAdvance"))}
             <div class="gs-divider"></div>
             ${switchRow("gsSound", ICONS.sound, "Play with sound", "Videos start with sound on.", soundIsOn())}
+            <div class="gs-divider"></div>
+            ${switchRow("gsDataSaver", ICONS.right, "Data saver", "Use smaller video quality on mobile data.", read("dataSaver"))}
           </div>
         </section>
 
@@ -167,6 +195,10 @@
       if (soundIsOn() !== e.target.checked) window.galaxyFeedSound?.toggle?.();
       e.target.checked = soundIsOn();
       say(e.target.checked ? "Sound on" : "Sound off");
+    });
+    page.querySelector("#gsDataSaver").addEventListener("change", (e) => {
+      set("dataSaver", e.target.checked);
+      say(e.target.checked ? "Data saver on" : "Data saver off");
     });
     page.querySelectorAll("[data-act]").forEach((button) => button.addEventListener("click", () => {
       const act = button.dataset.act;
