@@ -1,5 +1,14 @@
-const CACHE_NAME = "galaxy-v19";
+const CACHE_NAME = "galaxy-v20";
+const RUNTIME_CACHE = "galaxy-runtime-v1";
+const MAX_RUNTIME_ENTRIES = 60;
 const OFFLINE_URL = "/offline.html";
+
+// Minimum files required for the app shell and offline fallback to work reliably.
+const CRITICAL_FILES = [
+  "/",
+  OFFLINE_URL,
+  "/manifest.json"
+];
 
 // Core files cached at install so the app opens instantly and works offline.
 const APP_FILES = [
@@ -38,32 +47,65 @@ const APP_FILES = [
 
   // Application scripts
   "/socket.io/socket.io.js",
-  "/app.js?v=5",
+  "/app.js?v=6",
   "/drawer.js?v=4",
   "/chat-stability.js?v=6",
   "/chat-features.js?v=1",
-  "/galaxy-settings.js?v=1",
+  "/galaxy-settings.js?v=2",
   "/video-personalization.js?v=7",
   "/videos.js?v=6",
   "/community.js?v=4",
   "/profile-page.js?v=7",
   "/discover.js?v=3",
   "/video-playback.js?v=3",
-  "/notifications.js?v=4",
+  "/notifications.js?v=5",
   "/watch-later.js?v=2",
   "/presence.js?v=1",
-  "/pwa.js?v=2"
+  "/pwa.js?v=3"
 ];
+
+function isCacheableResponse(response) {
+  if (!response || !response.ok || response.type !== "basic" || response.redirected) {
+    return false;
+  }
+  const cacheControl = response.headers.get("Cache-Control") || "";
+  return !/\b(?:no-store|private)\b/i.test(cacheControl);
+}
+
+async function trimCache(cacheName, maxEntries) {
+  const cache = await caches.open(cacheName);
+  const keys = await cache.keys();
+  const excess = keys.length - maxEntries;
+  if (excess <= 0) return;
+  await Promise.all(keys.slice(0, excess).map((key) => cache.delete(key)));
+}
+
+function getNavigationCacheKey(url) {
+  return new Request(`${url.origin}${url.pathname}`, { method: "GET" });
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE_NAME);
 
-      await Promise.allSettled(
-        APP_FILES.map(async (file) => {
+      // Fail installation if core shell/offline files cannot be cached.
+      await Promise.all(
+        CRITICAL_FILES.map(async (file) => {
           const response = await fetch(file, { cache: "no-store" });
-          if (response.ok) await cache.put(file, response);
+          if (!response.ok) {
+            throw new Error(`Failed to precache critical file: ${file} (${response.status})`);
+          }
+          await cache.put(file, response);
+        })
+      );
+
+      // Cache the remaining assets best-effort so one missing file never blocks updates.
+      const remaining = APP_FILES.filter((file) => !CRITICAL_FILES.includes(file));
+      await Promise.allSettled(
+        remaining.map(async (file) => {
+          const response = await fetch(file, { cache: "no-store" });
+          if (response.ok && !response.redirected) await cache.put(file, response);
         })
       );
 
@@ -86,10 +128,11 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       const keys = await caches.keys();
+      const keep = new Set([CACHE_NAME, RUNTIME_CACHE]);
 
       await Promise.all(
         keys
-          .filter((key) => key.startsWith("galaxy-") && key !== CACHE_NAME)
+          .filter((key) => key.startsWith("galaxy-") && !keep.has(key))
           .map((key) => caches.delete(key))
       );
 
@@ -109,6 +152,7 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (request.method !== "GET") return;
   if (url.pathname.startsWith("/api/")) return;
+  if (url.pathname === "/service_worker.js") return;
   if (request.headers.has("range")) return;
 
   // Never cache Socket.IO's live connection (polling/websocket); only its client script.
@@ -118,18 +162,20 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     event.respondWith(
       (async () => {
+        const navKey = getNavigationCacheKey(url);
         try {
           const preloaded = await event.preloadResponse;
           const response = preloaded || await fetch(request);
 
-          if (response.ok) {
+          if (isCacheableResponse(response)) {
             const cache = await caches.open(CACHE_NAME);
-            await cache.put(request, response.clone());
+            await cache.put(navKey, response.clone());
           }
 
           return response;
         } catch {
           return (
+            await caches.match(navKey) ||
             await caches.match(request, { ignoreSearch: true }) ||
             await caches.match(OFFLINE_URL) ||
             new Response("You are offline. Please reconnect.", {
@@ -142,15 +188,24 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Static files: serve from cache instantly, refresh the cache in the background.
+  // Static files: serve from cache instantly, refresh in the background.
   event.respondWith(
     (async () => {
-      const cache = await caches.open(CACHE_NAME);
-      const cached = await cache.match(request);
+      const appCache = await caches.open(CACHE_NAME);
+      const cachedInApp = await appCache.match(request);
+      const runtimeCache = await caches.open(RUNTIME_CACHE);
+      const cached = cachedInApp || await runtimeCache.match(request);
 
       const network = fetch(request)
         .then(async (response) => {
-          if (response.ok) await cache.put(request, response.clone());
+          if (isCacheableResponse(response)) {
+            if (cachedInApp) {
+              await appCache.put(request, response.clone());
+            } else {
+              await runtimeCache.put(request, response.clone());
+              await trimCache(RUNTIME_CACHE, MAX_RUNTIME_ENTRIES);
+            }
+          }
           return response;
         })
         .catch(() => null);
@@ -220,6 +275,14 @@ self.addEventListener("push", (event) => {
         options
       );
 
+      // Keep the home-screen app badge in sync when the server includes an unread count.
+      if (typeof data.unreadCount === "number" && typeof self.registration.setAppBadge === "function") {
+        try {
+          if (data.unreadCount > 0) await self.registration.setAppBadge(data.unreadCount);
+          else if (typeof self.registration.clearAppBadge === "function") await self.registration.clearAppBadge();
+        } catch {}
+      }
+
       // Tell open Galaxy tabs, so the bell appears straight away.
       const openTabs = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       openTabs.forEach((tab) => tab.postMessage({ type: "galaxy:notification" }));
@@ -254,13 +317,52 @@ self.addEventListener("notificationclick", (event) => {
         includeUncontrolled: true
       });
 
-      for (const client of clientsList) {
-        if (
-          new URL(client.url).origin === self.location.origin
-        ) {
-          await client.navigate(targetUrl.href);
-          return client.focus();
+      const sameOriginClients = clientsList.filter((client) => {
+        try {
+          return new URL(client.url).origin === self.location.origin;
+        } catch {
+          return false;
         }
+      });
+
+      // Prefer a tab already on the target page to avoid reloading active chats/videos.
+      const exactMatch = sameOriginClients.find((client) => client.url === targetUrl.href);
+      if (exactMatch) {
+        exactMatch.postMessage({
+          type: "galaxy:notification-click",
+          url: targetUrl.href,
+          data: notificationData
+        });
+        return exactMatch.focus();
+      }
+
+      const rootClient = sameOriginClients.find((client) => {
+        try {
+          return new URL(client.url).pathname === "/";
+        } catch {
+          return false;
+        }
+      });
+
+      // Route home-screen style ?open= targets inside the already-open SPA tab.
+      const openParam = targetUrl.pathname === "/" ? targetUrl.searchParams.get("open") : null;
+      if (rootClient && openParam) {
+        rootClient.postMessage({
+          type: "galaxy:open-shortcut",
+          target: openParam
+        });
+        return rootClient.focus();
+      }
+
+      const existing = rootClient || sameOriginClients[0];
+      if (existing) {
+        if (typeof existing.navigate === "function") {
+          try {
+            const navigated = await existing.navigate(targetUrl.href);
+            return (navigated || existing).focus();
+          } catch {}
+        }
+        return existing.focus();
       }
 
       return self.clients.openWindow(targetUrl.href);
@@ -269,4 +371,3 @@ self.addEventListener("notificationclick", (event) => {
 });
 
 console.log("Galaxy Push Notifications V2 loaded.");
-

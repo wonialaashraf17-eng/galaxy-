@@ -201,6 +201,7 @@ function setBellCount(value) {
 
   // Keep it on screen while the panel is open, even after everything is read.
   btn.hidden = next === 0 && (!panel || panel.hidden);
+  window.GalaxyPWA?.setAppBadge?.(next);
 
   if (grew) {
     btn.classList.remove("bell-pop");
@@ -213,7 +214,10 @@ async function markNotificationsSeen() {
   if (!galaxyBellCount) return;
   try {
     const response = await fetch(notificationsApi("/api/notifications/read-all"), { method: "POST", credentials: "include" });
-    if (response.ok) galaxyBellCount = 0;
+    if (response.ok) {
+      galaxyBellCount = 0;
+      window.GalaxyPWA?.setAppBadge?.(0);
+    }
   } catch {}
 }
 

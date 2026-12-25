@@ -71,7 +71,21 @@ app.use(
 app.use("/api/payments", payments.router);
 app.use("/api/business/posts", require("./business-posts").router);
 app.use("/api/business", require("./business").router);
-app.use(express.static(path.join(__dirname, "../public")));
+app.use(express.static(path.join(__dirname, "../public"), {
+  setHeaders(res, filePath) {
+    const base = path.basename(filePath);
+    if (base === "service_worker.js") {
+      res.setHeader("Cache-Control", "no-cache, must-revalidate");
+      res.setHeader("Service-Worker-Allowed", "/");
+    } else if (base === "manifest.json" || base.endsWith(".html")) {
+      res.setHeader("Cache-Control", "no-cache");
+    } else if (/\.(png|jpg|jpeg|webp|svg|ico|woff2?)$/i.test(base)) {
+      res.setHeader("Cache-Control", "public, max-age=604800");
+    } else if (/\.(js|css)$/i.test(base)) {
+      res.setHeader("Cache-Control", "public, max-age=3600");
+    }
+  }
+}));
 
 app.get("/api/health", (_req, res) => res.json({ ok: true, message: "Galaxy server is running" }));
 app.get("/api/health/database", async (_req, res) => {

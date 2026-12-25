@@ -574,12 +574,16 @@ async function enablePushNotifications() {
 
     showMessage("Registering Galaxy service worker…");
 
-    const registration = await navigator.serviceWorker.register(
-      "/service_worker.js",
-      { updateViaCache: "none" }
-    );
+    const registration =
+      (await window.GalaxyPWA?.register?.()) ||
+      (await navigator.serviceWorker.register(
+        "/service_worker.js",
+        { updateViaCache: "none" }
+      ));
 
-    await registration.update();
+    if (!window.GalaxyPWA?.register) {
+      await registration.update();
+    }
 
     await navigator.serviceWorker.ready;
 

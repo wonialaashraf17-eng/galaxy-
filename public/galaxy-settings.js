@@ -59,6 +59,7 @@
     bell: icon('<path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 21h4"/>'),
     bookmark: icon('<path d="M6 4h12v16l-6-4-6 4z"/>'),
     store: icon('<path d="M4 9h16l-1-4H5zM5 9v10h14V9M9 19v-5h6v5"/>'),
+    download: icon('<path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'),
     logout: icon('<path d="M10 5H5v14h5M15 8l4 4-4 4M19 12H9"/>')
   };
 
@@ -141,6 +142,14 @@
           </div>
         </section>
 
+        ${window.GalaxyPWA?.canInstall?.() ? `
+        <section class="gs-section" aria-labelledby="gsAppTitle">
+          <h3 id="gsAppTitle">App</h3>
+          <div class="gs-card">
+            ${linkRow("install", ICONS.download, "Install Galaxy", "Add Galaxy to your home screen for quick access")}
+          </div>
+        </section>` : ""}
+
         <section class="gs-section">
           <div class="gs-card">${linkRow("logout", ICONS.logout, "Log out", "", "danger")}</div>
         </section>
@@ -160,8 +169,14 @@
       say(e.target.checked ? "Sound on" : "Sound off");
     });
     page.querySelectorAll("[data-act]").forEach((button) => button.addEventListener("click", () => {
-      const fn = actions[button.dataset.act];
-      if (button.dataset.act !== "privacy") close();
+      const act = button.dataset.act;
+      if (act === "install") {
+        close();
+        window.GalaxyPWA?.promptInstall?.();
+        return;
+      }
+      const fn = actions[act];
+      if (act !== "privacy") close();
       fn?.();
     }));
     page.querySelector("[data-close]").addEventListener("click", close);
