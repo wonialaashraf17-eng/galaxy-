@@ -3,7 +3,10 @@
    - Sound is on by default and remembered across visits. Browsers block sound
      until the first tap or key press, so the first video may start silent and
      its sound comes on with the user's first interaction anywhere on the page.
-   - Tap a video to pause or resume. No playback controls or play icon. */
+   - Tap a video to pause or resume. No playback controls or play icon.
+   - Settings → Auto-scroll: when a video ends, the feed moves on to the next
+     one. Settings → Scrolling direction switches between swipe left/right
+     and swipe up/down; the video on screen stays in place when it changes. */
 
 (() => {
   const originalShowVideoFeed = window.showVideoFeed;
@@ -35,6 +38,45 @@
   function feedCards() {
     return currentFeed ? [...currentFeed.querySelectorAll(".video-card, [data-personalized-video]")] : [];
   }
+  const settings = window.GalaxySettings;
+  const autoAdvanceOn = () => Boolean(settings?.get("autoAdvance"));
+  const isVertical = () => settings?.get("feedDirection") === "vertical";
+  const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Bring a card to the start of the feed, along whichever axis it scrolls.
+  function scrollToCard(card, smooth = true) {
+    if (!currentFeed || !card) return;
+    const behavior = smooth && !reduceMotion() ? "smooth" : "auto";
+    if (isVertical()) currentFeed.scrollTo({ top: card.offsetTop, left: 0, behavior });
+    else currentFeed.scrollTo({ left: card.offsetLeft, top: 0, behavior });
+  }
+
+  // Auto-scroll: when the playing video finishes, move to the next one.
+  // The last video in the feed simply plays again.
+  function onVideoEnded(event) {
+    const video = event.currentTarget;
+    if (video !== activeVideo || !autoAdvanceOn()) return;
+    const cards = feedCards().filter((card) => card.querySelector("video"));
+    const index = cards.indexOf(video.closest("[data-personalized-video], .video-card"));
+    const next = index >= 0 ? cards[index + 1] : null;
+    if (next) scrollToCard(next);
+    else { video.currentTime = 0; playVideo(video); }
+  }
+
+  function applyLoop() {
+    const loop = !autoAdvanceOn();
+    currentFeed?.querySelectorAll("video").forEach((video) => { video.loop = loop; });
+  }
+
+  settings?.on((key) => {
+    if (key === "autoAdvance") applyLoop();
+    if (key === "feedDirection" && currentFeed) {
+      // Keep the same video on screen after the layout flips.
+      const card = activeVideo?.closest("[data-personalized-video], .video-card");
+      requestAnimationFrame(() => scrollToCard(card || feedCards()[0], false));
+    }
+  });
+
   function posterFor(url) {
     const m = String(url || "").match(/^(https:\/\/res\.cloudinary\.com\/[^/]+\/video\/upload\/)(.+)\.[a-z0-9]+(\?.*)?$/i);
     return m ? `${m[1]}so_0,w_720,c_limit,q_auto/${m[2]}.jpg` : "";
@@ -102,6 +144,7 @@
       if (other !== video) other.pause();
     });
     video.dataset.userPaused = "";
+    video.loop = !autoAdvanceOn();
     playVideo(video);
 
     // Get the next clip ready so swiping feels instant; release far-away ones.
@@ -187,7 +230,8 @@
           video.removeAttribute("controls");
           video.muted = true; // stays silent until it becomes the active video
           video.playsInline = true;
-          video.loop = true;
+          video.loop = !autoAdvanceOn();
+          video.addEventListener("ended", onVideoEnded);
           video.disablePictureInPicture = true;
           video.setAttribute("controlslist", "nodownload nofullscreen noremoteplayback");
           const poster = posterFor(video.dataset.galaxySrc || video.getAttribute("src"));

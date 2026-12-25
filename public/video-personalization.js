@@ -388,6 +388,7 @@ async function loadFeed(resetScroll = false) {
   if (!feed) return;
 
   const scrollPosition = resetScroll ? 0 : feed.scrollLeft;
+  const scrollTopPosition = resetScroll ? 0 : feed.scrollTop;
 
   feed.querySelectorAll(".video-card").forEach((card) => card.remove());
 
@@ -498,7 +499,7 @@ if (currentUser && navigator.onLine) {
       }
     }
 
-    if (!resetScroll) feed.scrollLeft = scrollPosition;
+    if (!resetScroll) { feed.scrollLeft = scrollPosition; feed.scrollTop = scrollTopPosition; }
 
   } catch (error) {
     if (requestId !== feedRequest) return;

@@ -1,0 +1,118 @@
+/* =========================================================
+   GALAXY SETTINGS — Settings page + vertical feed option
+   ========================================================= */
+
+/* ---------- Settings page ---------- */
+body.gs-open { overflow: hidden; }
+.gs-page {
+  position: fixed; inset: 0; z-index: 990; display: grid; grid-template-rows: auto 1fr;
+  background: radial-gradient(120% 60% at 50% -10%, rgba(124, 77, 255, .18), transparent 60%), var(--bg, #090912);
+  color: var(--text, #f7f5ff); font-family: var(--font, system-ui, sans-serif);
+  opacity: 0; transform: translateX(24px); transition: opacity .2s ease, transform .22s ease;
+}
+.gs-page[hidden] { display: none; }
+.gs-page.open { opacity: 1; transform: none; }
+.gs-page button { -webkit-tap-highlight-color: transparent; }
+.gs-page button:hover { transform: none; }
+
+.gs-top {
+  display: flex; align-items: center; gap: 8px; min-height: 56px;
+  padding: calc(6px + env(safe-area-inset-top)) max(10px, calc((100% - 640px) / 2 - 54px)) 6px;
+  border-bottom: 1px solid transparent; transition: background .2s, border-color .2s;
+}
+.gs-page.scrolled .gs-top { background: rgba(9, 9, 18, .92); border-bottom-color: var(--line, rgba(192,180,255,.15)); }
+.gs-top h2 { margin: 0; font: 700 18px var(--display, inherit); opacity: 0; transition: opacity .2s; }
+.gs-page.scrolled .gs-top h2 { opacity: 1; }
+.gs-back {
+  display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0;
+  border: 0; border-radius: 50%; background: rgba(255,255,255,.06); color: inherit; cursor: pointer;
+}
+.gs-back:active { background: rgba(255,255,255,.12); }
+
+.gs-scroll { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0 16px calc(32px + env(safe-area-inset-bottom)); }
+.gs-scroll > * { width: min(640px, 100%); margin-left: auto; margin-right: auto; }
+.gs-hero { margin-top: 14px; margin-bottom: 22px; font: 700 clamp(30px, 8vw, 40px)/1.1 var(--display, inherit); letter-spacing: -.01em; }
+
+.gs-section + .gs-section { margin-top: 22px; }
+.gs-section h3 { margin: 0 6px 8px; color: #cdb8ff; font: 700 13px var(--font, inherit); letter-spacing: .02em; }
+.gs-card { overflow: hidden; border: 1px solid var(--line, rgba(192,180,255,.15)); border-radius: 24px; background: var(--panel-raised, #19192b); }
+.gs-divider { height: 1px; margin: 0 16px 0 64px; background: var(--line, rgba(192,180,255,.15)); }
+
+.gs-row {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; padding: 12px 16px;
+  border: 0; border-radius: 0; background: none; color: inherit; text-align: left; font: inherit; cursor: pointer;
+}
+.gs-row:active { background: rgba(255,255,255,.05); }
+.gs-row-icon { display: grid; flex: 0 0 34px; height: 34px; place-items: center; border-radius: 12px; background: rgba(167,139,250,.14); color: #cdb8ff; }
+.gs-row-icon svg { width: 18px; height: 18px; }
+.gs-row-copy { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.gs-row-copy strong { font-size: 16px; font-weight: 600; }
+.gs-row-copy small { color: var(--muted, #a09eb5); font-size: 13px; line-height: 1.35; }
+.gs-chev { color: var(--muted, #a09eb5); display: grid; }
+.gs-chev svg { width: 18px; height: 18px; }
+.gs-row.danger { color: #ff8fae; }
+.gs-row.danger .gs-row-icon { background: rgba(255,143,174,.12); color: #ff8fae; }
+.gs-row:focus-visible, .gs-back:focus-visible, .gs-dir input:focus-visible + .gs-dir-face, .gs-switch input:focus-visible + span {
+  outline: 2px solid #c7b1ff; outline-offset: 2px;
+}
+
+/* Switch, One UI style */
+.gs-switch { position: relative; flex: 0 0 auto; display: inline-block; width: 50px; height: 30px; }
+.gs-switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.gs-switch span { position: absolute; inset: 0; border-radius: 999px; background: rgba(255,255,255,.18); transition: background .2s; pointer-events: none; }
+.gs-switch span::after {
+  content: ""; position: absolute; top: 4px; left: 4px; width: 22px; height: 22px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35); transition: transform .2s ease;
+}
+.gs-switch input:checked + span { background: linear-gradient(110deg, #9b7bff, #e59bd5); }
+.gs-switch input:checked + span::after { transform: translateX(20px); }
+
+/* Scroll direction picker */
+.gs-direction { margin: 0; padding: 16px; border: 0; }
+.gs-direction legend { display: grid; gap: 2px; float: left; width: 100%; margin-bottom: 14px; padding: 0; }
+.gs-direction legend strong { font-size: 16px; font-weight: 600; }
+.gs-direction legend small { color: var(--muted, #a09eb5); font-size: 13px; }
+.gs-direction-options { clear: both; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.gs-dir { position: relative; display: block; cursor: pointer; }
+.gs-dir input { position: absolute; opacity: 0; pointer-events: none; }
+.gs-dir-face {
+  display: grid; justify-items: center; gap: 4px; padding: 14px 8px 12px; border: 1.5px solid var(--line, rgba(192,180,255,.15));
+  border-radius: 18px; background: rgba(0,0,0,.18); text-align: center; transition: border-color .15s, background .15s;
+}
+.gs-dir-face b { font-size: 15px; }
+.gs-dir-face small { color: var(--muted, #a09eb5); font-size: 12px; }
+.gs-dir input:checked + .gs-dir-face { border-color: #b49bff; background: rgba(167,139,250,.14); }
+.gs-phone { width: 64px; height: 88px; margin-bottom: 4px; }
+.gs-phone-body { fill: none; stroke: rgba(255,255,255,.35); stroke-width: 2; }
+.gs-phone-card { fill: rgba(255,255,255,.22); }
+.gs-phone-card.dim { fill: rgba(255,255,255,.08); }
+.gs-phone-arrow { fill: none; stroke: rgba(255,255,255,.45); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.gs-dir input:checked + .gs-dir-face .gs-phone-body { stroke: #cdb8ff; }
+.gs-dir input:checked + .gs-dir-face .gs-phone-card:not(.dim) { fill: #b49bff; }
+.gs-dir input:checked + .gs-dir-face .gs-phone-arrow { stroke: #e59bd5; }
+
+.gs-foot { margin-top: 18px; color: var(--muted, #a09eb5); font-size: 12px; text-align: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .gs-page, .gs-switch span, .gs-switch span::after, .gs-top, .gs-top h2 { transition: none; }
+}
+
+/* ---------- Vertical video feed (Settings → Scrolling direction) ---------- */
+html.feed-vertical body.video-mode #videoFeed,
+html.feed-vertical .video-feed.galaxy-horizontal-feed {
+  flex-flow: column nowrap !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  scroll-snap-type: y mandatory !important;
+  overscroll-behavior: contain !important;
+  touch-action: pan-y !important;
+}
+html.feed-vertical body.video-mode #videoFeed .video-card {
+  flex: 0 0 100% !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 100% !important;
+  min-height: 100% !important;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
