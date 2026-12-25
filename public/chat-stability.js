@@ -975,7 +975,7 @@
     if (!panel) return;
 
     panel.innerHTML = `<section class="wa-thread">
-      <header class="wa-thread-header">
+      <header class="wa-thread-header" data-conversation-id="${escape(conversation.id)}" data-peer-name="${escape(name)}">
         <button id="waMobileBack" class="wa-icon-btn wa-mobile-back" type="button" aria-label="Back to chats">‹</button>
         <button id="waThreadDrawerBtn" class="wa-icon-btn wa-thread-menu" type="button" aria-label="Open chats drawer">☰</button>
         ${avatarMarkup(person, name)}

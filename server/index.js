@@ -75,6 +75,7 @@ app.use("/api/business/:businessId/products", require("./routes/business-catalog
 app.use("/api/business", require("./business").router);
 app.use("/api/safety", require("./routes/safety"));
 app.use("/api/search", require("./routes/search"));
+app.use("/api/calls", require("./routes/calls"));
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (c) => (

@@ -1,10 +1,13 @@
-// Authenticated Socket.IO hub for real-time Galaxy Chats & notifications.
+// Authenticated Socket.IO hub for real-time Galaxy Chats, WebRTC calls & notifications.
 const crypto = require("crypto");
 const pool = require("./database/db");
 
 const COOKIE_NAME = "galaxy_session";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 let ioInstance = null;
+
+// Active 1-on-1 calls indexed by callId -> { id, conversationId, callerId, calleeId, mode, state, startedAt }
+const activeCalls = new Map();
 
 function hashToken(token) {
   return crypto.createHash("sha256").update(token).digest("hex");
@@ -32,6 +35,38 @@ async function authenticateSocket(socket) {
     [hashToken(token)]
   );
   return result.rows[0] || null;
+}
+
+async function getConversationPeer(conversationId, userId) {
+  const memberCheck = await pool.query(
+    `SELECT 1 FROM conversation_members WHERE conversation_id = $1 AND user_id = $2`,
+    [conversationId, userId]
+  );
+  if (!memberCheck.rowCount) return { isMember: false, peerId: null };
+
+  const peerRes = await pool.query(
+    `SELECT user_id FROM conversation_members
+     WHERE conversation_id = $1 AND user_id <> $2
+     LIMIT 1`,
+    [conversationId, userId]
+  );
+  return { isMember: true, peerId: peerRes.rows[0]?.user_id || null };
+}
+
+function isUserInCall(userId) {
+  for (const call of activeCalls.values()) {
+    if (call.callerId === userId || call.calleeId === userId) return true;
+  }
+  return false;
+}
+
+function trySendCallPush(peerId, payload) {
+  try {
+    const { sendPushNotification } = require("./push");
+    sendPushNotification(peerId, payload).catch(() => {});
+  } catch {
+    // Push notifications may be unconfigured in local environments.
+  }
 }
 
 function attachSocketServer(io) {
@@ -85,9 +120,153 @@ function attachSocketServer(io) {
       });
     });
 
-    socket.on("disconnect", () => {
-      if (user) {
-        socket.broadcast.emit("presence:update", { userId: user.id, online: false, at: new Date().toISOString() });
+    // ---------- 1-on-1 WebRTC Audio / Video Call Signaling ----------
+    socket.on("call:start", async (payload, ack) => {
+      const reply = (data) => { if (typeof ack === "function") ack(data); };
+      if (!user) return reply({ ok: false, error: "Please log in to place a call." });
+
+      const conversationId = String(payload?.conversationId || "");
+      const mode = payload?.mode === "video" ? "video" : "audio";
+      if (!UUID_RE.test(conversationId)) {
+        return reply({ ok: false, error: "Invalid conversation." });
+      }
+      if (isUserInCall(user.id)) {
+        return reply({ ok: false, error: "You are already on another call." });
+      }
+
+      try {
+        const { isMember, peerId } = await getConversationPeer(conversationId, user.id);
+        if (!isMember || !peerId) {
+          return reply({ ok: false, error: "Could not find the person to call." });
+        }
+        if (isUserInCall(peerId)) {
+          return reply({ ok: false, error: "They are currently busy on another call.", busy: true });
+        }
+
+        const callId = crypto.randomUUID();
+        const call = {
+          id: callId,
+          conversationId,
+          callerId: user.id,
+          calleeId: peerId,
+          mode,
+          state: "ringing",
+          startedAt: Date.now()
+        };
+        activeCalls.set(callId, call);
+
+        const peerSockets = await io.in(`user:${peerId}`).fetchSockets();
+        const peerOnline = peerSockets.length > 0;
+
+        const callerName = user.display_name || user.username || "Galaxy user";
+        io.to(`user:${peerId}`).emit("call:incoming", {
+          callId,
+          conversationId,
+          mode,
+          caller: {
+            id: user.id,
+            username: user.username,
+            display_name: callerName
+          }
+        });
+
+        if (!peerOnline) {
+          trySendCallPush(peerId, {
+            title: `${callerName}`,
+            body: `Incoming ${mode} call on Galaxy`,
+            url: "/?open=chats",
+            tag: `galaxy-call-${callId}`,
+            renotify: true,
+            type: "call"
+          });
+        }
+
+        return reply({ ok: true, callId, peerId, peerOnline });
+      } catch (error) {
+        console.error("call:start failed:", error.message);
+        return reply({ ok: false, error: "Could not start the call." });
+      }
+    });
+
+    socket.on("call:accept", (payload, ack) => {
+      const reply = (data) => { if (typeof ack === "function") ack(data); };
+      if (!user) return reply({ ok: false, error: "Not authenticated." });
+
+      const call = activeCalls.get(String(payload?.callId || ""));
+      if (!call || call.calleeId !== user.id) {
+        return reply({ ok: false, error: "Call is no longer active." });
+      }
+
+      call.state = "active";
+      call.acceptedAt = Date.now();
+      io.to(`user:${call.callerId}`).emit("call:accepted", {
+        callId: call.id,
+        conversationId: call.conversationId,
+        calleeId: user.id
+      });
+      return reply({ ok: true, callId: call.id, mode: call.mode, callerId: call.callerId });
+    });
+
+    socket.on("call:reject", (payload) => {
+      if (!user) return;
+      const callId = String(payload?.callId || "");
+      const call = activeCalls.get(callId);
+      if (!call || (call.calleeId !== user.id && call.callerId !== user.id)) return;
+
+      activeCalls.delete(callId);
+      const otherId = call.callerId === user.id ? call.calleeId : call.callerId;
+      io.to(`user:${otherId}`).emit("call:rejected", {
+        callId,
+        reason: String(payload?.reason || "declined").slice(0, 40)
+      });
+    });
+
+    socket.on("call:signal", (payload) => {
+      if (!user) return;
+      const call = activeCalls.get(String(payload?.callId || ""));
+      if (!call || (call.callerId !== user.id && call.calleeId !== user.id)) return;
+
+      const otherId = call.callerId === user.id ? call.calleeId : call.callerId;
+      io.to(`user:${otherId}`).emit("call:signal", {
+        callId: call.id,
+        fromUserId: user.id,
+        sdp: payload?.sdp || null,
+        candidate: payload?.candidate || null
+      });
+    });
+
+    socket.on("call:end", (payload) => {
+      if (!user) return;
+      const callId = String(payload?.callId || "");
+      const call = activeCalls.get(callId);
+      if (!call || (call.callerId !== user.id && call.calleeId !== user.id)) return;
+
+      activeCalls.delete(callId);
+      const otherId = call.callerId === user.id ? call.calleeId : call.callerId;
+      io.to(`user:${otherId}`).emit("call:ended", {
+        callId,
+        reason: String(payload?.reason || "hangup").slice(0, 40)
+      });
+    });
+
+    socket.on("disconnect", async () => {
+      if (!user) return;
+      socket.broadcast.emit("presence:update", { userId: user.id, online: false, at: new Date().toISOString() });
+
+      // Only end the user's active calls if they have no other open tabs/sockets.
+      try {
+        const remaining = await io.in(`user:${user.id}`).fetchSockets();
+        if (remaining.length > 0) return;
+      } catch {
+        return;
+      }
+
+      for (const [callId, call] of activeCalls.entries()) {
+        if (call.callerId === user.id || call.calleeId === user.id) {
+          activeCalls.delete(callId);
+          const otherId = call.callerId === user.id ? call.calleeId : call.callerId;
+          io.to(`user:${otherId}`).emit("call:ended", { callId, reason: "disconnected" });
+        }
       }
     });
   });
