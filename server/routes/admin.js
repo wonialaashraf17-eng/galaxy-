@@ -232,7 +232,13 @@ router.post(
         displayName: admin.display_name
       });
     } catch (error) {
-      console.error("Admin login error:", error.message);
+      console.error("Admin login error:", {
+  message: error.message,
+  code: error.code,
+  hostname: error.hostname,
+  syscall: error.syscall,
+  stack: error.stack
+});
       return res.status(500).json({
         error: "Administrator login failed."
       });
