@@ -626,6 +626,64 @@ router.get(
   }
 );
 
+// Get individual user details.
+router.get(
+  "/users/:id",
+  requireAdmin,
+  requirePermission("users.view"),
+  async (req, res) => {
+    const userId = String(req.params.id || "").trim();
+
+    if (!UUID_RE.test(userId)) {
+      return res.status(400).json({
+        error: "Invalid user ID."
+      });
+    }
+
+    try {
+      const result = await db.query(
+        `SELECT
+           u.id,
+           u.username,
+           u.display_name,
+           u.email,
+           u.bio,
+           u.avatar_url,
+           u.is_active,
+           u.created_at,
+           u.updated_at,
+           (SELECT COUNT(*)::int
+            FROM videos v
+            WHERE v.user_id = u.id) AS total_videos,
+           (SELECT COUNT(*)::int
+            FROM video_likes l
+            JOIN videos v ON v.id = l.video_id
+            WHERE v.user_id = u.id) AS total_likes_received
+         FROM users u
+         WHERE u.id = $1`,
+        [userId]
+      );
+
+      if (!result.rowCount) {
+        return res.status(404).json({
+          error: "User not found."
+        });
+      }
+
+      return res.json({
+        success: true,
+        user: result.rows[0]
+      });
+
+    } catch (error) {
+      console.error("Admin user details failed:", error.message);
+
+      return res.status(500).json({
+        error: "Could not load user details."
+      });
+    }
+  }
+);
 
 // Suspend or reactivate a user account.
 router.patch(
