@@ -32,15 +32,6 @@ async function createAdmin() {
   try {
     await client.query("BEGIN");
 
-    const existing = await client.query(
-      "SELECT id FROM admin_accounts WHERE LOWER(email) = $1",
-      [email]
-    );
-
-    if (existing.rows.length) {
-      throw new Error("An administrator with this email already exists.");
-    }
-
     const roleResult = await client.query(
       "SELECT id FROM admin_roles WHERE name = 'super_admin'"
     );
@@ -51,23 +42,53 @@ async function createAdmin() {
 
     const passwordHash = await hashPassword(password);
 
-    const accountResult = await client.query(
-      `INSERT INTO admin_accounts
-        (email, display_name, password_hash)
-       VALUES ($1, $2, $3)
-       RETURNING id`,
-      [email, displayName, passwordHash]
+    const existing = await client.query(
+      "SELECT id FROM admin_accounts WHERE LOWER(email) = $1",
+      [email]
     );
+
+    let adminId;
+
+    if (existing.rows.length) {
+      // Re-running the workflow resets the password, re-activates the
+      // account and makes sure it still has the Super Admin role.
+      adminId = existing.rows[0].id;
+      await client.query(
+        `UPDATE admin_accounts
+         SET password_hash = $2, display_name = $3, is_active = TRUE, updated_at = NOW()
+         WHERE id = $1`,
+        [adminId, passwordHash, displayName]
+      );
+      await client.query(
+        `UPDATE admin_sessions SET revoked_at = NOW()
+         WHERE admin_id = $1 AND revoked_at IS NULL`,
+        [adminId]
+      );
+    } else {
+      const accountResult = await client.query(
+        `INSERT INTO admin_accounts
+          (email, display_name, password_hash)
+         VALUES ($1, $2, $3)
+         RETURNING id`,
+        [email, displayName, passwordHash]
+      );
+      adminId = accountResult.rows[0].id;
+    }
 
     await client.query(
       `INSERT INTO admin_account_roles (admin_id, role_id)
-       VALUES ($1, $2)`,
-      [accountResult.rows[0].id, roleResult.rows[0].id]
+       SELECT $1, $2
+       WHERE NOT EXISTS (
+         SELECT 1 FROM admin_account_roles WHERE admin_id = $1 AND role_id = $2
+       )`,
+      [adminId, roleResult.rows[0].id]
     );
 
     await client.query("COMMIT");
 
-    console.log("Super Admin account created successfully.");
+    console.log(existing.rows.length
+      ? "Super Admin password reset and access restored."
+      : "Super Admin account created successfully.");
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;

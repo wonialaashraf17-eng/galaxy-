@@ -89,6 +89,17 @@ function readAdminCookie(req) {
 
   return null;
 }
+
+// The Control Center lives on another site (Netlify), so many browsers
+// (Safari/iOS, Samsung Internet, Firefox strict mode, Brave) block the
+// cross-site session cookie. Accept the same session token as a Bearer header.
+function readAdminToken(req) {
+  const header = String(req.headers.authorization || "");
+  const match = header.match(/^Bearer\s+([a-f0-9]{64})$/i);
+  if (match) return match[1];
+  return readAdminCookie(req);
+}
+
 async function verifyPassword(password, storedHash) {
   try {
     const parts = storedHash.split("$");
@@ -213,6 +224,8 @@ router.post(
       setAdminCookie(res, token);
 
       return res.json({
+        token,
+        expiresIn: SESSION_DAYS * 24 * 60 * 60,
         authenticated: true,
         isAdmin: true,
         role: admin.role,
@@ -230,7 +243,7 @@ router.post(
 // Check the current administrator session.
 router.get("/auth/me", async (req, res) => {
   try {
-    const token = readAdminCookie(req);
+    const token = readAdminToken(req);
 
     if (!token) {
       return res.json({ authenticated: false });
@@ -280,7 +293,7 @@ router.get("/auth/me", async (req, res) => {
 // Administrator logout.
 router.post("/auth/logout", requireAllowedOrigin, async (req, res) => {
   try {
-    const token = readAdminCookie(req);
+    const token = readAdminToken(req);
 
     if (token) {
       await db.query(
@@ -350,7 +363,7 @@ function verifyTotpCode(base32Secret, code) {
 
 async function requireAdmin(req, res, next) {
   try {
-    const token = readAdminCookie(req);
+    const token = readAdminToken(req);
     if (!token) return res.status(401).json({ error: "Administrator sign-in required." });
 
     const result = await db.query(
@@ -411,7 +424,15 @@ router.get("/overview", requireAdmin, requirePermission("dashboard.view"), async
       db.query("SELECT COUNT(*)::int AS open FROM user_reports WHERE status = 'open'").catch(() => ({ rows: [{ open: 0 }] })),
       db.query("SELECT COUNT(*)::int AS active FROM business_boosts WHERE status = 'active' AND ends_at > NOW()").catch(() => ({ rows: [{ active: 0 }] }))
     ]);
+    const revenueRes = await db.query(
+      `SELECT COALESCE(SUM(amount), 0)::bigint AS total
+       FROM mobile_money_payments WHERE status = 'successful'`
+    ).catch(() => ({ rows: [{ total: 0 }] }));
     return res.json({
+      totalUsers: usersRes.rows[0].total,
+      activeUsers: usersRes.rows[0].active,
+      totalVideos: videosRes.rows[0].total,
+      totalRevenue: Number(revenueRes.rows[0].total || 0),
       users: usersRes.rows[0],
       videos: videosRes.rows[0],
       businesses: businessesRes.rows[0],

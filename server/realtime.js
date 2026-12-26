@@ -60,6 +60,34 @@ function isUserInCall(userId) {
   return false;
 }
 
+const CALL_RING_MS = 60000;
+
+function clearCall(callId) {
+  const call = activeCalls.get(callId);
+  if (call?.ringTimer) clearTimeout(call.ringTimer);
+  activeCalls.delete(callId);
+  return call;
+}
+
+function recordMissedCall(call) {
+  try {
+    const { createNotification } = require("./utils/notifications");
+    const name = call.caller?.display_name || call.caller?.username || "Someone";
+    createNotification(call.calleeId, call.callerId, "missed_call", {
+      message: `Missed ${call.mode} call from ${name}`,
+      conversationId: call.conversationId,
+      mode: call.mode
+    }).catch(() => {});
+    trySendCallPush(call.calleeId, {
+      title: "Missed call",
+      body: `Missed ${call.mode} call from ${name}`,
+      url: "/?open=chats",
+      tag: `galaxy-call-${call.id}`,
+      type: "missed_call"
+    });
+  } catch {}
+}
+
 function trySendCallPush(peerId, payload) {
   try {
     const { sendPushNotification } = require("./push");
@@ -83,6 +111,18 @@ function attachSocketServer(io) {
     if (user) {
       socket.data.user = user;
       socket.join(`user:${user.id}`);
+
+      // Someone opening Galaxy from a call push notification still sees the ringing call.
+      for (const call of activeCalls.values()) {
+        if (call.calleeId === user.id && call.state === "ringing") {
+          socket.emit("call:incoming", {
+            callId: call.id,
+            conversationId: call.conversationId,
+            mode: call.mode,
+            caller: call.caller
+          });
+        }
+      }
     }
 
     socket.on("chat:join", async (conversationId, ack) => {
@@ -151,9 +191,24 @@ function attachSocketServer(io) {
           calleeId: peerId,
           mode,
           state: "ringing",
-          startedAt: Date.now()
+          startedAt: Date.now(),
+          caller: {
+            id: user.id,
+            username: user.username,
+            display_name: user.display_name || user.username || "Galaxy user"
+          }
         };
         activeCalls.set(callId, call);
+
+        // Stop ringing for everyone if nobody answers.
+        call.ringTimer = setTimeout(() => {
+          const current = activeCalls.get(callId);
+          if (!current || current.state !== "ringing") return;
+          clearCall(callId);
+          io.to(`user:${current.callerId}`).emit("call:ended", { callId, reason: "no_answer" });
+          io.to(`user:${current.calleeId}`).emit("call:ended", { callId, reason: "no_answer" });
+          recordMissedCall(current);
+        }, CALL_RING_MS);
 
         const peerSockets = await io.in(`user:${peerId}`).fetchSockets();
         const peerOnline = peerSockets.length > 0;
@@ -197,8 +252,14 @@ function attachSocketServer(io) {
         return reply({ ok: false, error: "Call is no longer active." });
       }
 
+      if (call.state !== "ringing") {
+        return reply({ ok: false, error: "This call was answered on another device." });
+      }
       call.state = "active";
       call.acceptedAt = Date.now();
+      if (call.ringTimer) clearTimeout(call.ringTimer);
+      // Stop the ringing on the callee's other phones/tabs.
+      socket.to(`user:${user.id}`).emit("call:ended", { callId: call.id, reason: "answered_elsewhere" });
       io.to(`user:${call.callerId}`).emit("call:accepted", {
         callId: call.id,
         conversationId: call.conversationId,
@@ -213,8 +274,9 @@ function attachSocketServer(io) {
       const call = activeCalls.get(callId);
       if (!call || (call.calleeId !== user.id && call.callerId !== user.id)) return;
 
-      activeCalls.delete(callId);
+      clearCall(callId);
       const otherId = call.callerId === user.id ? call.calleeId : call.callerId;
+      socket.to(`user:${user.id}`).emit("call:ended", { callId, reason: "declined_elsewhere" });
       io.to(`user:${otherId}`).emit("call:rejected", {
         callId,
         reason: String(payload?.reason || "declined").slice(0, 40)
@@ -241,8 +303,13 @@ function attachSocketServer(io) {
       const call = activeCalls.get(callId);
       if (!call || (call.callerId !== user.id && call.calleeId !== user.id)) return;
 
-      activeCalls.delete(callId);
+      clearCall(callId);
+      // Caller gave up before it was answered: tell the callee they missed it.
+      if (call.state === "ringing" && call.callerId === user.id) {
+        recordMissedCall(call);
+      }
       const otherId = call.callerId === user.id ? call.calleeId : call.callerId;
+      socket.to(`user:${user.id}`).emit("call:ended", { callId, reason: "ended_elsewhere" });
       io.to(`user:${otherId}`).emit("call:ended", {
         callId,
         reason: String(payload?.reason || "hangup").slice(0, 40)
@@ -263,7 +330,7 @@ function attachSocketServer(io) {
 
       for (const [callId, call] of activeCalls.entries()) {
         if (call.callerId === user.id || call.calleeId === user.id) {
-          activeCalls.delete(callId);
+          clearCall(callId);
           const otherId = call.callerId === user.id ? call.calleeId : call.callerId;
           io.to(`user:${otherId}`).emit("call:ended", { callId, reason: "disconnected" });
         }

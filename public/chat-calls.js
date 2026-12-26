@@ -9,6 +9,13 @@
     ]
   };
   const RING_TIMEOUT_MS = 45000;
+  // The Android app runs on localhost and talks to the Render server.
+  const API_BASE = typeof GALAXY_API_BASE === "string" ? GALAXY_API_BASE : "";
+  const END_REASONS = {
+    no_answer: "No answer",
+    disconnected: "Call dropped",
+    timeout: "No answer"
+  };
 
   const ICONS = {
     phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.8 12.8 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.8 12.8 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>',
@@ -101,6 +108,7 @@
   function stopRingtone() {
     clearInterval(ringInterval);
     ringInterval = null;
+    try { navigator.vibrate?.(0); } catch {}
   }
 
   // ---------- Overlay UI ----------
@@ -190,7 +198,8 @@
   function ensureSocket() {
     if (typeof window.io !== "function") return null;
     if (!socket) {
-      socket = window.io({ withCredentials: true, transports: ["websocket", "polling"] });
+      const options = { withCredentials: true, transports: ["websocket", "polling"] };
+      socket = API_BASE ? window.io(API_BASE, options) : window.io(options);
 
       socket.on("call:incoming", (payload) => {
         if (!payload?.callId) return;
@@ -201,6 +210,7 @@
         incomingCall = payload;
         showIncomingBanner(payload);
         startRingtone(true);
+        try { navigator.vibrate?.([400, 300, 400, 300, 400]); } catch {}
       });
 
       socket.on("call:accepted", async (payload) => {
@@ -238,7 +248,7 @@
           return;
         }
         if (!activeCall || activeCall.id !== payload?.callId) return;
-        setStatus(payload.reason === "disconnected" ? "Call dropped" : "Call ended");
+        setStatus(END_REASONS[payload.reason] || "Call ended");
         cleanupAfterDelay(900);
       });
 
@@ -276,7 +286,7 @@
   // ---------- WebRTC setup & controls ----------
   async function loadIceConfig() {
     try {
-      const response = await fetch("/api/calls/ice-servers", { credentials: "same-origin" });
+      const response = await fetch(`${API_BASE}/api/calls/ice-servers`, { credentials: "include" });
       if (!response.ok) return FALLBACK_ICE;
       const data = await response.json();
       if (Array.isArray(data.iceServers) && data.iceServers.length) return { iceServers: data.iceServers };
@@ -328,6 +338,9 @@
           remoteStream.addTrack(track);
         }
       });
+      // Some phones need an explicit play() once media arrives.
+      const target = mode === "video" ? remoteVideo : remoteAudio;
+      target.play?.().catch(() => {});
     });
 
     pc.addEventListener("icecandidate", (event) => {
