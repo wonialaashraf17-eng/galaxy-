@@ -8,8 +8,21 @@ const { Server } = require("socket.io");
 const payments = require("./payments");
 
 const app = express();
+// Render sits behind a proxy: use the visitor's real IP (admin login lockout
+// was otherwise shared by everyone using the proxy's address).
+app.set("trust proxy", 1);
 const server = http.createServer(app);
-const io = new Server(server);
+const io = new Server(server, {
+  // The Android app (capacitor://localhost) connects cross-origin for calls.
+  cors: {
+    origin: [
+      "https://localhost",
+      "capacitor://localhost",
+      "https://galaxy-i262.onrender.com"
+    ],
+    credentials: true
+  }
+});
 const PORT = process.env.PORT || 3000;
 const notificationsRoutes =
   require('./routes/notifications');
