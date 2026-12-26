@@ -382,6 +382,18 @@ function bindCards(feed) {
   });
 }
   
+// Recently watched video IDs, so the server can shuffle fresh clips to the top.
+function seenVideosQuery() {
+  try {
+    const ids = JSON.parse(localStorage.getItem("galaxy-seen-videos") || "[]");
+    return Array.isArray(ids) && ids.length
+      ? `&seen=${encodeURIComponent(ids.slice(0, 60).join(","))}`
+      : "";
+  } catch {
+    return "";
+  }
+}
+
 async function loadFeed(resetScroll = false) {
   const requestId = ++feedRequest;
   const feed = document.getElementById("videoFeed");
@@ -408,7 +420,7 @@ async function loadFeed(resetScroll = false) {
 
     if (navigator.onLine) {
       const result = await apiRequest(
-        `/api/videos?mode=${encodeURIComponent(mode)}`
+        `/api/videos?mode=${encodeURIComponent(mode)}${seenVideosQuery()}`
       );
 
       videos = result.videos || [];

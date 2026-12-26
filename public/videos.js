@@ -143,6 +143,16 @@
     refreshMuteButtons();
   }
 
+  // Keep the last 60 watched videos so the next refresh starts somewhere new.
+  function rememberSeen(id) {
+    if (!id) return;
+    try {
+      const ids = JSON.parse(localStorage.getItem("galaxy-seen-videos") || "[]");
+      const next = [id, ...(Array.isArray(ids) ? ids : []).filter((item) => item !== id)].slice(0, 60);
+      localStorage.setItem("galaxy-seen-videos", JSON.stringify(next));
+    } catch {}
+  }
+
   function setActive(video) {
     if (activeVideo === video) return;
     activeVideo = video;
@@ -155,6 +165,7 @@
 
     // Get the next clip ready so swiping feels instant; release far-away ones.
     updateLoadWindow(video.closest("[data-personalized-video], .video-card"));
+    rememberSeen(video.closest("[data-personalized-video]")?.dataset.personalizedVideo);
   }
 
   function toggleSound(video) {
