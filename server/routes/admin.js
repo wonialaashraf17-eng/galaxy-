@@ -451,6 +451,80 @@ router.get("/overview", requireAdmin, requirePermission("dashboard.view"), async
   }
 });
 
+
+// =====================================
+// GALAXY CONTROL CENTER ANALYTICS
+// =====================================
+
+router.get(
+  "/analytics",
+  requireAdmin,
+  requirePermission("dashboard.view"),
+  async (req, res) => {
+    try {
+      const allowedRanges = [7, 30, 90];
+      const requestedRange = Number(req.query.days || 30);
+      const days = allowedRanges.includes(requestedRange)
+        ? requestedRange
+        : 30;
+
+      const [users, videos, userGrowth, videoGrowth] =
+        await Promise.all([
+          db.query(`
+            SELECT
+              COUNT(*)::int AS total,
+              COUNT(*) FILTER (WHERE is_active)::int AS active
+            FROM users
+          `),
+
+          db.query(`
+            SELECT COUNT(*)::int AS total
+            FROM videos
+          `),
+
+          db.query(`
+            SELECT
+              date_trunc('day', created_at)::date AS date,
+              COUNT(*)::int AS total
+            FROM users
+            WHERE created_at >= CURRENT_DATE - ($1::int - 1)
+            GROUP BY date_trunc('day', created_at)::date
+            ORDER BY date
+          `, [days]),
+
+          db.query(`
+            SELECT
+              date_trunc('day', created_at)::date AS date,
+              COUNT(*)::int AS total
+            FROM videos
+            WHERE created_at >= CURRENT_DATE - ($1::int - 1)
+            GROUP BY date_trunc('day', created_at)::date
+            ORDER BY date
+          `, [days])
+        ]);
+
+      return res.json({
+        success: true,
+        range: days,
+        summary: {
+          totalUsers: users.rows[0].total,
+          activeUsers: users.rows[0].active,
+          totalVideos: videos.rows[0].total
+        },
+        userGrowth: userGrowth.rows,
+        videoGrowth: videoGrowth.rows
+      });
+
+    } catch (error) {
+      console.error("Admin analytics failed:", error.message);
+
+      return res.status(500).json({
+        error: "Could not load Galaxy analytics."
+      });
+    }
+  }
+);
+
 // List and search platform users.
 router.get("/users", requireAdmin, requirePermission("users.view"), async (req, res) => {
   const q = String(req.query.q || "").trim();
