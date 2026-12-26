@@ -93,7 +93,18 @@ router.get("/", async (req, res) => {
         ? `WHERE EXISTS (SELECT 1 FROM user_follows uf WHERE uf.follower_id = $1 AND uf.following_id = v.user_id) AND ${visible}`
         : "WHERE FALSE"
       : `WHERE ${visible}`;
-    const orderBy = mode === "popular"
+    // Videos this viewer watched recently (sent by the app) go further down
+    // the shuffle, so a refresh brings up clips they haven't seen yet.
+    const seen = String(req.query.seen || "")
+      .split(",")
+      .map((id) => id.trim())
+      .filter(validId)
+      .slice(0, 100);
+    // Recent stays strictly newest first. Popular and Following are shuffled
+    // on every load: higher-ranked videos are still more likely to come first,
+    // but the order changes each time instead of repeating.
+    const shuffle = mode !== "recent";
+    const rankBy = mode === "popular"
       ? `(
           COUNT(DISTINCT l.user_id) * 3.0
           + COUNT(DISTINCT c.id) * 2.0
@@ -101,22 +112,33 @@ router.get("/", async (req, res) => {
         ) DESC, v.created_at DESC`
       : "v.created_at DESC";
     const result = await pool.query(
-      `SELECT v.id, v.caption, v.video_url, v.created_at,
-              u.id AS user_id, u.username, u.display_name,
-              COUNT(DISTINCT l.user_id)::int AS like_count,
-              COUNT(DISTINCT c.id)::int AS comment_count,
-              COALESCE(BOOL_OR(l.user_id = $1), FALSE) AS liked_by_me,
-              ${user ? `EXISTS (SELECT 1 FROM user_follows uf WHERE uf.follower_id = $1 AND uf.following_id = u.id)` : "FALSE"} AS is_following
-       FROM videos v
-       JOIN users u ON u.id = v.user_id
-       LEFT JOIN video_likes l ON l.video_id = v.id
-       LEFT JOIN video_comments c ON c.video_id = v.id
-       ${where}
-       GROUP BY v.id, u.id
-       ORDER BY ${orderBy}
+      `WITH candidates AS (
+         SELECT v.id, v.caption, v.video_url, v.created_at,
+                u.id AS user_id, u.username, u.display_name,
+                COUNT(DISTINCT l.user_id)::int AS like_count,
+                COUNT(DISTINCT c.id)::int AS comment_count,
+                COALESCE(BOOL_OR(l.user_id = $1), FALSE) AS liked_by_me,
+                ${user ? `EXISTS (SELECT 1 FROM user_follows uf WHERE uf.follower_id = $1 AND uf.following_id = u.id)` : "FALSE"} AS is_following,
+                ROW_NUMBER() OVER (ORDER BY ${rankBy}) AS feed_rank
+         FROM videos v
+         JOIN users u ON u.id = v.user_id
+         LEFT JOIN video_likes l ON l.video_id = v.id
+         LEFT JOIN video_comments c ON c.video_id = v.id
+         ${where}
+         GROUP BY v.id, u.id
+         ORDER BY ${rankBy}
+         LIMIT ${shuffle ? 300 : 50}
+       )
+       SELECT id, caption, video_url, created_at, user_id, username, display_name,
+              like_count, comment_count, liked_by_me, is_following
+       FROM candidates
+       ORDER BY ${shuffle
+         ? `-LN(1.0 - random()) * SQRT(feed_rank + 1.0) * (CASE WHEN id = ANY($2::uuid[]) THEN 6.0 ELSE 1.0 END)`
+         : "feed_rank"}
        LIMIT 50`,
-      [user?.id || null]
+      shuffle ? [user?.id || null, seen] : [user?.id || null]
     );
+    res.set("Cache-Control", "no-store");
     res.json({ mode, signed_in: Boolean(user), videos: result.rows });
   } catch (error) {
     console.error("Load videos failed:", error.message);
