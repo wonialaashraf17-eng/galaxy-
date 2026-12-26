@@ -525,44 +525,168 @@ router.get(
   }
 );
 
-// List and search platform users.
-router.get("/users", requireAdmin, requirePermission("users.view"), async (req, res) => {
-  const q = String(req.query.q || "").trim();
-  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 40));
-  try {
-    const result = await db.query(
-      `SELECT id, username, display_name, email, is_active, created_at
-       FROM users
-       WHERE ($1 = '' OR username ILIKE $2 OR display_name ILIKE $2 OR email ILIKE $2)
-       ORDER BY created_at DESC
-       LIMIT $3`,
-      [q, `%${q}%`, limit]
-    );
-    return res.json({ users: result.rows });
-  } catch (error) {
-    console.error("Admin list users failed:", error.message);
-    return res.status(500).json({ error: "Could not load users." });
+// =====================================
+// USER MANAGEMENT
+// =====================================
+
+// List, search, filter and paginate platform users.
+router.get(
+  "/users",
+  requireAdmin,
+  requirePermission("users.view"),
+  async (req, res) => {
+    const q = String(req.query.q || "").trim().slice(0, 100);
+
+    const requestedPage = Number(req.query.page) || 1;
+    const requestedLimit = Number(req.query.limit) || 20;
+
+    const page = Math.max(1, Math.floor(requestedPage));
+    const limit = Math.min(100, Math.max(1, Math.floor(requestedLimit)));
+    const offset = (page - 1) * limit;
+
+    const status = String(req.query.status || "all").toLowerCase();
+
+    if (!["all", "active", "suspended"].includes(status)) {
+      return res.status(400).json({
+        error: "Invalid account status filter."
+      });
+    }
+
+    try {
+      const searchTerm = `%${q}%`;
+
+      const [usersResult, countResult] = await Promise.all([
+        db.query(
+          `SELECT
+             id,
+             username,
+             display_name,
+             email,
+             is_active,
+             created_at
+           FROM users
+           WHERE
+             ($1 = 'all'
+               OR ($1 = 'active' AND is_active = TRUE)
+               OR ($1 = 'suspended' AND is_active = FALSE))
+             AND (
+               $2 = ''
+               OR username ILIKE $3
+               OR display_name ILIKE $3
+               OR email ILIKE $3
+               OR id::text ILIKE $3
+             )
+           ORDER BY created_at DESC
+           LIMIT $4 OFFSET $5`,
+          [status, q, searchTerm, limit, offset]
+        ),
+
+        db.query(
+          `SELECT COUNT(*)::int AS total
+           FROM users
+           WHERE
+             ($1 = 'all'
+               OR ($1 = 'active' AND is_active = TRUE)
+               OR ($1 = 'suspended' AND is_active = FALSE))
+             AND (
+               $2 = ''
+               OR username ILIKE $3
+               OR display_name ILIKE $3
+               OR email ILIKE $3
+               OR id::text ILIKE $3
+             )`,
+          [status, q, searchTerm]
+        )
+      ]);
+
+      const total = countResult.rows[0].total;
+
+      return res.json({
+        success: true,
+        users: usersResult.rows,
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit)
+        },
+        filters: {
+          search: q,
+          status
+        }
+      });
+
+    } catch (error) {
+      console.error("Admin list users failed:", error.message);
+
+      return res.status(500).json({
+        error: "Could not load users."
+      });
+    }
   }
-});
+);
+
 
 // Suspend or reactivate a user account.
-router.patch("/users/:id/status", requireAllowedOrigin, requireAdmin, requirePermission("users.manage"), async (req, res) => {
-  const userId = String(req.params.id || "").trim();
-  if (!UUID_RE.test(userId)) return res.status(400).json({ error: "Invalid user ID." });
-  const isActive = Boolean(req.body.is_active);
-  try {
-    const result = await db.query(
-      `UPDATE users SET is_active = $2, updated_at = NOW() WHERE id = $1 RETURNING id, username, is_active`,
-      [userId, isActive]
-    );
-    if (!result.rowCount) return res.status(404).json({ error: "User not found." });
-    await logAdminAction(req, isActive ? "user.reactivated" : "user.suspended", "user", userId);
-    return res.json({ user: result.rows[0] });
-  } catch (error) {
-    console.error("Admin update user status failed:", error.message);
-    return res.status(500).json({ error: "Could not update user status." });
+router.patch(
+  "/users/:id/status",
+  requireAllowedOrigin,
+  requireAdmin,
+  requirePermission("users.manage"),
+  async (req, res) => {
+    const userId = String(req.params.id || "").trim();
+
+    if (!UUID_RE.test(userId)) {
+      return res.status(400).json({
+        error: "Invalid user ID."
+      });
+    }
+
+    if (typeof req.body.is_active !== "boolean") {
+      return res.status(400).json({
+        error: "is_active must be true or false."
+      });
+    }
+
+    const isActive = req.body.is_active;
+
+    try {
+      const result = await db.query(
+        `UPDATE users
+         SET is_active = $2,
+             updated_at = NOW()
+         WHERE id = $1
+         RETURNING id, username, display_name, is_active`,
+        [userId, isActive]
+      );
+
+      if (!result.rowCount) {
+        return res.status(404).json({
+          error: "User not found."
+        });
+      }
+
+      await logAdminAction(
+        req,
+        isActive ? "user.reactivated" : "user.suspended",
+        "user",
+        userId
+      );
+
+      return res.json({
+        success: true,
+        user: result.rows[0]
+      });
+
+    } catch (error) {
+      console.error("Admin update user status failed:", error.message);
+
+      return res.status(500).json({
+        error: "Could not update user status."
+      });
+    }
   }
-});
+);
 
 // List uploaded videos for moderation.
 router.get("/videos", requireAdmin, requirePermission("videos.view"), async (req, res) => {
