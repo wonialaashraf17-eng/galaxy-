@@ -73,7 +73,8 @@ app.use(helmet({ contentSecurityPolicy: false }));
 app.post("/api/payments/webhook", express.raw({ type: "application/json" }), payments.webhookHandler);
 app.use(express.json({ limit: "1mb" }));
 // Galaxy Control Center administrator API
-app.use("/api/admin", require("./routes/admin"));
+// Also served under the versioned prefix from the Control Center spec.
+app.use(["/api/admin", "/api/v1/admin"], require("./routes/admin"));
 app.use(
   '/api/notifications',
   notificationsRoutes
@@ -115,7 +116,8 @@ app.get("/v/:id", async (req, res) => {
       const db = require("./database/db");
       const result = await db.query(
         `SELECT v.caption, u.display_name, u.username
-         FROM videos v JOIN users u ON u.id = v.user_id WHERE v.id = $1 LIMIT 1`,
+         FROM videos v JOIN users u ON u.id = v.user_id
+         WHERE v.id = $1 AND v.moderation_status <> 'removed' AND u.is_active = TRUE LIMIT 1`,
         [id]
       );
       if (result.rows[0]) {

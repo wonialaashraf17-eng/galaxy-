@@ -3,6 +3,8 @@ const crypto = require("crypto");
 const multer = require("multer");
 const pool = require("./database/db");
 const privacy = require("./privacy");
+const controls = require("./platform-controls");
+const { createNotification } = require("./utils/notifications");
 const { v2: cloudinary } = require("cloudinary");
 const { Readable } = require("stream");
 
@@ -74,7 +76,7 @@ async function requireUser(req, res, next) {
 async function findVisibleVideo(id, viewerId) {
   await privacy.ready;
   const result = await pool.query(
-    `SELECT v.id, v.user_id FROM videos v WHERE v.id = $1 AND ${privacy.canSeeSql("videos", "v.user_id", "$2::uuid")}`,
+    `SELECT v.id, v.user_id FROM videos v WHERE v.id = $1 AND ${controls.videoNotRemovedSql("v")} AND ${privacy.canSeeSql("videos", "v.user_id", "$2::uuid")}`,
     [id, viewerId || null]
   );
   return result.rows[0] || null;
@@ -87,7 +89,8 @@ router.get("/", async (req, res) => {
     const requestedMode = String(req.query.mode || "recent").toLowerCase();
     const mode = ["following", "popular", "recent"].includes(requestedMode) ? requestedMode : "recent";
     await privacy.ready;
-    const visible = privacy.canSeeSql("videos", "v.user_id", "$1::uuid");
+    // Restricted and removed videos never appear in feeds.
+    const visible = `${controls.videoActiveSql("v")} AND ${privacy.canSeeSql("videos", "v.user_id", "$1::uuid")}`;
     const where = mode === "following"
       ? user
         ? `WHERE EXISTS (SELECT 1 FROM user_follows uf WHERE uf.follower_id = $1 AND uf.following_id = v.user_id) AND ${visible}`
@@ -146,7 +149,7 @@ router.get("/", async (req, res) => {
   }
 });
 
-router.post("/", requireUser, (req, res, next) => {
+router.post("/", requireUser, controls.requireUploadsOpen, controls.requireNotRestricted, (req, res, next) => {
   upload.single("video")(req, res, (error) => {
     if (!error) return next();
 
@@ -198,7 +201,7 @@ router.post("/", requireUser, (req, res, next) => {
 });
 
 // Direct-to-Cloudinary signed upload parameters (avoids buffering large videos in server RAM).
-router.post("/upload-signature", requireUser, (_req, res) => {
+router.post("/upload-signature", requireUser, controls.requireUploadsOpen, controls.requireNotRestricted, (_req, res) => {
   const cloudName = (process.env.CLOUDINARY_CLOUD_NAME || "").trim();
   const apiKey = (process.env.CLOUDINARY_API_KEY || "").trim();
   const apiSecret = (process.env.CLOUDINARY_API_SECRET || "").trim();
@@ -221,7 +224,7 @@ router.post("/upload-signature", requireUser, (_req, res) => {
 });
 
 // Register a video after the browser completes a direct Cloudinary upload.
-router.post("/register", requireUser, async (req, res) => {
+router.post("/register", requireUser, controls.requireUploadsOpen, controls.requireNotRestricted, async (req, res) => {
   const rawUrl = String(req.body.video_url || req.body.videoUrl || "").trim();
   const caption = String(req.body.caption || "").trim();
   const businessId = req.body.business_id ? String(req.body.business_id).trim() : null;
@@ -396,7 +399,7 @@ router.get("/:id/comments", async (req, res) => {
 });
 
 
-router.post("/:id/comments", requireUser, async (req, res) => {
+router.post("/:id/comments", requireUser, controls.requireNotRestricted, async (req, res) => {
   if (!validId(req.params.id)) {
     return res.status(400).json({ error: "Invalid video." });
   }

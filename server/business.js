@@ -211,7 +211,7 @@ router.get("/discover", optionalUser, async (req, res) => {
     const order = near
       ? "distance_km ASC NULLS LAST, rating DESC"
       : "rating DESC, review_count DESC, b.updated_at DESC";
-    const visible = privacy.canSeeSql("videos", "v.user_id", "$1::uuid");
+    const visible = `v.moderation_status = 'active' AND ${privacy.canSeeSql("videos", "v.user_id", "$1::uuid")}`;
 
     const base = `SELECT ${BUSINESS_COLUMNS}, ${distance} AS distance_km, ${ACTIVE_BOOST} AS boost_id,
                          COALESCE(b.user_id = $1::uuid, FALSE) AS is_own,
@@ -459,7 +459,7 @@ router.get("/me/stats", requireUser, async (req, res) => {
                 COUNT(e.id) FILTER (WHERE e.event_type = 'profile')::int AS profile_taps,
                 COUNT(e.id) FILTER (WHERE e.event_type IN ('call','whatsapp','website','message','directions'))::int AS contacts
          FROM business_boosts bb
-         LEFT JOIN videos v ON v.id = bb.video_id
+         LEFT JOIN videos v ON v.id = bb.video_id AND v.moderation_status <> 'removed'
          LEFT JOIN business_events e ON e.boost_id = bb.id
          WHERE bb.business_id = $1 AND (bb.status <> 'pending' OR bb.created_at > NOW() - INTERVAL '1 hour')
          GROUP BY bb.id, v.id ORDER BY bb.created_at DESC LIMIT 20`,

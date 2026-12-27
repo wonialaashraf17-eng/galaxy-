@@ -1,0 +1,246 @@
+// Overview dashboard, global search, analytics and system health.
+// Every section is returned only to administrators allowed to see it.
+const express = require("express");
+const core = require("./core");
+
+const { db, can } = core;
+const router = express.Router();
+const RANGES = [1, 7, 30, 90];
+const safe = (promise, fallback) => promise.catch((error) => {
+  console.error("Overview query failed:", error.message);
+  return fallback;
+});
+const one = (result) => result?.rows?.[0] || {};
+
+// "Active user": a distinct account that signed in, posted a video, liked,
+// commented or sent a chat message during the period.
+const ACTIVE_USERS_SQL = `
+  SELECT COUNT(DISTINCT user_id)::int AS n FROM (
+    SELECT user_id FROM sessions WHERE created_at > NOW() - $1::interval
+    UNION ALL SELECT user_id FROM videos WHERE created_at > NOW() - $1::interval
+    UNION ALL SELECT user_id FROM video_likes WHERE created_at > NOW() - $1::interval
+    UNION ALL SELECT user_id FROM video_comments WHERE created_at > NOW() - $1::interval
+    UNION ALL SELECT sender_id FROM messages WHERE created_at > NOW() - $1::interval
+  ) a`;
+
+async function health() {
+  const started = Date.now();
+  try {
+    await db.query("SELECT 1");
+    return { api: "up", database: "up", databaseLatencyMs: Date.now() - started, uptimeSeconds: Math.round(process.uptime()) };
+  } catch {
+    return { api: "up", database: "down", databaseLatencyMs: null, uptimeSeconds: Math.round(process.uptime()) };
+  }
+}
+
+function dailySeries(table, days, extra = "") {
+  return db.query(
+    `SELECT d::date AS date, COALESCE(c.n, 0)::int AS total
+     FROM generate_series(CURRENT_DATE - ($1::int - 1), CURRENT_DATE, INTERVAL '1 day') d
+     LEFT JOIN (SELECT created_at::date AS day, COUNT(*) AS n FROM ${table}
+                WHERE created_at >= CURRENT_DATE - ($1::int - 1) ${extra} GROUP BY 1) c ON c.day = d::date
+     ORDER BY d`,
+    [days]
+  );
+}
+
+router.get("/overview", core.requirePermission("overview.read"), core.asyncRoute(async (req, res) => {
+  const days = RANGES.includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+  const period = `${days} days`;
+  const admin = req.admin;
+  const out = { range: days, generatedAt: new Date().toISOString(), definitions: {
+    activeUsers: "Distinct accounts that signed in, posted, liked, commented or sent a message in the period.",
+    revenue: "Successful Mobile Money payments plus paid card boosts, grouped by currency."
+  } };
+  const jobs = [];
+
+  if (can(admin, "users.read")) jobs.push((async () => {
+    const [totals, dau, mau, periodActive, restricted, series] = await Promise.all([
+      safe(db.query(
+        `SELECT COUNT(*)::int AS total,
+                COUNT(*) FILTER (WHERE created_at >= CURRENT_DATE)::int AS new_today,
+                COUNT(*) FILTER (WHERE created_at > NOW() - $1::interval)::int AS new_in_period,
+                COUNT(*) FILTER (WHERE is_verified)::int AS verified,
+                COUNT(*) FILTER (WHERE NOT is_active)::int AS suspended
+         FROM users`, [period]), null),
+      safe(db.query(ACTIVE_USERS_SQL, ["1 day"]), null),
+      safe(db.query(ACTIVE_USERS_SQL, ["30 days"]), null),
+      safe(db.query(ACTIVE_USERS_SQL, [period]), null),
+      safe(db.query(
+        `SELECT COUNT(DISTINCT user_id)::int AS n FROM user_enforcements
+         WHERE action_type = 'restriction' AND lifted_at IS NULL AND (ends_at IS NULL OR ends_at > NOW())`), null),
+      safe(dailySeries("users", days), { rows: [] })
+    ]);
+    out.users = {
+      ...one(totals),
+      dailyActive: one(dau).n ?? null,
+      monthlyActive: one(mau).n ?? null,
+      activeInPeriod: one(periodActive).n ?? null,
+      restricted: one(restricted).n ?? 0
+    };
+    out.userGrowth = series.rows;
+  })());
+
+  if (can(admin, "videos.read")) jobs.push((async () => {
+    const [totals, reported, series] = await Promise.all([
+      safe(db.query(
+        `SELECT COUNT(*)::int AS total,
+                COUNT(*) FILTER (WHERE created_at >= CURRENT_DATE)::int AS uploaded_today,
+                COUNT(*) FILTER (WHERE created_at > NOW() - $1::interval)::int AS uploaded_in_period,
+                COUNT(*) FILTER (WHERE moderation_status = 'removed')::int AS removed,
+                COUNT(*) FILTER (WHERE moderation_status = 'restricted')::int AS restricted
+         FROM videos`, [period]), null),
+      safe(db.query(
+        `SELECT COUNT(DISTINCT target_id)::int AS reported,
+                COUNT(DISTINCT target_id) FILTER (WHERE status IN ('open','reviewing','awaiting_info','escalated'))::int AS awaiting_review
+         FROM user_reports WHERE target_type = 'video'`), null),
+      safe(dailySeries("videos", days), { rows: [] })
+    ]);
+    out.videos = { ...one(totals), ...one(reported), views: null, viewsNote: "Video views aren't tracked yet." };
+    out.videoGrowth = series.rows;
+  })());
+
+  if (can(admin, "businesses.read")) jobs.push((async () => {
+    const totals = await safe(db.query(
+      `SELECT COUNT(*)::int AS registered,
+              COUNT(*) FILTER (WHERE is_verified)::int AS verified,
+              COUNT(*) FILTER (WHERE is_listed)::int AS listed,
+              COUNT(*) FILTER (WHERE NOT is_listed)::int AS unlisted
+       FROM business_profiles`), null);
+    out.businesses = one(totals);
+  })());
+
+  if (can(admin, "finance.read")) jobs.push((async () => {
+    const [revenue, pending, failed] = await Promise.all([
+      safe(db.query(
+        `SELECT currency,
+                SUM(amount)::float AS total,
+                SUM(amount) FILTER (WHERE created_at >= CURRENT_DATE)::float AS today,
+                SUM(amount) FILTER (WHERE created_at >= date_trunc('month', NOW()))::float AS this_month,
+                SUM(amount) FILTER (WHERE created_at > NOW() - $1::interval)::float AS in_period
+         FROM (
+           SELECT UPPER(currency) AS currency, amount, created_at FROM mobile_money_payments WHERE status = 'successful'
+           UNION ALL
+           SELECT UPPER(currency), amount_cents / 100.0, created_at FROM business_boosts
+           WHERE checkout_session_id IS NOT NULL AND status IN ('active', 'expired')
+         ) p GROUP BY currency ORDER BY currency`, [period]), { rows: [] }),
+      safe(db.query(
+        `SELECT (SELECT COUNT(*) FROM mobile_money_payments WHERE status = 'pending')::int
+              + (SELECT COUNT(*) FROM business_boosts WHERE status = 'pending' AND created_at > NOW() - INTERVAL '1 day')::int AS n`), null),
+      safe(db.query(
+        `SELECT (SELECT COUNT(*) FROM mobile_money_payments WHERE status IN ('failed','cancelled') AND created_at > NOW() - $1::interval)::int
+              + (SELECT COUNT(*) FROM business_boosts WHERE status = 'payment_failed' AND created_at > NOW() - $1::interval)::int AS n`, [period]), null)
+    ]);
+    out.finance = { revenueByCurrency: revenue.rows, pendingPayments: one(pending).n ?? null, failedInPeriod: one(failed).n ?? null };
+  })());
+
+  if (can(admin, "moderation.read")) jobs.push((async () => {
+    const [counts, recent, series] = await Promise.all([
+      safe(db.query(
+        `SELECT COUNT(*) FILTER (WHERE status IN ('open','reviewing','awaiting_info','escalated'))::int AS open,
+                COUNT(*) FILTER (WHERE status = 'open')::int AS new,
+                COUNT(*) FILTER (WHERE status = 'escalated')::int AS escalated,
+                COUNT(*) FILTER (WHERE status IN ('open','reviewing','awaiting_info','escalated') AND assigned_to IS NULL)::int AS unassigned,
+                COUNT(*) FILTER (WHERE status IN ('open','reviewing','awaiting_info','escalated') AND priority IN ('high','urgent'))::int AS high_priority
+         FROM user_reports`), null),
+      safe(db.query(
+        `SELECT m.action, m.target_type, m.target_id, m.reason, m.created_at, a.display_name AS actor
+         FROM moderation_actions m LEFT JOIN admin_accounts a ON a.id = m.actor_id
+         ORDER BY m.created_at DESC LIMIT 8`), { rows: [] }),
+      safe(dailySeries("user_reports", days), { rows: [] })
+    ]);
+    out.moderation = { ...one(counts), appealsPending: null, appealsNote: "Appeals arrive in phase 2." };
+    out.recentModeration = recent.rows;
+    out.reportTrend = series.rows;
+  })());
+
+  if (can(admin, "security.read")) jobs.push((async () => {
+    const [logins, recent] = await Promise.all([
+      safe(db.query(
+        `SELECT COUNT(*) FILTER (WHERE outcome IN ('bad_password','two_factor_failed'))::int AS failed_24h,
+                COUNT(*) FILTER (WHERE outcome = 'locked')::int AS lockouts_24h
+         FROM admin_login_events WHERE created_at > NOW() - INTERVAL '24 hours'`), null),
+      safe(db.query(
+        `SELECT l.action, l.target_type, l.target_id, l.outcome, l.created_at, a.display_name AS actor
+         FROM admin_audit_logs l LEFT JOIN admin_accounts a ON a.id = l.admin_id
+         ORDER BY l.created_at DESC LIMIT 8`), { rows: [] })
+    ]);
+    out.security = one(logins);
+    out.recentAudit = recent.rows;
+  })());
+
+  jobs.push(health().then((value) => { out.system = value; }));
+  await Promise.all(jobs);
+  res.set("Cache-Control", "no-store");
+  return res.json(out);
+}));
+
+router.get("/monitoring/health", core.requirePermission("monitoring.read"), core.asyncRoute(async (_req, res) => {
+  const memory = process.memoryUsage();
+  return res.json({
+    ...(await health()),
+    node: process.version,
+    memoryMb: { rss: Math.round(memory.rss / 1048576), heapUsed: Math.round(memory.heapUsed / 1048576) },
+    pool: { total: db.totalCount, idle: db.idleCount, waiting: db.waitingCount }
+  });
+}));
+
+// Global search across the record types this administrator may see.
+router.get("/search", core.requirePermission("overview.read"), core.asyncRoute(async (req, res) => {
+  const q = String(req.query.q || "").trim().slice(0, 100);
+  if (q.length < 2) return res.json({ q, results: [] });
+  const like = `%${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
+  const isId = core.isUuid(q);
+  const admin = req.admin;
+  const results = [];
+  const tasks = [];
+  if (can(admin, "users.read")) tasks.push(db.query(
+    `SELECT id, username, display_name, email, is_active FROM users
+     WHERE id::text = $1 OR username ILIKE $2 OR display_name ILIKE $2 ${can(admin, "users.pii.read") ? "OR email ILIKE $2" : "OR LOWER(email) = LOWER($1)"}
+     ORDER BY (username ILIKE $1) DESC, created_at DESC LIMIT 6`, [q, like]
+  ).then((r) => r.rows.forEach((u) => results.push({
+    type: "user", id: u.id, title: `@${u.username}`, subtitle: `${u.display_name} · ${can(admin, "users.pii.read") ? u.email : core.maskEmail(u.email)}${u.is_active ? "" : " · suspended"}`
+  }))));
+  if (can(admin, "videos.read")) tasks.push(db.query(
+    `SELECT v.id, v.caption, v.moderation_status, u.username FROM videos v JOIN users u ON u.id = v.user_id
+     WHERE v.id::text = $1 OR v.caption ILIKE $2 ORDER BY v.created_at DESC LIMIT 6`, [q, like]
+  ).then((r) => r.rows.forEach((v) => results.push({
+    type: "video", id: v.id, title: v.caption || "(no caption)", subtitle: `@${v.username} · ${v.moderation_status}`
+  }))));
+  if (can(admin, "moderation.read") && isId) tasks.push(db.query(
+    "SELECT id, target_type, reason, status FROM user_reports WHERE id = $1", [q]
+  ).then((r) => r.rows.forEach((x) => results.push({ type: "report", id: x.id, title: `Report on ${x.target_type}`, subtitle: `${x.reason} · ${x.status}` }))));
+  if (can(admin, "businesses.read")) tasks.push(db.query(
+    `SELECT user_id AS id, name, city, country FROM business_profiles
+     WHERE user_id::text = $1 OR name ILIKE $2 ORDER BY updated_at DESC LIMIT 5`, [q, like]
+  ).then((r) => r.rows.forEach((b) => results.push({ type: "business", id: b.id, title: b.name, subtitle: [b.city, b.country].filter(Boolean).join(", ") }))).catch(() => {}));
+  if (can(admin, "finance.read")) tasks.push(db.query(
+    `SELECT id, tx_ref, amount, currency, status FROM mobile_money_payments
+     WHERE tx_ref = $1 OR provider_tx_id = $1 OR id::text = $1 LIMIT 5`, [q]
+  ).then((r) => r.rows.forEach((t) => results.push({ type: "transaction", id: t.id, title: t.tx_ref, subtitle: `${t.amount} ${t.currency} · ${t.status}` }))).catch(() => {}));
+  if (can(admin, "admins.read")) tasks.push(db.query(
+    "SELECT id, display_name, email FROM admin_accounts WHERE id::text = $1 OR display_name ILIKE $2 OR email ILIKE $2 LIMIT 4", [q, like]
+  ).then((r) => r.rows.forEach((a) => results.push({ type: "admin", id: a.id, title: a.display_name, subtitle: a.email }))));
+  await Promise.all(tasks);
+  return res.json({ q, results });
+}));
+
+// Existing growth analytics (kept for the Analytics Centre).
+router.get("/analytics", core.requirePermission("analytics.read"), core.asyncRoute(async (req, res) => {
+  const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+  const [users, videos, userGrowth, videoGrowth] = await Promise.all([
+    db.query("SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE is_active)::int AS active FROM users"),
+    db.query("SELECT COUNT(*)::int AS total FROM videos WHERE moderation_status <> 'removed'"),
+    dailySeries("users", days),
+    dailySeries("videos", days)
+  ]);
+  return res.json({
+    success: true,
+    range: days,
+    summary: { totalUsers: users.rows[0].total, activeUsers: users.rows[0].active, totalVideos: videos.rows[0].total },
+    userGrowth: userGrowth.rows,
+    videoGrowth: videoGrowth.rows
+  });
+}));
+
+module.exports = router;
