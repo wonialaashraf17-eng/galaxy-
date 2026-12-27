@@ -33,7 +33,14 @@ const GALAXY_ALLOWED_ORIGINS = [
   "https://localhost",
   "capacitor://localhost",
   "https://galaxy-i262.onrender.com",
-  "https://galaxy-admin-dashboard.netlify.app"
+  "https://galaxy-admin-dashboard.netlify.app",
+  // Galaxy Control Center hosted on Render
+  "https://galaxy-control-center.onrender.com",
+  // Extra dashboard addresses, comma-separated, without redeploying code
+  ...(process.env.ADMIN_DASHBOARD_ORIGINS || "")
+    .split(",")
+    .map((value) => value.trim().replace(/\/+$/, ""))
+    .filter(Boolean)
 ];
 
 app.use((req, res, next) => {
