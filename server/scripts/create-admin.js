@@ -14,12 +14,12 @@ async function hashPassword(password) {
 
 async function createAdmin() {
   const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  const displayName = process.env.ADMIN_DISPLAY_NAME?.trim();
+  const displayName = process.env.ADMIN_DISPLAY_NAME?.trim() || "Galaxy Super Admin";
   const password = process.env.ADMIN_PASSWORD;
 
-  if (!email || !displayName || !password) {
+  if (!email || !password) {
     throw new Error(
-      "Set ADMIN_EMAIL, ADMIN_DISPLAY_NAME and ADMIN_PASSWORD first."
+      "Set the ADMIN_EMAIL and ADMIN_PASSWORD repository secrets first."
     );
   }
 
