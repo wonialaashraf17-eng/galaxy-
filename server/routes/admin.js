@@ -123,9 +123,15 @@ async function verifyPassword(password, storedHash) {
 
 function requireAllowedOrigin(req, res, next) {
   const origin = req.headers.origin;
-  const allowed = (process.env.ADMIN_ALLOWED_ORIGINS || "")
-    .split(",")
-    .map(value => value.trim())
+  const allowed = [
+    // Known Galaxy Control Center addresses, so a missing or outdated
+    // ADMIN_ALLOWED_ORIGINS setting on the server can't block sign-in.
+    "https://galaxy-control-center.onrender.com",
+    "https://galaxy-admin-dashboard.netlify.app",
+    ...(process.env.ADMIN_ALLOWED_ORIGINS || "").split(","),
+    ...(process.env.ADMIN_DASHBOARD_ORIGINS || "").split(",")
+  ]
+    .map(value => value.trim().replace(/\/+$/, ""))
     .filter(Boolean);
 
   if (!origin || !allowed.includes(origin)) {
