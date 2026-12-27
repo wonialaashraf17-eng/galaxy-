@@ -62,3 +62,10 @@
 @media (prefers-reduced-motion: reduce) {
   .galaxy-pwa-toast { animation: none; }
 }
+
+/* Keep PWA/offline toasts from covering video action buttons */
+body.video-mode .galaxy-pwa-toasts {
+  top: calc(env(safe-area-inset-top) + 104px);
+  bottom: auto;
+  width: calc(100vw - 24px);
+}
