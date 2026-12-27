@@ -81,11 +81,11 @@ async function requireUser(req, res, next) {
 
 const profileFields = `
   u.id, u.username, u.display_name, u.bio, u.avatar_url, u.created_at,
-  (SELECT COUNT(*)::int FROM videos v WHERE v.user_id = u.id) AS video_count,
+  (SELECT COUNT(*)::int FROM videos v WHERE v.user_id = u.id AND v.moderation_status <> 'removed') AS video_count,
   (SELECT COUNT(*)::int FROM user_follows f WHERE f.following_id = u.id) AS follower_count,
   (SELECT COUNT(*)::int FROM user_follows f WHERE f.follower_id = u.id) AS following_count,
-  (SELECT COUNT(*)::int FROM video_likes l JOIN videos v ON v.id = l.video_id WHERE v.user_id = u.id) AS like_count,
-  (SELECT COUNT(*)::int FROM video_comments c JOIN videos v ON v.id = c.video_id WHERE v.user_id = u.id) AS comment_count,
+  (SELECT COUNT(*)::int FROM video_likes l JOIN videos v ON v.id = l.video_id WHERE v.user_id = u.id AND v.moderation_status <> 'removed') AS like_count,
+  (SELECT COUNT(*)::int FROM video_comments c JOIN videos v ON v.id = c.video_id WHERE v.user_id = u.id AND v.moderation_status <> 'removed') AS comment_count,
   (SELECT COUNT(*)::int FROM profile_views pv WHERE pv.profile_id = u.id) AS viewer_count`;
 
 router.use(requireUser);
@@ -242,7 +242,7 @@ router.get("/:username/videos", async (req, res) => {
          (SELECT COUNT(*)::int FROM video_likes l WHERE l.video_id = v.id) AS like_count,
          (SELECT COUNT(*)::int FROM video_comments c WHERE c.video_id = v.id) AS comment_count
        FROM videos v JOIN users u ON u.id = v.user_id
-       WHERE u.username = $1 AND u.is_active = TRUE
+       WHERE u.username = $1 AND u.is_active = TRUE AND v.moderation_status <> 'removed'
        ORDER BY EXISTS(SELECT 1 FROM video_pins p WHERE p.video_id = v.id AND p.user_id = v.user_id) DESC,
          v.created_at DESC LIMIT 100`,
       [username]

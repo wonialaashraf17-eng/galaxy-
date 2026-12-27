@@ -14,6 +14,9 @@ const ready = (async () => {
   } catch (error) {
     console.error("Profile privacy table setup failed:", error.message);
   }
+  // Every route that lists videos waits on this, so the moderation columns
+  // exist before the first feed, search or profile query runs.
+  await require("./platform-controls").ready;
 })();
 
 const waitReady = async (_req, _res, next) => { await ready; next(); };

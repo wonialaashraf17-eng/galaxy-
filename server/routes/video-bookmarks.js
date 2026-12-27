@@ -82,6 +82,7 @@ router.get("/bookmarks", async (req, res) => {
       JOIN users u
         ON u.id = v.user_id
       WHERE b.user_id = $1
+        AND v.moderation_status <> 'removed'
         AND ${privacy.canSeeSql("videos", "v.user_id", "$1")}
       ORDER BY b.created_at DESC
       LIMIT 100

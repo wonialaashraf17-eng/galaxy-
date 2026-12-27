@@ -65,6 +65,7 @@ router.get("/", async (req, res) => {
              LEFT JOIN video_likes l ON l.video_id = v.id
              LEFT JOIN video_comments c ON c.video_id = v.id
              WHERE u.is_active = TRUE
+               AND v.moderation_status = 'active'
                AND ${privacy.canSeeSql("videos", "v.user_id", "$1::uuid")}
                AND (
                  v.caption ILIKE $2
@@ -124,7 +125,7 @@ router.get("/trending-tags", async (req, res) => {
        FROM (
          SELECT regexp_matches(COALESCE(caption, ''), '#([A-Za-z0-9_]{2,40})', 'g') AS m
          FROM videos
-         WHERE created_at > NOW() - INTERVAL '30 days'
+         WHERE created_at > NOW() - INTERVAL '30 days' AND moderation_status = 'active'
        ) tags
        GROUP BY LOWER(m[1])
        ORDER BY count DESC, tag ASC

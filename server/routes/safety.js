@@ -1,6 +1,7 @@
 const express = require("express");
 const pool = require("../database/db");
 const { requireUser } = require("../chat");
+const controls = require("../platform-controls");
 
 const router = express.Router();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -22,6 +23,13 @@ const VALID_REASONS = new Set([
   "impersonation",
   "other"
 ]);
+
+// Priority for new reports, set in Control Center (Platform Settings).
+async function reportPriority() {
+  await require("../routes/admin").ready;
+  const value = await controls.getSetting("moderation.default_priority");
+  return ["low", "normal", "high", "urgent"].includes(value) ? value : "normal";
+}
 
 router.use(requireUser);
 
@@ -54,10 +62,10 @@ router.post("/reports", async (req, res) => {
     }
 
     const result = await pool.query(
-      `INSERT INTO user_reports (reporter_id, target_type, target_id, reason, details)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO user_reports (reporter_id, target_type, target_id, reason, details, priority)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING id, status, created_at`,
-      [req.user.id, targetType, targetId, reason, details]
+      [req.user.id, targetType, targetId, reason, details, await reportPriority()]
     );
 
     return res.status(201).json({ ok: true, report: result.rows[0] });

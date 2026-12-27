@@ -1,6 +1,7 @@
 // Galaxy Discover posts: businesses share photos and videos of what they sell.
 // A Facebook-style feed with likes, comments, saves and contact buttons.
 const express = require("express");
+const controls = require("./platform-controls");
 const crypto = require("crypto");
 const fs = require("fs");
 const os = require("os");
@@ -202,7 +203,7 @@ function uploadOne(file) {
 }
 const destroy = (publicId, type) => cloudinary.uploader.destroy(publicId, { resource_type: type }).catch(() => {});
 
-router.post("/", requireUser, (req, res, next) => {
+router.post("/", requireUser, controls.requireNotRestricted, (req, res, next) => {
   if (!cloudinaryReady()) return res.status(503).json({ error: "Photo and video uploads aren't set up on the server yet." });
   upload.array("media", MAX_FILES)(req, res, (error) => {
     if (!error) return next();
@@ -326,7 +327,7 @@ router.get("/:id/comments", optionalUser, async (req, res) => {
   } catch (error) { sendError(res, error, "Could not load comments"); }
 });
 
-router.post("/:id/comments", requireUser, async (req, res) => {
+router.post("/:id/comments", requireUser, controls.requireNotRestricted, async (req, res) => {
   try {
     const post = await requirePost(req);
     const content = para((req.body || {}).content, 1000);

@@ -77,6 +77,10 @@ async function createSession(userId, res) {
 
 router.post("/register", async (req, res) => {
   try {
+    // Sign-ups can be closed from Control Center (Platform Settings).
+    if (await require("./platform-controls").getSetting("users.registration_open") === false) {
+      return res.status(403).json({ error: "New sign-ups are closed right now. Please try again later." });
+    }
     const username = String(req.body.username || "").trim().toLowerCase();
     const displayName = String(req.body.display_name || "").trim();
     const email = String(req.body.email || "").trim().toLowerCase();
