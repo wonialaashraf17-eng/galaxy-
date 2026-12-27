@@ -128,3 +128,112 @@ body.video-mode .galaxy-video-menu button {
 }
 body.video-mode .galaxy-video-menu .galaxy-icon { width: 18px; height: 18px; }
 body.video-mode .galaxy-video-menu button:focus-visible { outline: 2px solid #b98cff; outline-offset: -2px; }
+
+/* ---------- Samsung A13 / narrow Android mobile fixes ---------- */
+body.video-mode #videoFeed .video-card {
+  position: relative;
+  height: 100%;
+  min-height: 100%;
+}
+
+/* Re-enable subtle top/bottom scrims for readable tabs & creator handle */
+body.video-mode #videoFeed .video-card::before,
+body.video-mode #videoFeed .video-card::after {
+  content: "" !important;
+  display: block !important;
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+body.video-mode #videoFeed .video-card::before {
+  top: 0;
+  height: 132px;
+  background: linear-gradient(180deg, rgba(5, 5, 11, 0.72) 0%, rgba(5, 5, 11, 0.35) 55%, transparent 100%) !important;
+}
+body.video-mode #videoFeed .video-card::after {
+  bottom: 0;
+  height: 200px;
+  background: linear-gradient(0deg, rgba(5, 5, 11, 0.78) 0%, rgba(5, 5, 11, 0.32) 55%, transparent 100%) !important;
+}
+
+/* Full-bleed video on mobile feeds (overrides video-features.css contain) */
+body.video-mode #videoFeed .video-card video {
+  object-fit: cover !important;
+  object-position: center center !important;
+}
+
+/* Keep right-side action rail anchored cleanly to the screen bottom */
+body.video-mode #videoFeed .video-controls {
+  position: absolute !important;
+  right: max(10px, env(safe-area-inset-right)) !important;
+  bottom: calc(env(safe-area-inset-bottom) + 18px) !important;
+  gap: clamp(8px, 1.5dvh, 14px) !important;
+  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 130px);
+  justify-content: flex-end;
+  z-index: 20 !important;
+}
+
+/* Keep creator handle & follow pill pinned at bottom-left, clear of rail */
+body.video-mode #videoFeed .video-meta {
+  position: absolute !important;
+  left: max(14px, env(safe-area-inset-left)) !important;
+  right: 74px !important;
+  bottom: calc(env(safe-area-inset-bottom) + 22px) !important;
+  z-index: 15 !important;
+}
+
+/* Improve contrast of inactive feed tabs over bright video frames */
+body.video-mode .galaxy-video-navigation button {
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+}
+
+/* Fit hamburger + Discover + Chats + Community on 360px phones (Galaxy A13) */
+@media (max-width: 410px) {
+  body.video-mode .topbar {
+    gap: 5px;
+    padding-left: max(8px, env(safe-area-inset-left));
+    padding-right: max(8px, env(safe-area-inset-right));
+  }
+  body.video-mode .galaxy-home-nav {
+    gap: 4px;
+    padding-right: 4px;
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+  body.video-mode .galaxy-home-pill {
+    height: 34px;
+    min-height: 34px;
+    padding: 0 9px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  body.video-mode .topbar .galaxy-menu-btn {
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+    min-height: 34px;
+  }
+}
+
+@media (max-width: 375px) {
+  body.video-mode .galaxy-home-pill span[aria-hidden="true"] {
+    display: none;
+  }
+  body.video-mode .galaxy-home-pill {
+    padding: 0 10px;
+    font-size: 12px;
+  }
+  body.video-mode {
+    --vb-size: 42px;
+  }
+  body.video-mode #videoFeed .video-action {
+    width: 48px !important;
+    min-width: 48px !important;
+    gap: 3px !important;
+  }
+  body.video-mode #videoFeed .video-action-count {
+    font-size: 11px !important;
+  }
+}
