@@ -442,7 +442,7 @@ body.video-mode .video-controls {
   position: absolute !important;
 
   right: 14px;
-  bottom: calc(100px + env(safe-area-inset-bottom));
+  bottom: calc(18px + env(safe-area-inset-bottom));
 
   display: flex;
   flex-direction: column;
