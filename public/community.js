@@ -20,7 +20,7 @@
     if (!nav || document.getElementById("communityBtn")) return;
     const button = document.createElement("button");
     button.id = "communityBtn"; button.className = "galaxy-home-pill"; button.type = "button"; button.innerHTML = '<span aria-hidden="true">✦</span> Community';
-    button.addEventListener("click", async () => { await checkSession(); currentUser ? showCommunity() : showAccountForm("login"); });
+    button.addEventListener("click", async () => { await checkSession(); currentUser ? showCommunity() : showAccountForm("login", "community"); });
     nav.insertBefore(button, document.getElementById("profileBtn"));
   }
 

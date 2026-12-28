@@ -1091,12 +1091,12 @@
 
     if (!currentUser) {
       const session = await apiRequest("/api/auth/me").catch(() => null);
-      if (!session?.user) { showAccountForm("login"); return; }
+      if (!session?.user) { showAccountForm("login", "chats"); return; }
       currentUser = session.user;
     } else {
       // Revalidate session quietly in the background without blocking chat open.
       apiRequest("/api/auth/me").then((session) => {
-        if (!session?.user) showAccountForm("login");
+        if (!session?.user) showAccountForm("login", "chats");
         else currentUser = session.user;
       }).catch(() => {});
     }

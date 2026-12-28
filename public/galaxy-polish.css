@@ -1,0 +1,117 @@
+/* GALAXY POLISH
+   Log in / Create account screen, phone bottom bar, and computer video buttons.
+   Loaded last. Remove its <link> in index.html to go back to the previous look. */
+
+/* ---------- Log in and Create account ---------- */
+.welcome:has(#accountForm) {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+  width: min(420px, 92%);
+  min-height: 0;
+  margin: clamp(20px, 7vh, 72px) auto 40px;
+  padding: 28px 24px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--panel);
+}
+.welcome:has(#accountForm) > .eyebrow { display: none; }
+.welcome:has(#accountForm) > h1 {
+  margin: 0;
+  font-size: 32px;
+  line-height: 1.15;
+  letter-spacing: -1px;
+}
+.account-intro { margin: 10px 0 24px; color: var(--muted); font-size: 15px; line-height: 1.5; }
+#accountForm { display: flex; flex-direction: column; }
+#accountForm label { margin: 0 0 7px; font-size: 14px; font-weight: 600; }
+#accountForm input {
+  width: 100%;
+  height: 50px;
+  margin: 0 0 18px;
+  padding: 0 15px;
+  border: 1px solid rgba(192, 180, 255, .3);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, .06);
+  color: var(--text);
+  font-size: 16px; /* below 16px, iPhones zoom in when the box is tapped */
+}
+#accountForm input:focus-visible { border-color: var(--purple); outline: 2px solid var(--purple); outline-offset: 1px; }
+#accountForm button[type="submit"] { width: 100%; min-height: 50px; margin: 4px 0 0; font-size: 15px; }
+#accountForm .status-message { margin: 12px 0 0; color: #ffb3c7; font-size: 14px; }
+#accountForm .status-message:empty { display: none; }
+.welcome:has(#accountForm) > p:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 10px;
+  margin: 22px 0 0;
+  font-size: 14px;
+}
+.welcome:has(#accountForm) > p:last-child button { margin: 0; }
+
+/* ---------- Phones: main buttons in a bar along the bottom ---------- */
+@media (max-width: 700px) {
+  body.video-mode { --galaxy-bar: calc(58px + env(safe-area-inset-bottom)); }
+
+  body.video-mode .galaxy-home-nav {
+    position: fixed;
+    inset: auto 0 0;
+    display: flex;
+    gap: 0;
+    height: var(--galaxy-bar);
+    padding: 0 4px env(safe-area-inset-bottom);
+    overflow: visible;
+    border-top: 1px solid rgba(255, 255, 255, .1);
+    background: #0b0b14;
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+  body.video-mode .galaxy-home-pill {
+    flex: 1 1 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    height: 100%;
+    min-height: 0;
+    padding: 0 2px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  body.video-mode .galaxy-home-pill:hover { background: none; }
+  body.video-mode .galaxy-home-pill span[aria-hidden="true"] { display: block; font-size: 18px; line-height: 1; }
+
+  /* The video ends where the bar starts, so nothing is hidden behind it. */
+  body.video-mode main.welcome.welcome:has(.video-feed) {
+    bottom: auto !important;
+    height: calc(100dvh - var(--galaxy-bar)) !important;
+    min-height: 0 !important;
+    max-height: none !important;
+  }
+  body.video-mode #videoFeed .video-controls { bottom: 14px !important; }
+  body.video-mode #videoFeed .video-meta { bottom: 18px !important; }
+  body.video-mode #videoFeed .video-creator-avatar { bottom: 18px; }
+
+  /* Popular / Following / Recent share the top row with the menu and bell. */
+  body.video-mode .galaxy-video-header { padding-top: calc(env(safe-area-inset-top) + 8px) !important; }
+  body.video-mode .galaxy-video-navigation { margin-top: 0 !important; }
+  body.video-mode .topbar { justify-content: space-between; }
+}
+
+/* ---------- Computers: buttons and creator name beside the video ---------- */
+@media (min-width: 900px) {
+  /* A portrait (9:16) video is as wide as 56.25% of the screen height. */
+  body.video-mode #videoFeed .video-controls { right: max(10px, calc(50% - 28.125dvh - 76px)) !important; }
+  body.video-mode #videoFeed .video-creator-avatar { left: max(14px, calc(50% - 28.125dvh + 14px)); }
+  body.video-mode #videoFeed .video-meta {
+    left: max(74px, calc(50% - 28.125dvh + 74px)) !important;
+    right: max(84px, calc(50% - 28.125dvh + 14px)) !important;
+  }
+}

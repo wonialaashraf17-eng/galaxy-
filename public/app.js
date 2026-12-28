@@ -343,28 +343,38 @@ async function apiRequest(url, options = {}) {
 }
 
 
-function showAccountForm(mode = "login") {
+// Short explanation shown above the form, based on what the visitor was trying to open.
+const ACCOUNT_FORM_REASONS = {
+  chats: "Log in or create an account to message people on Galaxy.",
+  community: "Log in or create an account to find people and connect with them."
+};
+
+function showAccountForm(mode = "login", reason = "") {
   const registering = mode === "register";
+  const intro = ACCOUNT_FORM_REASONS[reason] || (registering
+    ? "Join Galaxy to like, comment, chat and share your own videos."
+    : "Log in to like, comment, chat and share your own videos.");
 
   showScreen(
     registering ? "Create account" : "Log in",
     `
+      <p class="account-intro">${intro}</p>
       <form id="accountForm">
         ${registering ? `
           <label for="displayName">Display name</label>
-          <input id="displayName" name="display_name" maxlength="80">
+          <input id="displayName" name="display_name" maxlength="80" autocomplete="name">
           <label for="username">Username</label>
-          <input id="username" name="username" minlength="3" maxlength="30" required>
+          <input id="username" name="username" minlength="3" maxlength="30" autocomplete="username" autocapitalize="none" spellcheck="false" required>
         ` : `
           <label for="login">Username or email</label>
-          <input id="login" name="login" required>
+          <input id="login" name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required>
         `}
         ${registering ? `
           <label for="email">Email</label>
-          <input id="email" name="email" type="email" maxlength="255" required>
+          <input id="email" name="email" type="email" maxlength="255" autocomplete="email" required>
         ` : ""}
         <label for="password">Password</label>
-        <input id="password" name="password" type="password" minlength="8" maxlength="128" required>
+        <input id="password" name="password" type="password" minlength="8" maxlength="128" autocomplete="${registering ? "new-password" : "current-password"}" required>
         <button class="primary-button" type="submit">${registering ? "Create account" : "Log in"}</button>
         <p id="formMessage" class="status-message" role="status"></p>
       </form>
@@ -376,7 +386,7 @@ function showAccountForm(mode = "login") {
   );
 
   document.getElementById("switchMode").addEventListener("click", () => {
-    showAccountForm(registering ? "login" : "register");
+    showAccountForm(registering ? "login" : "register", reason);
   });
 
   document.getElementById("accountForm").addEventListener("submit", async (event) => {
@@ -1399,7 +1409,7 @@ if (chatBtn) {
     if (currentUser) {
       loadChats();
     } else {
-      showAccountForm("login");
+      showAccountForm("login", "chats");
     }
   });
 }
