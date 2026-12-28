@@ -493,4 +493,100 @@ router.get("/analytics/phase-three", core.requirePermission("analytics.read"), c
   });
 }));
 
+/** Phase Four growth and conversion intelligence. Aggregate-only; no personal identifiers leave the API. */
+router.get("/analytics/phase-four", core.requirePermission("analytics.read"), core.asyncRoute(async (req, res) => {
+  const days = [7, 30, 90, 365].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+  const interval = `${days} days`;
+  const [funnel, sources, creators, comparison] = await Promise.all([
+    db.query(`WITH cohort AS (
+        SELECT u.id,
+          (u.avatar_url IS NOT NULL AND BTRIM(u.avatar_url) <> ''
+            AND u.bio IS NOT NULL AND BTRIM(u.bio) <> '') AS profile_complete,
+          EXISTS (SELECT 1 FROM videos v WHERE v.user_id = u.id) AS published_video,
+          (EXISTS (SELECT 1 FROM video_likes l WHERE l.user_id = u.id)
+            OR EXISTS (SELECT 1 FROM video_comments c WHERE c.user_id = u.id)
+            OR EXISTS (SELECT 1 FROM messages m WHERE m.sender_id = u.id)) AS interacted
+        FROM users u WHERE u.created_at >= NOW() - $1::interval
+      )
+      SELECT COUNT(*)::int AS registered,
+        COUNT(*) FILTER (WHERE profile_complete)::int AS profile_complete,
+        COUNT(*) FILTER (WHERE published_video)::int AS first_video,
+        COUNT(*) FILTER (WHERE interacted)::int AS first_interaction
+      FROM cohort`, [interval]),
+    db.query(`SELECT COALESCE(NULLIF(BTRIM(to_jsonb(u)->>'signup_source'), ''),
+          NULLIF(BTRIM(to_jsonb(u)->>'referral_source'), ''),
+          NULLIF(BTRIM(to_jsonb(u)->>'acquisition_source'), ''),
+          'Unattributed') AS source,
+        COUNT(*)::int AS signups
+      FROM users u WHERE u.created_at >= NOW() - $1::interval
+      GROUP BY 1 ORDER BY signups DESC, source LIMIT 12`, [interval]),
+    db.query(`WITH published AS (
+        SELECT user_id, COUNT(*)::int AS videos FROM videos
+        WHERE created_at >= NOW() - $1::interval AND moderation_status <> 'removed' GROUP BY user_id
+      ), likes AS (
+        SELECT v.user_id, COUNT(*)::int AS likes FROM video_likes l
+        JOIN videos v ON v.id = l.video_id
+        WHERE l.created_at >= NOW() - $1::interval AND v.moderation_status <> 'removed' GROUP BY v.user_id
+      ), comments AS (
+        SELECT v.user_id, COUNT(*)::int AS comments FROM video_comments c
+        JOIN videos v ON v.id = c.video_id
+        WHERE c.created_at >= NOW() - $1::interval AND v.moderation_status <> 'removed' GROUP BY v.user_id
+      ), followers AS (
+        SELECT following_id AS user_id, COUNT(*)::int AS followers FROM user_follows GROUP BY following_id
+      )
+      SELECT u.username, COALESCE(p.videos,0)::int AS videos,
+        COALESCE(l.likes,0)::int AS likes, COALESCE(c.comments,0)::int AS comments,
+        COALESCE(f.followers,0)::int AS followers
+      FROM users u LEFT JOIN published p ON p.user_id = u.id
+      LEFT JOIN likes l ON l.user_id = u.id LEFT JOIN comments c ON c.user_id = u.id
+      LEFT JOIN followers f ON f.user_id = u.id
+      WHERE COALESCE(p.videos,0) + COALESCE(l.likes,0) + COALESCE(c.comments,0) > 0
+      ORDER BY (COALESCE(l.likes,0) * 3 + COALESCE(c.comments,0) * 2 + COALESCE(f.followers,0)) DESC,
+        videos DESC LIMIT 10`, [interval]),
+    db.query(`SELECT metric, current_period, previous_period,
+        CASE WHEN previous_period = 0 THEN NULL
+          ELSE ROUND(100.0 * (current_period - previous_period) / previous_period, 1) END AS change_percent
+      FROM (
+        SELECT 'Registrations'::text AS metric,
+          COUNT(*) FILTER (WHERE created_at >= NOW() - ($1::int * INTERVAL '1 day'))::int AS current_period,
+          COUNT(*) FILTER (WHERE created_at >= NOW() - ($1::int * INTERVAL '2 day')
+            AND created_at < NOW() - ($1::int * INTERVAL '1 day'))::int AS previous_period FROM users
+        UNION ALL
+        SELECT 'Videos', COUNT(*) FILTER (WHERE created_at >= NOW() - ($1::int * INTERVAL '1 day'))::int,
+          COUNT(*) FILTER (WHERE created_at >= NOW() - ($1::int * INTERVAL '2 day')
+            AND created_at < NOW() - ($1::int * INTERVAL '1 day'))::int FROM videos
+        UNION ALL
+        SELECT 'Likes', COUNT(*) FILTER (WHERE created_at >= NOW() - ($1::int * INTERVAL '1 day'))::int,
+          COUNT(*) FILTER (WHERE created_at >= NOW() - ($1::int * INTERVAL '2 day')
+            AND created_at < NOW() - ($1::int * INTERVAL '1 day'))::int FROM video_likes
+        UNION ALL
+        SELECT 'Comments', COUNT(*) FILTER (WHERE created_at >= NOW() - ($1::int * INTERVAL '1 day'))::int,
+          COUNT(*) FILTER (WHERE created_at >= NOW() - ($1::int * INTERVAL '2 day')
+            AND created_at < NOW() - ($1::int * INTERVAL '1 day'))::int FROM video_comments
+        UNION ALL
+        SELECT 'Follows', COUNT(*) FILTER (WHERE created_at >= NOW() - ($1::int * INTERVAL '1 day'))::int,
+          COUNT(*) FILTER (WHERE created_at >= NOW() - ($1::int * INTERVAL '2 day')
+            AND created_at < NOW() - ($1::int * INTERVAL '1 day'))::int FROM user_follows
+      ) comparison ORDER BY metric`, [days])
+  ]);
+  const steps = funnel.rows[0] || {};
+  const registered = Number(steps.registered || 0);
+  res.set("Cache-Control", "no-store");
+  return res.json({
+    range: days, generatedAt: new Date().toISOString(),
+    funnel: { steps: [
+      { key: "registered", label: "Registered", users: registered, conversion: registered ? 100 : 0 },
+      { key: "profile_complete", label: "Profile basics complete", users: Number(steps.profile_complete || 0), conversion: registered ? Math.round(Number(steps.profile_complete || 0) / registered * 1000) / 10 : 0 },
+      { key: "first_video", label: "Published a first video", users: Number(steps.first_video || 0), conversion: registered ? Math.round(Number(steps.first_video || 0) / registered * 1000) / 10 : 0 },
+      { key: "first_interaction", label: "Made a first interaction", users: Number(steps.first_interaction || 0), conversion: registered ? Math.round(Number(steps.first_interaction || 0) / registered * 1000) / 10 : 0 }
+    ], note: "Users registered in the selected period, checked against their current profile and lifetime activity. This is a cohort conversion snapshot, not timestamped step-by-step onboarding analytics." },
+    acquisition: { sources: sources.rows, note: "Only signup_source, referral_source or acquisition_source values already stored on user records are counted. Missing values are grouped as Unattributed; historical sources are not inferred." },
+    creators: creators.rows, comparison: comparison.rows,
+    definitions: {
+      creatorScore: "Leaderboard ordering uses period likes × 3, comments × 2 and current follower count. Component metrics are displayed separately.",
+      growth: "Compares the selected number of days ending now with the immediately preceding equal-length period."
+    }
+  });
+}));
+
 module.exports = router;
