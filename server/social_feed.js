@@ -47,6 +47,7 @@ router.get("/", async (req,res) => {
         COALESCE((SELECT json_agg(json_build_object('url',m.media_url,'type',m.media_type) ORDER BY m.position) FROM social_post_media m WHERE m.post_id=p.id),'[]'::json) AS media
       FROM social_posts p JOIN users u ON u.id=p.user_id
       WHERE u.is_active=TRUE
+        AND ($2 <> 'saved' OR EXISTS(SELECT 1 FROM social_post_bookmarks sb WHERE sb.post_id=p.id AND sb.user_id=$1))
         AND ($2 <> 'following' OR p.user_id=$1 OR EXISTS(
           SELECT 1 FROM user_follows f WHERE f.follower_id=$1 AND f.following_id=p.user_id))
         AND ($1::uuid IS NULL OR NOT EXISTS (
