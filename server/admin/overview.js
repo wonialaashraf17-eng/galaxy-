@@ -622,8 +622,7 @@ router.get("/analytics/phase-five", core.requirePermission("analytics.read"), co
       ORDER BY d.day`),
     db.query(`WITH activity AS (
         SELECT user_id, MAX(created_at) AS last_activity FROM (
-          SELECT user_id, created_at FROM sessions
-          UNION ALL SELECT user_id, created_at FROM videos
+          SELECT user_id, created_at FROM videos
           UNION ALL SELECT user_id, created_at FROM video_likes
           UNION ALL SELECT user_id, created_at FROM video_comments
           UNION ALL SELECT sender_id AS user_id, created_at FROM messages
@@ -703,7 +702,7 @@ router.get("/analytics/phase-five", core.requirePermission("analytics.read"), co
       inactive_30_days:Number(inactive.inactive_30_days||0),
       too_new_to_assess:Number(inactive.too_new_to_assess||0),
       active_accounts_assessed:Number(inactive.registered_users||0),
-      note:"Inactivity risk proxy based on the latest recorded session, video, like, comment or sent message. It is not a trained churn model."},
+      note:"Inactivity risk proxy based on the latest recorded video, like, comment or sent message. Session timestamps are excluded because they are not consistently available across deployed database versions. It is not a trained churn model."},
     anomalies,
     daily:points.slice(-days),
     definitions:{forecast:"Simple linear trend and recent run-rate estimates; no machine-learning model is implied.",
