@@ -151,8 +151,6 @@ let savedVideoIds = new Set();
   function sendVideoChunk(url, uploadId, auth, file, start, end, onProgress) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      const body = new FormData();
-      body.append("file", file.slice(start, end + 1), file.name);
       xhr.open("POST", url);
       xhr.setRequestHeader("X-Unique-Upload-Id", uploadId);
       xhr.setRequestHeader("Content-Range", `bytes ${start}-${end}/${file.size}`);
