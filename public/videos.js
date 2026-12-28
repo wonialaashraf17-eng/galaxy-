@@ -93,7 +93,7 @@
       const rawSource = video.getAttribute("src") || video.dataset.galaxySrc || "";
       if (!video.dataset.galaxySrc && rawSource) video.dataset.galaxySrc = rawSource;
       const desiredSrc = video.dataset.galaxySrc
-        ? (window.GalaxyDataSaver?.transformVideoUrl?.(video.dataset.galaxySrc) || video.dataset.galaxySrc)
+        ? (window.GalaxyMedia?.videoUrl?.(video.dataset.galaxySrc) || window.GalaxyDataSaver?.transformVideoUrl?.(video.dataset.galaxySrc) || video.dataset.galaxySrc)
         : "";
 
       if (near) {
