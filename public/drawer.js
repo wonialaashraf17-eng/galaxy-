@@ -305,6 +305,8 @@
         const backBtn = document.getElementById("backBtn");
         if (backBtn) backBtn.click();
         else window.location.href = "/";
+      } else if (target === "feed") {
+        window.showSocialFeed?.();
       } else if (target === "videos") {
         document.getElementById("exploreBtn")?.click();
       } else if (target === "discover") {
