@@ -28,7 +28,7 @@ const APP_FILES = [
   "/video-feed-tabs.css",
   "/creator-profiles.css",
   "/profile-page.css?v=2",
-  "/community.css",
+  "/community.css?v=2",
   "/chat-features.css",
   "/chat-stability.css?v=3",
   "/chat-composer.css?v=2",
