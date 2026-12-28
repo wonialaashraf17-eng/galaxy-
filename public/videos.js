@@ -164,10 +164,13 @@
     });
     video.dataset.userPaused = "";
     video.loop = !autoAdvanceOn();
-    playVideo(video);
 
-    // Get the next clip ready so swiping feels instant; release far-away ones.
+    // Restore/assign the media source before calling play(). Far-away cards
+    // have their src removed to save memory; playing first can therefore fail.
+    // Assigning a transformed Cloudinary URL after play() can also interrupt
+    // the active clip and cause an unnecessary pause/reload.
     updateLoadWindow(video.closest("[data-personalized-video], .video-card"));
+    playVideo(video);
     rememberSeen(video.closest("[data-personalized-video]")?.dataset.personalizedVideo);
   }
 
