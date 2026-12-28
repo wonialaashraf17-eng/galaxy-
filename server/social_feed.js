@@ -36,17 +36,18 @@ const valid = id => UUID.test(String(id || ""));
 router.get("/", async (req,res) => {
   try {
     const me = await viewer(req);
-    const mode = req.query.mode === "following" ? "following" : "for-you";
+    const mode = ["following", "saved"].includes(req.query.mode) ? req.query.mode : "for-you";
     const r = await pool.query(`
       SELECT p.id,p.body,p.created_at,u.id AS user_id,u.username,u.display_name,u.avatar_url,
         (SELECT COUNT(*)::int FROM social_post_likes l WHERE l.post_id=p.id) AS like_count,
         (SELECT COUNT(*)::int FROM social_post_comments c WHERE c.post_id=p.id) AS comment_count,
         (SELECT COUNT(*)::int FROM social_post_reposts x WHERE x.post_id=p.id) AS repost_count,
         EXISTS(SELECT 1 FROM social_post_likes l WHERE l.post_id=p.id AND l.user_id=$1) AS liked_by_me,
-        EXISTS(SELECT 1 FROM social_post_reposts x WHERE x.post_id=p.id AND x.user_id=$1) AS reposted_by_me,
+        EXISTS(SELECT 1 FROM social_post_reposts x WHERE x.post_id=p.id AND x.user_id=$1) AS reposted_by_me,\n        EXISTS(SELECT 1 FROM social_post_bookmarks b WHERE b.post_id=p.id AND b.user_id=$1) AS saved_by_me,
         COALESCE((SELECT json_agg(json_build_object('url',m.media_url,'type',m.media_type) ORDER BY m.position) FROM social_post_media m WHERE m.post_id=p.id),'[]'::json) AS media
       FROM social_posts p JOIN users u ON u.id=p.user_id
       WHERE u.is_active=TRUE
+        AND ($2 <> 'saved' OR EXISTS(SELECT 1 FROM social_post_bookmarks sb WHERE sb.post_id=p.id AND sb.user_id=$1))
         AND ($2 <> 'following' OR p.user_id=$1 OR EXISTS(
           SELECT 1 FROM user_follows f WHERE f.follower_id=$1 AND f.following_id=p.user_id))
         AND ($1::uuid IS NULL OR NOT EXISTS (
@@ -123,6 +124,17 @@ router.post("/:id/comments",auth,async(req,res)=>{
     if(!r.rowCount)return res.status(404).json({error:"Post not found."});
     res.status(201).json({comment:{...r.rows[0],username:req.user.username,display_name:req.user.display_name,avatar_url:req.user.avatar_url}});
   }catch(e){res.status(500).json({error:"Could not add your comment."});}
+});
+router.post("/:id/save",auth,async(req,res)=>{
+  if(!valid(req.params.id))return res.status(400).json({error:"Invalid post."});
+  try{
+    const exists=await pool.query("SELECT id FROM social_posts WHERE id=$1",[req.params.id]);
+    if(!exists.rowCount)return res.status(404).json({error:"Post not found."});
+    const del=await pool.query("DELETE FROM social_post_bookmarks WHERE post_id=$1 AND user_id=$2 RETURNING post_id",[req.params.id,req.user.id]);
+    const saved=!del.rowCount;
+    if(saved)await pool.query("INSERT INTO social_post_bookmarks(post_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[req.params.id,req.user.id]);
+    res.json({saved});
+  }catch(e){console.error("Social bookmark:",e.message);res.status(500).json({error:"Could not update your saved posts."});}
 });
 router.post("/:id/repost",auth,async(req,res)=>{
   if(!valid(req.params.id))return res.status(400).json({error:"Invalid post."});
