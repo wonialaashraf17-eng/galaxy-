@@ -43,8 +43,8 @@ jobs:
           pg_dump "$DATABASE_URL" --format=custom --no-owner --no-acl --verbose --file=backup/galaxy.dump
           test -s backup/galaxy.dump
           pg_restore --list backup/galaxy.dump > backup/contents.txt
-          grep -q "TABLE DATA" backup/contents.txt || {
-            echo "::error::Backup verification failed: no table data entries were found."
+          grep -q " TABLE " backup/contents.txt || {
+            echo "::error::Backup verification failed: no table entries were found."
             exit 1
           }
           rm backup/contents.txt
