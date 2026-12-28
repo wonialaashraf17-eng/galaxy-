@@ -451,7 +451,7 @@ router.get("/analytics/phase-three", core.requirePermission("analytics.read"), c
         SELECT generate_series(CURRENT_DATE - ($1::int - 1), CURRENT_DATE, INTERVAL '1 day')::date AS day
       )
       SELECT d.day, COUNT(DISTINCT a.user_id)::int AS active_users
-      FROM dates d LEFT JOIN activity a ON a.day = d.day GROUP BY d.day ORDER BY d.day`, [days]) : Promise.resolve({ rows: [] }),
+      FROM dates d LEFT JOIN activity a ON a.day = d.day GROUP BY d.day ORDER BY d.day`, [days]),
     moderationAllowed ? db.query(`SELECT COUNT(*)::int AS reports_total,
         COUNT(*) FILTER (WHERE status IN ('open','reviewing','awaiting_info','escalated'))::int AS open,
         COUNT(*) FILTER (WHERE status = 'open')::int AS new,
@@ -465,7 +465,7 @@ router.get("/analytics/phase-three", core.requirePermission("analytics.read"), c
         COUNT(r.id) FILTER (WHERE r.status IN ('resolved','closed','dismissed'))::int AS reports_closed
       FROM generate_series(CURRENT_DATE - ($1::int - 1), CURRENT_DATE, INTERVAL '1 day') d
       LEFT JOIN user_reports r ON r.created_at::date = d::date
-      GROUP BY d.day ORDER BY d.day`, [days]),
+      GROUP BY d.day ORDER BY d.day`, [days]) : Promise.resolve({ rows: [] }),
     moderationAllowed ? db.query(`SELECT reason, COUNT(*)::int AS total
       FROM user_reports WHERE created_at >= NOW() - $1::interval
       GROUP BY reason ORDER BY total DESC, reason LIMIT 8`, [interval]) : Promise.resolve({ rows: [] })
