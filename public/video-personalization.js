@@ -73,6 +73,9 @@ let savedVideoIds = new Set();
     return `<section class="video-card" data-personalized-video="${escape(video.id)}">
       <video src="${escape(video.video_url)}" playsinline muted loop preload="none" aria-label="Video by ${escape(video.display_name || video.username || "Galaxy creator")}"></video>
       <div class="video-top-label">GALAXY VIDEOS</div>
+      <div class="video-creator-avatar" aria-label="${escape(video.display_name || video.username || "Creator")} profile picture">
+        ${video.avatar_url ? `<img src="${escape(video.avatar_url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : `<span aria-hidden="true">${escape((video.display_name || video.username || "G").charAt(0).toUpperCase())}</span>`}
+      </div>
       <div class="video-meta"><div class="video-creator-row"><strong>@${escape(video.username || "creator")}</strong>
         ${currentUser && String(video.user_id) !== String(currentUser.id) ? (video.is_following ? `<button type="button" class="video-follow-button following" data-unfollow="${escape(video.username)}">Following</button>` : `<button type="button" class="video-follow-button" data-follow="${escape(video.username)}">＋ Follow</button>`) : ""}
       </div><p>${escape(video.caption || "")}</p></div>
