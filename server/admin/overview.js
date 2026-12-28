@@ -641,7 +641,7 @@ router.get("/analytics/phase-five", core.requirePermission("analytics.read"), co
             WHERE m.tx_ref=b.checkout_session_id AND m.status='successful')
       )
       SELECT created_at::date AS day, currency, SUM(amount)::numeric(16,2) AS revenue
-      FROM receipts WHERE created_at >= CURRENT_DATE - INTERVAL '34 days'
+      FROM receipts WHERE created_at >= CURRENT_DATE - INTERVAL '27 days'
       GROUP BY 1,2 ORDER BY 1,2`) : Promise.resolve({rows:[]})
   ]);
 
