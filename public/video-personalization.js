@@ -88,7 +88,7 @@ let savedVideoIds = new Set();
 
   function ensureDialogs() {
     if (document.getElementById("personalizedCommentsDialog")) return;
-    document.body.insertAdjacentHTML("beforeend", `<dialog class="video-comments-dialog" id="personalizedCommentsDialog"><h2>Comments</h2><p class="video-dialog-hint">Join the conversation.</p><div class="video-comments-list" id="personalizedCommentsList" aria-live="polite"></div><form id="personalizedCommentForm"><label for="personalizedCommentInput">Add a comment</label><textarea id="personalizedCommentInput" maxlength="1000" required placeholder="Write something kind…"></textarea><p class="video-dialog-status" id="personalizedCommentStatus" role="status"></p><div class="video-dialog-actions"><button type="button" class="secondary" data-close-personalized>Close</button><button type="submit" class="primary-button">Post comment</button></div></form></dialog><dialog class="video-upload-dialog" id="personalizedUploadDialog"><form id="personalizedUploadForm"><h2>Share a video</h2><p class="video-dialog-hint">Upload a clip up to 100 MB and add a caption.</p><label>Choose a video<input id="personalizedUploadFile" type="file" accept="video/*" required></label><label for="personalizedCaption">Caption</label><textarea id="personalizedCaption" maxlength="500"></textarea><p class="video-dialog-status" id="personalizedUploadStatus" role="status"></p><div class="video-dialog-actions"><button type="button" class="secondary" data-close-personalized>Cancel</button><button type="submit" class="primary-button">Publish video</button></div></form></dialog>`);
+    document.body.insertAdjacentHTML("beforeend", `<dialog class="video-comments-dialog" id="personalizedCommentsDialog"><h2>Comments</h2><p class="video-dialog-hint">Join the conversation.</p><div class="video-comments-list" id="personalizedCommentsList" aria-live="polite"></div><form id="personalizedCommentForm"><label for="personalizedCommentInput">Add a comment</label><textarea id="personalizedCommentInput" maxlength="1000" required placeholder="Write something kind…"></textarea><p class="video-dialog-status" id="personalizedCommentStatus" role="status"></p><div class="video-dialog-actions"><button type="button" class="secondary" data-close-personalized>Close</button><button type="submit" class="primary-button">Post comment</button></div></form></dialog><dialog class="video-upload-dialog" id="personalizedUploadDialog"><form id="personalizedUploadForm"><h2>Share a video</h2><p class="video-dialog-hint">Upload up to 100 MB. Interrupted uploads can resume when you choose the same file again.</p><label>Choose a video<input id="personalizedUploadFile" type="file" accept="video/*" required></label><label for="personalizedCaption">Caption</label><textarea id="personalizedCaption" maxlength="500"></textarea><p class="video-dialog-status" id="personalizedUploadStatus" role="status"></p><div class="video-dialog-actions"><button type="button" class="secondary" data-close-personalized>Cancel</button><button type="submit" class="primary-button">Publish video</button></div></form></dialog>`);
     document.querySelectorAll("[data-close-personalized]").forEach((button) => button.addEventListener("click", () => button.closest("dialog").close()));
     document.getElementById("personalizedCommentForm").addEventListener("submit", submitComment);
     document.getElementById("personalizedUploadForm").addEventListener("submit", submitUpload);
@@ -129,22 +129,126 @@ let savedVideoIds = new Set();
     finally { button.disabled = false; }
   }
 
+  const VIDEO_UPLOAD_CHUNK_SIZE = 6 * 1024 * 1024;
+  const VIDEO_UPLOAD_LIMIT = 100 * 1024 * 1024;
+  const VIDEO_UPLOAD_RESUME_KEY = "galaxy-video-upload-resume-v1";
+
+  function uploadFingerprint(file) {
+    return [file.name, file.size, file.lastModified, file.type].join("|");
+  }
+
+  function readUploadResume(file) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(VIDEO_UPLOAD_RESUME_KEY) || "null");
+      return saved && saved.fingerprint === uploadFingerprint(file) ? saved : null;
+    } catch { return null; }
+  }
+
+  function saveUploadResume(record) {
+    try { localStorage.setItem(VIDEO_UPLOAD_RESUME_KEY, JSON.stringify(record)); } catch {}
+  }
+
+  function sendVideoChunk(url, uploadId, auth, file, start, end, onProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      const body = new FormData();
+      body.append("file", file.slice(start, end + 1), file.name);
+      xhr.open("POST", url);
+      xhr.setRequestHeader("X-Unique-Upload-Id", uploadId);
+      xhr.setRequestHeader("Content-Range", `bytes ${start}-${end}/${file.size}`);
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) onProgress(start + Math.min(event.loaded, end - start + 1));
+      };
+      xhr.onload = () => {
+        let result = {};
+        try { result = JSON.parse(xhr.responseText || "{}"); } catch {}
+        if (xhr.status >= 200 && xhr.status < 300) resolve(result);
+        else reject(new Error(result.error?.message || result.error || `Upload failed (HTTP ${xhr.status}).`));
+      };
+      xhr.onerror = () => reject(new Error("Network interrupted. Your completed upload chunks are saved; try again to resume."));
+      xhr.ontimeout = () => reject(new Error("Upload timed out. Try again to resume."));
+      xhr.timeout = 120000;
+      const data = new FormData();
+      data.append("file", file.slice(start, end + 1), file.name);
+      data.append("api_key", auth.apiKey);
+      data.append("timestamp", String(auth.timestamp));
+      data.append("folder", auth.folder);
+      data.append("signature", auth.signature);
+      xhr.send(data);
+    });
+  }
+
+  async function uploadVideoResumably(file, status) {
+    const signature = await apiRequest("/api/videos/upload-signature", { method: "POST" });
+    const uploadUrl = signature.uploadUrl;
+    let record = readUploadResume(file);
+    if (!record) {
+      record = { fingerprint: uploadFingerprint(file), uploadId: crypto.randomUUID(), nextOffset: 0, uploaded: null };
+      saveUploadResume(record);
+    }
+
+    if (!record.uploaded) {
+      while (record.nextOffset < file.size) {
+        const start = record.nextOffset;
+        const end = Math.min(start + VIDEO_UPLOAD_CHUNK_SIZE, file.size) - 1;
+        let result;
+        let lastError;
+        for (let attempt = 0; attempt < 4; attempt += 1) {
+          try {
+            result = await sendVideoChunk(uploadUrl, record.uploadId, signature, file, start, end, (sent) => {
+              const percent = Math.min(99, Math.round((sent / file.size) * 100));
+              status.textContent = `Uploading video… ${percent}% (chunk ${Math.floor(start / VIDEO_UPLOAD_CHUNK_SIZE) + 1})`;
+            });
+            break;
+          } catch (error) {
+            lastError = error;
+            if (attempt < 3) {
+              status.textContent = `Connection interrupted. Retrying chunk… (${attempt + 1}/3)`;
+              await new Promise((resolve) => setTimeout(resolve, 1000 * (2 ** attempt)));
+            }
+          }
+        }
+        if (!result) throw lastError || new Error("Upload could not continue. Choose the same file to resume.");
+        record.nextOffset = end + 1;
+        if (result.done === true || record.nextOffset >= file.size) {
+          if (!result.secure_url) throw new Error("Cloud storage did not confirm the completed video. Choose the same file to resume.");
+          record.uploaded = { secure_url: result.secure_url, secureUrl: result.secure_url };
+        }
+        saveUploadResume(record);
+      }
+    }
+
+    if (!record.uploaded?.secure_url) throw new Error("Upload is incomplete. Choose the same file to resume.");
+    status.textContent = "Publishing video…";
+    const published = await apiRequest("/api/videos/register", {
+      method: "POST",
+      body: JSON.stringify({
+        video_url: record.uploaded.secure_url,
+        caption: document.getElementById("personalizedCaption").value.trim()
+      })
+    });
+    try { localStorage.removeItem(VIDEO_UPLOAD_RESUME_KEY); } catch {}
+    return published;
+  }
+
   async function submitUpload(event) {
     event.preventDefault();
     const form = event.currentTarget;
     const file = document.getElementById("personalizedUploadFile").files[0];
     const status = document.getElementById("personalizedUploadStatus");
     if (!file || !file.type.startsWith("video/")) { status.textContent = "Choose a valid video file."; return; }
+    if (file.size > VIDEO_UPLOAD_LIMIT) { status.textContent = "Video must be 100 MB or smaller."; return; }
     const button = form.querySelector('[type="submit"]');
-    const data = new FormData(); data.append("video", file); data.append("caption", document.getElementById("personalizedCaption").value.trim());
-    button.disabled = true; status.textContent = "Uploading…";
+    button.disabled = true;
     try {
-      const response = await fetch("/api/videos", { method: "POST", credentials: "same-origin", body: data });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || "Could not upload video.");
-      document.getElementById("personalizedUploadDialog").close(); form.reset(); await loadFeed(true);
-    } catch (error) { status.textContent = error.message; }
-    finally { button.disabled = false; }
+      await uploadVideoResumably(file, status);
+      status.textContent = "Video published successfully.";
+      document.getElementById("personalizedUploadDialog").close();
+      form.reset();
+      await loadFeed(true);
+    } catch (error) {
+      status.textContent = `${error.message} Your progress is saved. Select the same video file and press Publish to continue.`;
+    } finally { button.disabled = false; }
   }
 
   function updateFollowButtons(username, following) {
