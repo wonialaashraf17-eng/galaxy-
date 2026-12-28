@@ -1,4 +1,4 @@
-const CACHE_NAME = "galaxy-v26";
+const CACHE_NAME = "galaxy-v27";
 const RUNTIME_CACHE = "galaxy-runtime-v1";
 const MAX_RUNTIME_ENTRIES = 60;
 const OFFLINE_URL = "/offline.html";
@@ -47,7 +47,7 @@ const APP_FILES = [
   "/galaxy-settings.css?v=1",
   "/notification-bell.css?v=1",
   "/scroll-performance.css?v=2",
-  "/social-feed.css?v=1",
+  "/social-feed.css?v=1",\n  "/social-feed-media.css?v=1",
 
   // Application scripts
   "/socket.io/socket.io.js",
@@ -61,7 +61,7 @@ const APP_FILES = [
   "/video-personalization.js?v=8",
   "/videos.js?v=8",
   "/community.js?v=4",
-  "/social-feed.js?v=1",
+  "/social-feed.js?v=2",\n  "/social-stories.js?v=1",
   "/profile-page.js?v=7",
   "/discover.js?v=4",
   "/video-playback.js?v=3",
