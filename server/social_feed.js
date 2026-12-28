@@ -54,6 +54,8 @@ router.post("/",auth,async(req,res)=>{
 router.post("/:id/like",auth,async(req,res)=>{
   if(!valid(req.params.id))return res.status(400).json({error:"Invalid post."});
   try{
+    const exists=await pool.query("SELECT id FROM social_posts WHERE id=$1",[req.params.id]);
+    if(!exists.rowCount)return res.status(404).json({error:"Post not found."});
     const del=await pool.query("DELETE FROM social_post_likes WHERE post_id=$1 AND user_id=$2 RETURNING post_id",[req.params.id,req.user.id]);
     const liked=!del.rowCount;
     if(liked)await pool.query("INSERT INTO social_post_likes(post_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[req.params.id,req.user.id]);
@@ -81,6 +83,8 @@ router.post("/:id/comments",auth,async(req,res)=>{
 router.post("/:id/repost",auth,async(req,res)=>{
   if(!valid(req.params.id))return res.status(400).json({error:"Invalid post."});
   try{
+    const exists=await pool.query("SELECT id FROM social_posts WHERE id=$1",[req.params.id]);
+    if(!exists.rowCount)return res.status(404).json({error:"Post not found."});
     const del=await pool.query("DELETE FROM social_post_reposts WHERE post_id=$1 AND user_id=$2 RETURNING post_id",[req.params.id,req.user.id]);
     const reposted=!del.rowCount;
     if(reposted)await pool.query("INSERT INTO social_post_reposts(post_id,user_id) SELECT id,$2 FROM social_posts WHERE id=$1 ON CONFLICT DO NOTHING",[req.params.id,req.user.id]);
