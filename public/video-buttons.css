@@ -399,3 +399,64 @@ body.video-mode #videoFeed .video-action:focus-visible .video-action-icon {
     transition: none;
   }
 }
+
+
+/* Minimal outline actions — match Galaxy's clean, unboxed icon reference. */
+body.video-mode {
+  --vb-size: 44px;
+}
+body.video-mode #videoFeed .video-action-icon {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+body.video-mode #videoFeed .video-action-icon .galaxy-icon {
+  width: 34px;
+  height: 34px;
+  stroke-width: 1.8;
+}
+body.video-mode #videoFeed .video-action-count {
+  text-shadow: 0 1px 4px rgba(0,0,0,.85);
+}
+body.video-mode #videoFeed .video-action.liked .video-action-icon {
+  color: #ff5b91;
+  border: 0;
+  background: transparent;
+}
+body.video-mode #videoFeed .video-action.liked .galaxy-icon {
+  fill: none;
+}
+body.video-mode .galaxy-share-btn {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  justify-content: center;
+  gap: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  font-size: 0;
+}
+body.video-mode .galaxy-share-btn .galaxy-icon {
+  width: 34px;
+  height: 34px;
+  stroke-width: 1.8;
+}
+@media (hover: hover) and (pointer: fine) {
+  body.video-mode #videoFeed .video-action:hover .video-action-icon,
+  body.video-mode .galaxy-share-btn:hover {
+    background: transparent;
+    border-color: transparent;
+    color: #fff;
+  }
+}
