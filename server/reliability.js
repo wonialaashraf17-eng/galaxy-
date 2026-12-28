@@ -45,7 +45,7 @@ function rateLimit({ windowSeconds = 900, max = 12, scope = "api", message = "To
       const count = Number(result.rows[0]?.request_count || 0);
       res.setHeader("RateLimit-Limit", String(max));
       res.setHeader("RateLimit-Remaining", String(Math.max(0, max - count)));
-      res.setHeader("RateLimit-Reset", String((windowId + 1) * windowSeconds));
+      res.setHeader("RateLimit-Reset", String(Math.max(1, (windowId + 1) * windowSeconds - Math.floor(Date.now() / 1000))));
       if (count > max) {
         res.setHeader("Retry-After", String(Math.max(1, (windowId + 1) * windowSeconds - Math.floor(Date.now() / 1000))));
         return res.status(429).json({ error: message, requestId: req.requestId });
