@@ -619,7 +619,7 @@ router.get("/analytics/phase-five", core.requirePermission("analytics.read"), co
       FROM dates d LEFT JOIN registrations r ON r.day=d.day
       LEFT JOIN videos v ON v.day=d.day LEFT JOIN creators c ON c.day=d.day
       LEFT JOIN interactions i ON i.day=d.day
-      ORDER BY d.day`),
+      ORDER BY d.day`).catch(error => { console.error("Phase Five daily metrics unavailable:", error.message); return { rows: [] }; }),
     db.query(`WITH activity AS (
         SELECT user_id, MAX(created_at) AS last_activity FROM (
           SELECT user_id, created_at FROM videos
@@ -634,7 +634,7 @@ router.get("/analytics/phase-five", core.requirePermission("analytics.read"), co
           AND COALESCE(a.last_activity,u.created_at) < NOW() - INTERVAL '30 days')::int AS inactive_30_days,
         COUNT(*) FILTER (WHERE u.created_at > NOW() - INTERVAL '14 days')::int AS too_new_to_assess,
         COUNT(*)::int AS registered_users
-      FROM users u LEFT JOIN activity a ON a.user_id=u.id WHERE u.is_active=TRUE`),
+      FROM users u LEFT JOIN activity a ON a.user_id=u.id WHERE u.is_active=TRUE`).catch(error => { console.error("Phase Five inactivity metrics unavailable:", error.message); return { rows: [] }; }),
     financeAllowed ? db.query(`WITH receipts AS (
         SELECT UPPER(currency) AS currency, amount::numeric AS amount, created_at
         FROM mobile_money_payments WHERE status='successful'
@@ -646,7 +646,7 @@ router.get("/analytics/phase-five", core.requirePermission("analytics.read"), co
       )
       SELECT created_at::date AS day, currency, SUM(amount)::numeric(16,2) AS revenue
       FROM receipts WHERE created_at >= CURRENT_DATE - INTERVAL '27 days'
-      GROUP BY 1,2 ORDER BY 1,2`) : Promise.resolve({rows:[]})
+      GROUP BY 1,2`).catch(error => { console.error("Phase Five revenue metrics unavailable:", error.message); return { rows: [] }; }) : Promise.resolve({rows:[]})
   ]);
 
   const points = daily.rows.map(row => ({
