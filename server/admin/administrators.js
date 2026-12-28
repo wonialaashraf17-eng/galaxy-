@@ -210,7 +210,7 @@ router.delete("/administrators/:id", core.requireAllowedOrigin, core.requirePerm
       await client.query("ROLLBACK");
       return res.status(404).json({ error: "Administrator not found." });
     }
-    target = await loadAdminAccount(req.params.id);
+    target = await loadAdminAccount(req.params.id, client);
     const blocked = manageProblem(req.admin, target);
     if (blocked) {
       await client.query("ROLLBACK");
