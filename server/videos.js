@@ -227,10 +227,6 @@ router.post("/upload-signature", requireUser, controls.requireUploadsOpen, contr
 router.post("/register", requireUser, controls.requireUploadsOpen, controls.requireNotRestricted, async (req, res) => {
   const rawUrl = String(req.body.video_url || req.body.videoUrl || "").trim();
   const caption = String(req.body.caption || "").trim();
-  const businessId = req.body.business_id ? String(req.body.business_id).trim() : null;
-  const productId = req.body.product_id ? String(req.body.product_id).trim() : null;
-  const coverUrl = req.body.cover_url ? String(req.body.cover_url).trim() : null;
-
   if (caption.length > 500) {
     return res.status(400).json({ error: "Caption must be 500 characters or fewer." });
   }
@@ -244,25 +240,17 @@ router.post("/register", requireUser, controls.requireUploadsOpen, controls.requ
   if (parsedUrl.protocol !== "https:" || !parsedUrl.hostname.endsWith("cloudinary.com")) {
     return res.status(400).json({ error: "Only Cloudinary HTTPS video URLs are accepted." });
   }
-  if (coverUrl) {
-    try {
-      const cUrl = new URL(coverUrl);
-      if (cUrl.protocol !== "https:") return res.status(400).json({ error: "Invalid cover URL." });
-    } catch {
-      return res.status(400).json({ error: "Invalid cover URL." });
-    }
-  }
-  if (businessId && !validId(businessId)) return res.status(400).json({ error: "Invalid business ID." });
-  if (productId && !validId(productId)) return res.status(400).json({ error: "Invalid product ID." });
-
   const hashtags = [...new Set((caption.match(/#([A-Za-z0-9_]{2,40})/g) || []).map((t) => t.slice(1).toLowerCase()))].slice(0, 15);
 
   try {
+    // Keep direct-upload registration aligned with the core videos schema used
+    // by the existing multipart upload route. Optional commerce/cover columns
+    // are migration-dependent and must not prevent a creator publishing a clip.
     const result = await pool.query(
-      `INSERT INTO videos (user_id, video_url, caption, cover_url, hashtags, business_id, product_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO videos (user_id, video_url, caption)
+       VALUES ($1, $2, $3)
        RETURNING id, user_id, video_url, caption, created_at`,
-      [req.user.id, parsedUrl.href, caption, coverUrl, hashtags, businessId === req.user.id ? businessId : null, productId]
+      [req.user.id, parsedUrl.href, caption]
     );
     return res.status(201).json({
       video: {
@@ -276,7 +264,7 @@ router.post("/register", requireUser, controls.requireUploadsOpen, controls.requ
       }
     });
   } catch (error) {
-    console.error("Register direct video failed:", error.message);
+    console.error("Register direct video failed:", { message: error.message, code: error.code, constraint: error.constraint });
     return res.status(500).json({ error: "Could not publish video." });
   }
 });
