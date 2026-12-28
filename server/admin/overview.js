@@ -408,7 +408,8 @@ router.get("/analytics/phase-three", core.requirePermission("analytics.read"), c
         FROM mobile_money_payments WHERE status = 'successful'
         UNION ALL
         SELECT UPPER(currency), amount_cents::numeric / 100, created_at
-        FROM business_boosts WHERE checkout_session_id IS NOT NULL AND status IN ('active','expired')
+        FROM business_boosts b WHERE checkout_session_id IS NOT NULL AND status IN ('active','expired')
+          AND NOT EXISTS (SELECT 1 FROM mobile_money_payments m WHERE m.tx_ref = b.checkout_session_id AND m.status = 'successful')
       )
       SELECT currency, COALESCE(SUM(amount),0)::numeric(16,2) AS lifetime,
         COALESCE(SUM(amount) FILTER (WHERE created_at >= NOW() - $1::interval),0)::numeric(16,2) AS period,
@@ -422,7 +423,8 @@ router.get("/analytics/phase-three", core.requirePermission("analytics.read"), c
         FROM mobile_money_payments WHERE status = 'successful' AND created_at >= CURRENT_DATE - ($1::int - 1)
         UNION ALL
         SELECT UPPER(currency), amount_cents::numeric / 100, created_at
-        FROM business_boosts WHERE checkout_session_id IS NOT NULL AND status IN ('active','expired')
+        FROM business_boosts b WHERE checkout_session_id IS NOT NULL AND status IN ('active','expired')
+          AND NOT EXISTS (SELECT 1 FROM mobile_money_payments m WHERE m.tx_ref = b.checkout_session_id AND m.status = 'successful')
           AND created_at >= CURRENT_DATE - ($1::int - 1)
       )
       SELECT d.day, r.currency, COALESCE(SUM(r.amount),0)::numeric(16,2) AS revenue
