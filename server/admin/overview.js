@@ -415,7 +415,7 @@ router.get("/analytics/phase-three", core.requirePermission("analytics.read"), c
         COALESCE(SUM(amount) FILTER (WHERE created_at >= NOW() - $1::interval),0)::numeric(16,2) AS period,
         COALESCE(SUM(amount) FILTER (WHERE created_at >= CURRENT_DATE),0)::numeric(16,2) AS today,
         COUNT(*) FILTER (WHERE created_at >= NOW() - $1::interval)::int AS transactions
-      FROM receipts GROUP BY currency ORDER BY currency`, [interval]),
+      FROM receipts GROUP BY currency ORDER BY currency`, [interval]) : Promise.resolve({ rows: [] }),
     financeAllowed ? db.query(`WITH dates AS (
         SELECT generate_series(CURRENT_DATE - ($1::int - 1), CURRENT_DATE, INTERVAL '1 day')::date AS day
       ), receipts AS (
@@ -429,10 +429,10 @@ router.get("/analytics/phase-three", core.requirePermission("analytics.read"), c
       )
       SELECT d.day, r.currency, COALESCE(SUM(r.amount),0)::numeric(16,2) AS revenue
       FROM dates d LEFT JOIN receipts r ON r.created_at::date = d.day
-      GROUP BY d.day, r.currency ORDER BY d.day, r.currency`, [days]),
+      GROUP BY d.day, r.currency ORDER BY d.day, r.currency`, [days]) : Promise.resolve({ rows: [] }),
     financeAllowed ? db.query(`SELECT status, COUNT(*)::int AS total
       FROM mobile_money_payments WHERE created_at >= NOW() - $1::interval
-      GROUP BY status ORDER BY status`, [interval]),
+      GROUP BY status ORDER BY status`, [interval]) : Promise.resolve({ rows: [] }),
     db.query(`SELECT COUNT(*)::int AS registered,
         COUNT(*) FILTER (WHERE avatar_url IS NOT NULL AND BTRIM(avatar_url) <> '')::int AS avatar_added,
         COUNT(*) FILTER (WHERE bio IS NOT NULL AND BTRIM(bio) <> '')::int AS bio_added,
@@ -451,7 +451,7 @@ router.get("/analytics/phase-three", core.requirePermission("analytics.read"), c
         SELECT generate_series(CURRENT_DATE - ($1::int - 1), CURRENT_DATE, INTERVAL '1 day')::date AS day
       )
       SELECT d.day, COUNT(DISTINCT a.user_id)::int AS active_users
-      FROM dates d LEFT JOIN activity a ON a.day = d.day GROUP BY d.day ORDER BY d.day`, [days]),
+      FROM dates d LEFT JOIN activity a ON a.day = d.day GROUP BY d.day ORDER BY d.day`, [days]) : Promise.resolve({ rows: [] }),
     moderationAllowed ? db.query(`SELECT COUNT(*)::int AS reports_total,
         COUNT(*) FILTER (WHERE status IN ('open','reviewing','awaiting_info','escalated'))::int AS open,
         COUNT(*) FILTER (WHERE status = 'open')::int AS new,
@@ -459,7 +459,7 @@ router.get("/analytics/phase-three", core.requirePermission("analytics.read"), c
         COUNT(*) FILTER (WHERE status IN ('resolved','closed','dismissed'))::int AS resolved_or_closed,
         ROUND(AVG(EXTRACT(EPOCH FROM (reviewed_at - created_at))/3600)
           FILTER (WHERE reviewed_at IS NOT NULL AND status IN ('resolved','closed','dismissed'))::numeric,1) AS avg_resolution_hours
-      FROM user_reports WHERE created_at >= NOW() - $1::interval`, [interval]),
+      FROM user_reports WHERE created_at >= NOW() - $1::interval`, [interval]) : Promise.resolve({ rows: [] }),
     moderationAllowed ? db.query(`SELECT d.day,
         COUNT(r.id)::int AS reports_received,
         COUNT(r.id) FILTER (WHERE r.status IN ('resolved','closed','dismissed'))::int AS reports_closed
