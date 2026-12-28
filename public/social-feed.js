@@ -1,11 +1,11 @@
 (() => {
   const root=document.querySelector(".welcome"); if(!root)return;
-  let mode="global",posts=[],loading=false;
+  let mode="for-you",posts=[],loading=false;
   const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const ago=v=>{const n=Math.max(0,(Date.now()-new Date(v).getTime())/1000);return n<60?"just now":n<3600?Math.floor(n/60)+"m":n<86400?Math.floor(n/3600)+"h":Math.floor(n/86400)+"d";};
   function render(){
     root.innerHTML=`<section class="social-shell"><header class="social-heading"><div><small>YOUR WORLD, CONNECTED</small><h1>Galaxy <span>Feed</span></h1><p>Ideas, moments and people across the universe.</p></div><b>✦</b></header>
-    <div class="social-layout"><main><div class="social-tabs"><button data-mode="global" class="${mode==="global"?"active":""}">For everyone</button><button data-mode="following" class="${mode==="following"?"active":""}">Following</button></div>
+    <div class="social-layout"><main><div class="social-tabs"><button data-mode="for-you" class="${mode==="for-you"?"active":""}">For You</button><button data-mode="following" class="${mode==="following"?"active":""}">Following</button></div>
     <form class="social-composer" id="socialComposer"><textarea name="body" maxlength="2000" placeholder="What's happening in your galaxy?" required></textarea><label class='social-file-button'>▧ Add photos or video<input type='file' name='media' accept='image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm,video/quicktime' multiple></label><small class='social-file-label'>Up to 5 photos or 1 video</small><div><small>Share something positive with the world.</small><button class='primary-button' type='submit'>✦ Publish</button></div><p class="social-feedback" role="status"></p></form><div id="socialPosts">Loading your galaxy…</div></main>
     <aside class="social-aside"><h2>One world.<br><span>Many stories.</span></h2><p>Meet new people, share your perspective and discover what matters around the globe.</p><p>✦ Be part of the conversation</p></aside></div></section>`;
     root.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",()=>{mode=b.dataset.mode;load();}));
