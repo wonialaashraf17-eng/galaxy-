@@ -363,7 +363,48 @@ router.post("/:username/follow", async (req, res) => {
   try {
     const target = await pool.query("SELECT id FROM users WHERE username = $1 AND is_active = TRUE AND id <> $2", [username, req.user.id]);
     if (!target.rowCount) return res.status(404).json({ error: "User not found." });
-    await pool.query("INSERT INTO user_follows (follower_id, following_id) VALUES ($1, $2) ON CONFLICT (follower_id, following_id) DO NOTHING", [req.user.id, target.rows[0].id]);
+    const followed = await pool.query(
+      "INSERT INTO user_follows (follower_id, following_id) VALUES ($1, $2) ON CONFLICT (follower_id, following_id) DO NOTHING RETURNING following_id",
+      [req.user.id, target.rows[0].id]
+    );
+
+    // Notify only for a newly-created follow; never notify on an idempotent repeat.
+    if (followed.rowCount) {
+      try {
+        const preferences = await pool.query(
+          `SELECT COALESCE(follows_enabled, TRUE) AS follows_enabled,
+                  COALESCE(push_enabled, TRUE) AS push_enabled
+           FROM notification_preferences WHERE user_id = $1`,
+          [target.rows[0].id]
+        );
+        const prefs = preferences.rows[0] || { follows_enabled: true, push_enabled: true };
+        if (prefs.follows_enabled) {
+          const actorName = req.user.display_name || req.user.username || "Someone";
+          const { createNotification } = require("./utils/notifications");
+          await createNotification(target.rows[0].id, req.user.id, "follow", {
+            message: `${actorName} started following you.`,
+            username: req.user.username
+          });
+          if (prefs.push_enabled) {
+            try {
+              const { sendPushNotification } = require("./push");
+              await sendPushNotification(target.rows[0].id, {
+                title: "New follower",
+                body: `${actorName} started following you.`,
+                url: "/?open=profile",
+                tag: `galaxy-follow-${req.user.id}`,
+                type: "follow"
+              });
+            } catch (pushError) {
+              console.error("Follow push notification failed:", pushError.message);
+            }
+          }
+        }
+      } catch (notificationError) {
+        // A notification outage must not undo a successful follow.
+        console.error("Follow notification failed:", notificationError.message);
+      }
+    }
     res.json({ following: true });
   } catch (error) {
     console.error("Follow user failed:", error.message);
