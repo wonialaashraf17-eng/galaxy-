@@ -227,6 +227,36 @@ router.get("/search", async (req, res) => {
   }
 });
 
+// Suggested creators: prioritize shared connections, then established active creators.
+router.get("/suggestions", async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT u.id, u.username, u.display_name, u.bio, u.avatar_url,
+         (SELECT COUNT(*)::int FROM user_follows followers WHERE followers.following_id = u.id) AS follower_count,
+         (SELECT COUNT(*)::int FROM user_follows mutual
+           WHERE mutual.following_id = u.id
+             AND mutual.follower_id IN (SELECT mine.following_id FROM user_follows mine WHERE mine.follower_id = $1)
+         ) AS mutual_count,
+         FALSE AS is_following
+       FROM users u
+       WHERE u.is_active = TRUE AND u.id <> $1
+         AND NOT EXISTS (SELECT 1 FROM user_follows f WHERE f.follower_id = $1 AND f.following_id = u.id)
+         AND NOT EXISTS (
+           SELECT 1 FROM user_blocks b
+           WHERE (b.blocker_id = $1 AND b.blocked_id = u.id)
+              OR (b.blocker_id = u.id AND b.blocked_id = $1)
+         )
+       ORDER BY mutual_count DESC, follower_count DESC, u.created_at DESC
+       LIMIT 12`,
+      [req.user.id]
+    );
+    res.json({ users: result.rows });
+  } catch (error) {
+    console.error("Load creator suggestions failed:", error.message);
+    res.status(500).json({ error: "Could not load creator suggestions." });
+  }
+});
+
 router.get("/:username/videos", async (req, res) => {
   const username = String(req.params.username || "").toLowerCase();
   try {
