@@ -9,7 +9,7 @@ Galaxy uses PostgreSQL (Neon). This repository workflow creates a daily PostgreS
 3. Keep `galaxy-backup-identity.txt` offline in a secure password manager or encrypted vault. **Never commit or upload this private identity.**
 4. Copy the public `age1...` recipient shown by `age-keygen`.
 5. In GitHub, open **Settings → Secrets and variables → Actions → New repository secret** and add:
-   - `DATABASE_URL`: the Neon PostgreSQL connection string (use the pooled connection string if that is what Galaxy uses in production).
+   - `DATABASE_URL`: the Neon PostgreSQL connection string (use the **direct/unpooled** Neon connection string (pg_dump should connect directly rather than through a transaction pooler)).
    - `BACKUP_AGE_RECIPIENT`: the age public recipient beginning with `age1`.
 6. Open **Actions → Galaxy encrypted database backup → Run workflow** once to test the setup. The workflow then runs daily at 02:17 UTC.
 7. Confirm the run succeeds and that its artifact contains a `.dump.age` file. Artifacts are encrypted before upload and expire after 30 days.
@@ -38,6 +38,7 @@ A restore replaces data in the target database. Prefer restoring into a **new, e
 
 ## Important limits
 
+- This backs up PostgreSQL data and schema only. Uploaded media stored with Cloudinary or another object-storage provider is not included; protect that media separately.
 - This is a GitHub-hosted backup copy, not a substitute for Neon point-in-time recovery (PITR). Keep Neon PITR/backup retention enabled on the database plan and confirm its retention window in the Neon console.
 - GitHub Actions artifacts have a 30-day retention window here. For longer retention, add a separate encrypted object-storage destination.
 - The workflow intentionally fails if secrets are missing, the dump is empty, or PostgreSQL cannot inspect the dump.
