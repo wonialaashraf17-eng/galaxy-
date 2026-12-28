@@ -1,4 +1,4 @@
-const CACHE_NAME = "galaxy-v32";
+const CACHE_NAME = "galaxy-v33";
 const RUNTIME_CACHE = "galaxy-runtime-v1";
 const MAX_RUNTIME_ENTRIES = 60;
 const OFFLINE_URL = "/offline.html";
@@ -40,7 +40,7 @@ const APP_FILES = [
   "/responsive.css?v=2",
   "/watch-later.css?v=3",
   "/pwa.css?v=1",
-  "/video-buttons.css?v=1",
+  "/video-buttons.css?v=2",
   "/discover.css?v=3",
   "/discover-posts.css?v=1",
   "/video-home.css?v=3",
