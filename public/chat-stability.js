@@ -10,6 +10,7 @@
   const STALL_MS = 60000; // abort and retry an upload that makes no progress for a minute
 
   let conversationId = null;
+  let activePeer = null;
   let refreshTimer = null;
   let refreshInFlight = false;
   let typingTimer = null;
@@ -32,8 +33,8 @@
   const safePhoto = (url) => (/^https:\/\//i.test(String(url || "")) ? String(url) : "");
   function avatarMarkup(person, name, extraClass = "") {
     const photo = safePhoto(person?.avatar_url);
-    const tag = person?.username ? ` data-presence="${escape(person.username)}"${typeof person.online === "boolean" ? ` data-online="${person.online}"` : ""}` : "";
-    return `<span class="wa-avatar ${extraClass}"${tag} aria-hidden="true">${photo ? `<img src="${escape(photo)}" alt="" loading="lazy" decoding="async">` : escape((String(name).trim()[0] || "G").toUpperCase())}</span>`;
+    const tag = person?.username ? ` data-presence="${escape(person.username)}"${typeof person.online === "boolean" ? ` data-online="${person.online}"` : ""} data-profile-username="${escape(person.username)}" role="button" tabindex="0" aria-label="View @${escape(person.username)} profile"` : "";
+    return `<span class="wa-avatar ${extraClass}"${tag}>${photo ? `<img src="${escape(photo)}" alt="" loading="lazy" decoding="async">` : escape((String(name).trim()[0] || "G").toUpperCase())}</span>`;
   }
   const time = (value) => value ? new Date(value).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
 
@@ -248,6 +249,10 @@
   function messageMarkup(message, peerRead, reactionRows) {
     const own = message.is_own === true || (currentUser && String(message.sender_id) === String(currentUser.id));
     const media = mediaMarkup(message);
+    const sender = own ? (currentUser || {}) : (activePeer || {});
+    const senderProfile = { ...sender, username: message.sender_username || sender.username, avatar_url: message.sender_avatar_url || sender.avatar_url };
+    const senderName = own ? (currentUser?.display_name || currentUser?.username || "You") : (message.sender_display_name || message.sender_username || sender.display_name || sender.username || "User");
+    const senderAvatar = avatarMarkup(senderProfile, senderName, "wa-message-avatar");
     const stateClass = message._pending ? "pending" : message._failed ? "failed" : "";
     const reactions = message._pending || message._failed
       ? []
@@ -274,7 +279,7 @@
       : `<div class="wa-reactions">${reactions.map((item) => `<button type="button" class="wa-reaction ${item.mine ? "mine" : ""}" data-react="${escape(message.id)}" data-emoji="${escape(item.emoji)}">${escape(item.emoji)} <small>${item.count}</small></button>`).join("")}<button type="button" class="wa-add-reaction" data-reaction-picker="${escape(message.id)}" aria-label="Add reaction">＋</button></div>`;
 
     return `<article class="wa-message ${own ? "own" : "received"} ${stateClass}${message._upload ? " uploading" : ""}" data-message-id="${escape(message.id)}">
-      ${!own ? `<strong class="wa-sender">${escape(message.sender_display_name || message.sender_username || "User")}</strong>` : ""}${media}
+      ${senderAvatar}${!own ? `<strong class="wa-sender">${escape(message.sender_display_name || message.sender_username || "User")}</strong>` : ""}${media}
       ${captionHtml}
       <footer><time datetime="${escape(message.created_at)}">${escape(time(message.created_at))}</time>${statusIcon}</footer>
       ${reactionHtml}
@@ -970,6 +975,7 @@
     lastReactions = [];
 
     const person = conversation.other_user || {};
+    activePeer = person;
     const name = person.display_name || person.username || conversation.title || "Conversation";
     const panel = document.getElementById("waThreadPanel");
     if (!panel) return;
@@ -1035,6 +1041,25 @@
       refreshIndicators();
     }, 3000);
   }
+
+  // Profile photos in chat lists, thread headers, and message bubbles open the
+  // same public profile screen used elsewhere in Galaxy.
+  document.addEventListener("click", (event) => {
+    const avatar = event.target.closest("[data-profile-username]");
+    if (!avatar) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const username = avatar.dataset.profileUsername;
+    if (username) window.GalaxyProfile?.open?.(username);
+  }, true);
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    const avatar = event.target.closest("[data-profile-username]");
+    if (!avatar) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (avatar.dataset.profileUsername) window.GalaxyProfile?.open?.(avatar.dataset.profileUsername);
+  }, true);
 
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && conversationId && document.getElementById("waMessageList")) {
