@@ -237,3 +237,13 @@ body.video-mode .galaxy-video-navigation button {
     font-size: 11px !important;
   }
 }
+
+
+/* Show the complete source frame in the main video feed; never crop portrait or landscape uploads. */
+body.video-mode #videoFeed .video-card video {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+  object-position: center center !important;
+  background: #000 !important;
+}
