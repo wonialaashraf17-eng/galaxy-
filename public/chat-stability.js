@@ -1048,18 +1048,18 @@
     const avatar = event.target.closest("[data-profile-username]");
     if (!avatar) return;
     event.preventDefault();
-    event.stopPropagation();
+    event.stopImmediatePropagation();
     const username = avatar.dataset.profileUsername;
     if (username) window.GalaxyProfile?.open?.(username);
-  });
+  }, true);
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" && event.key !== " ") return;
     const avatar = event.target.closest("[data-profile-username]");
     if (!avatar) return;
     event.preventDefault();
-    event.stopPropagation();
+    event.stopImmediatePropagation();
     if (avatar.dataset.profileUsername) window.GalaxyProfile?.open?.(avatar.dataset.profileUsername);
-  });
+  }, true);
 
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && conversationId && document.getElementById("waMessageList")) {
