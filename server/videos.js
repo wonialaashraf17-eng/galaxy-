@@ -117,7 +117,7 @@ router.get("/", async (req, res) => {
     const result = await pool.query(
       `WITH candidates AS (
          SELECT v.id, v.caption, v.video_url, v.created_at,
-                u.id AS user_id, u.username, u.display_name,
+                u.id AS user_id, u.username, u.display_name, u.avatar_url,
                 COUNT(DISTINCT l.user_id)::int AS like_count,
                 COUNT(DISTINCT c.id)::int AS comment_count,
                 COALESCE(BOOL_OR(l.user_id = $1), FALSE) AS liked_by_me,
@@ -132,7 +132,7 @@ router.get("/", async (req, res) => {
          ORDER BY ${rankBy}
          LIMIT ${shuffle ? 300 : 50}
        )
-       SELECT id, caption, video_url, created_at, user_id, username, display_name,
+       SELECT id, caption, video_url, created_at, user_id, username, display_name, avatar_url,
               like_count, comment_count, liked_by_me, is_following
        FROM candidates
        ORDER BY ${shuffle
