@@ -72,7 +72,13 @@ let savedVideoIds = new Set();
       <video src="${escape(video.video_url)}" playsinline muted loop preload="none" aria-label="Video by ${escape(video.display_name || video.username || "Galaxy creator")}"></video>
       <div class="video-top-label">GALAXY VIDEOS</div>
       <div class="video-creator-avatar" aria-label="${escape(video.display_name || video.username || "Creator")} profile picture">
-        ${video.avatar_url ? `<img src="${escape(window.GalaxyMedia?.imageUrl?.(video.avatar_url, 160) || video.avatar_url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : `<span aria-hidden="true">${escape((video.display_name || video.username || "G").charAt(0).toUpperCase())}</span>`}
+        ${(() => {
+          const avatar = video.avatar_url || video.profile_picture_url || video.profile_image_url || video.avatar || "";
+          const initial = escape((video.display_name || video.username || "G").trim().charAt(0).toUpperCase());
+          return avatar
+            ? `<img src="${escape(avatar)}" alt="${escape(video.display_name || video.username || "Creator")} profile picture" loading="eager" decoding="async" referrerpolicy="no-referrer" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span aria-hidden="true" hidden>${initial}</span>`
+            : `<span aria-hidden="true">${initial}</span>`;
+        })()}
       </div>
       <div class="video-meta"><div class="video-creator-row"><strong>@${escape(video.username || "creator")}</strong>
         ${currentUser && String(video.user_id) !== String(currentUser.id) ? (video.is_following ? `<button type="button" class="video-follow-button following" data-unfollow="${escape(video.username)}">Following</button>` : `<button type="button" class="video-follow-button" data-follow="${escape(video.username)}">＋ Follow</button>`) : ""}
