@@ -45,7 +45,7 @@ function dailySeries(table, days, extra = "") {
 }
 
 router.get("/overview", core.requirePermission("overview.read"), core.asyncRoute(async (req, res) => {
-  const days = RANGES.includes(Number(req.query.activity_dates)) ? Number(req.query.activity_dates) : 30;
+  const days = RANGES.includes(Number(req.query.days)) ? Number(req.query.days) : 30;
   const period = `${days} days`;
   const admin = req.admin;
   const out = { range: days, generatedAt: new Date().toISOString(), definitions: {
@@ -244,7 +244,7 @@ router.get("/monitoring/errors", core.requirePermission("monitoring.read"), core
 router.get("/analytics", core.requirePermission("analytics.read"), core.asyncRoute(async (req, res) => {
   const days = [7, 30, 90, 365].includes(Number(req.query.activity_dates)) ? Number(req.query.activity_dates) : 30;
   const interval = `${days} days`;
-  const [users, videos, likes, comments, messages, active, returning, registrations, engagement, dailyActive] = await Promise.all([
+  const [users, videos, likes, comments, messages, active, returning, registrations, engagement, dailyActive, retention, geography, topContent] = await Promise.all([
     db.query("SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE is_active)::int AS active FROM users"),
     db.query("SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE created_at >= NOW() - $1::interval)::int AS in_period FROM videos WHERE moderation_status <> 'removed'", [interval]),
     db.query("SELECT COUNT(*)::int AS total FROM video_likes WHERE created_at >= NOW() - $1::interval", [interval]),
@@ -288,7 +288,40 @@ router.get("/analytics", core.requirePermission("analytics.read"), core.asyncRou
         UNION ALL SELECT created_at::date, user_id FROM video_likes WHERE created_at >= CURRENT_DATE - ($1::int - 1)
         UNION ALL SELECT created_at::date, user_id FROM video_comments WHERE created_at >= CURRENT_DATE - ($1::int - 1)
         UNION ALL SELECT created_at::date, sender_id FROM messages WHERE created_at >= CURRENT_DATE - ($1::int - 1)
-      ) a ON a.activity_date = d::date GROUP BY d ORDER BY d`, [days])
+      ) a ON a.activity_date = d::date GROUP BY d ORDER BY d`, [days]),
+    db.query(`WITH cohort_users AS (
+        SELECT id, date_trunc('week', created_at)::date AS cohort_week, created_at AS signed_up_at
+        FROM users WHERE created_at >= NOW() - INTERVAL '120 days'
+      ), activity AS (
+        SELECT user_id, created_at FROM sessions WHERE created_at >= NOW() - INTERVAL '150 days'
+        UNION ALL SELECT user_id, created_at FROM videos WHERE created_at >= NOW() - INTERVAL '150 days'
+        UNION ALL SELECT user_id, created_at FROM video_likes WHERE created_at >= NOW() - INTERVAL '150 days'
+        UNION ALL SELECT user_id, created_at FROM video_comments WHERE created_at >= NOW() - INTERVAL '150 days'
+        UNION ALL SELECT sender_id AS user_id, created_at FROM messages WHERE created_at >= NOW() - INTERVAL '150 days'
+      )
+      SELECT cohort_week, COUNT(DISTINCT cu.id)::int AS cohort_size,
+        CASE WHEN MIN(NOW() - signed_up_at) >= INTERVAL '1 day'
+          THEN ROUND(100.0 * COUNT(DISTINCT cu.id) FILTER (WHERE a.created_at >= cu.signed_up_at + INTERVAL '1 day' AND a.created_at < cu.signed_up_at + INTERVAL '2 days') / NULLIF(COUNT(DISTINCT cu.id),0),1) END AS day1,
+        CASE WHEN MIN(NOW() - signed_up_at) >= INTERVAL '7 days'
+          THEN ROUND(100.0 * COUNT(DISTINCT cu.id) FILTER (WHERE a.created_at >= cu.signed_up_at + INTERVAL '7 days' AND a.created_at < cu.signed_up_at + INTERVAL '8 days') / NULLIF(COUNT(DISTINCT cu.id),0),1) END AS day7,
+        CASE WHEN MIN(NOW() - signed_up_at) >= INTERVAL '30 days'
+          THEN ROUND(100.0 * COUNT(DISTINCT cu.id) FILTER (WHERE a.created_at >= cu.signed_up_at + INTERVAL '30 days' AND a.created_at < cu.signed_up_at + INTERVAL '31 days') / NULLIF(COUNT(DISTINCT cu.id),0),1) END AS day30
+      FROM cohort_users cu LEFT JOIN activity a ON a.user_id = cu.id
+      GROUP BY cohort_week ORDER BY cohort_week DESC LIMIT 16`),
+    db.query(`SELECT COALESCE(NULLIF(BTRIM(bp.country),''),'Unknown') AS country,
+        COUNT(DISTINCT bp.user_id)::int AS businesses, COUNT(be.id)::int AS events,
+        COUNT(DISTINCT be.viewer_id)::int AS unique_viewers
+      FROM business_profiles bp LEFT JOIN business_events be
+        ON be.business_id = bp.user_id AND be.created_at >= NOW() - $1::interval
+      GROUP BY 1 ORDER BY businesses DESC, events DESC LIMIT 20`, [interval]),
+    db.query(`SELECT v.id, LEFT(COALESCE(v.caption,''),120) AS caption, u.username,
+        COUNT(DISTINCT l.user_id)::int AS likes, COUNT(DISTINCT c.id)::int AS comments
+      FROM videos v JOIN users u ON u.id = v.user_id
+      LEFT JOIN video_likes l ON l.video_id = v.id AND l.created_at >= NOW() - $1::interval
+      LEFT JOIN video_comments c ON c.video_id = v.id AND c.created_at >= NOW() - $1::interval
+      WHERE v.created_at >= NOW() - $1::interval AND v.moderation_status <> 'removed'
+      GROUP BY v.id, u.username ORDER BY (COUNT(DISTINCT l.user_id)+COUNT(DISTINCT c.id)) DESC
+      LIMIT 10`, [interval])
   ]);
   const activeCount = Number(active.rows[0]?.total || 0);
   const returningCount = Number(returning.rows[0]?.total || 0);
@@ -311,10 +344,55 @@ router.get("/analytics", core.requirePermission("analytics.read"), core.asyncRou
     registrations: registrations.rows,
     engagement: engagement.rows,
     dailyActive: dailyActive.rows,
+    retention: retention.rows,
+    geography: geography.rows,
+    topContent: topContent.rows,
+    system: await health(),
     definitions: {
       activeUsers: "Distinct accounts with a sign-in, video, like, comment or sent message during the selected period.",
-      returningUsers: "Active accounts created before the selected period. This is a period-level returning-user proxy, not cohort retention."
+      retention: "Weekly signup cohorts; Day 1, 7 and 30 measure activity in the 24-hour window beginning on that day after signup. Recent cohorts are blank until mature.",
+      geography: "Business listing country and listing engagement only. Personal user country is not collected in the current schema."
     }
   });
+}));
+
+router.get("/analytics/export.csv", core.requirePermission("analytics.read"), core.asyncRoute(async (req, res) => {
+  const days = [7,30,90,365].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+  const result = await db.query(`WITH dates AS (
+      SELECT generate_series(CURRENT_DATE - ($1::int - 1), CURRENT_DATE, INTERVAL '1 day')::date AS report_date
+    ), activity AS (
+      SELECT created_at::date AS report_date, user_id FROM sessions WHERE created_at >= CURRENT_DATE - ($1::int - 1)
+      UNION ALL SELECT created_at::date, user_id FROM videos WHERE created_at >= CURRENT_DATE - ($1::int - 1)
+      UNION ALL SELECT created_at::date, user_id FROM video_likes WHERE created_at >= CURRENT_DATE - ($1::int - 1)
+      UNION ALL SELECT created_at::date, user_id FROM video_comments WHERE created_at >= CURRENT_DATE - ($1::int - 1)
+      UNION ALL SELECT created_at::date, sender_id FROM messages WHERE created_at >= CURRENT_DATE - ($1::int - 1)
+    ), active AS (
+      SELECT report_date, COUNT(DISTINCT user_id)::int AS daily_active_users FROM activity GROUP BY report_date
+    ), registrations AS (
+      SELECT created_at::date AS report_date, COUNT(*)::int AS registrations FROM users
+      WHERE created_at >= CURRENT_DATE - ($1::int - 1) GROUP BY 1
+    ), likes_daily AS (
+      SELECT created_at::date AS report_date, COUNT(*)::int AS likes FROM video_likes
+      WHERE created_at >= CURRENT_DATE - ($1::int - 1) GROUP BY 1
+    ), comments_daily AS (
+      SELECT created_at::date AS report_date, COUNT(*)::int AS comments FROM video_comments
+      WHERE created_at >= CURRENT_DATE - ($1::int - 1) GROUP BY 1
+    ), messages_daily AS (
+      SELECT created_at::date AS report_date, COUNT(*)::int AS messages FROM messages
+      WHERE created_at >= CURRENT_DATE - ($1::int - 1) GROUP BY 1
+    )
+    SELECT d.report_date, COALESCE(r.registrations,0)::int AS registrations,
+      COALESCE(a.daily_active_users,0)::int AS daily_active_users, COALESCE(l.likes,0)::int AS likes,
+      COALESCE(c.comments,0)::int AS comments, COALESCE(m.messages,0)::int AS messages
+    FROM dates d LEFT JOIN registrations r USING(report_date) LEFT JOIN active a USING(report_date)
+      LEFT JOIN likes_daily l USING(report_date) LEFT JOIN comments_daily c USING(report_date)
+      LEFT JOIN messages_daily m USING(report_date) ORDER BY d.report_date`, [days]);
+  const quote = (value) => `"${String(value ?? "").replace(/"/g,'""')}"`;
+  const lines = [["date","registrations","daily_active_users","likes","comments","messages"],
+    ...result.rows.map(row => [row.report_date, row.registrations, row.daily_active_users, row.likes, row.comments, row.messages])]
+    .map(row => row.map(quote).join(","));
+  res.set("Content-Type","text/csv; charset=utf-8");
+  res.set("Content-Disposition",`attachment; filename="galaxy-analytics-${days}d.csv"`);
+  return res.send(lines.join("\n"));
 }));
 module.exports = router;
