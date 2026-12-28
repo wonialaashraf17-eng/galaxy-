@@ -93,6 +93,7 @@ app.use("/api/payments/mobile-money", require("./routes/mobile-money"));
 app.use("/api/payments", payments.router);
 app.use("/api/business/posts", require("./business-posts").router);
 app.use("/api/business/:businessId/products", require("./routes/business-catalog"));
+app.use("/api/business/verification", require("./business-verification").router);
 app.use("/api/business", require("./business").router);
 app.use("/api/safety", require("./routes/safety"));
 app.use("/api/search", require("./routes/search"));
@@ -143,7 +144,7 @@ app.get("/b/:id", async (req, res) => {
     if (/^[0-9a-f-]{36}$/i.test(id)) {
       const db = require("./database/db");
       const result = await db.query(
-        `SELECT name, description, city FROM business_profiles WHERE user_id = $1 AND is_listed = TRUE LIMIT 1`,
+        `SELECT name, description, city FROM business_profiles WHERE user_id = $1 AND is_listed = TRUE AND status = 'active' LIMIT 1`,
         [id]
       );
       if (result.rows[0]) {

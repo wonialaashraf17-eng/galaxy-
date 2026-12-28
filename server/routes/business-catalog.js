@@ -24,14 +24,20 @@ router.get("/", async (req, res) => {
   }
 
   try {
-    const includeUnavailable = req.query.all === "1";
+    // Hidden items and non-public listings are only visible to the owner.
+    let includeUnavailable = false;
+    if (req.query.all === "1") {
+      const { findUser } = require("../business");
+      const viewer = await findUser(req).catch(() => null);
+      includeUnavailable = Boolean(viewer && viewer.id === businessId);
+    }
     const result = await pool.query(
       `SELECT p.id, p.business_id, p.name, p.description, p.price_amount, p.currency,
               p.image_url, p.is_available, p.sort_order, p.created_at, p.updated_at
        FROM business_products p
        JOIN business_profiles b ON b.user_id = p.business_id
        WHERE p.business_id = $1
-         AND (b.is_listed = TRUE OR $2 = TRUE)
+         AND ((b.is_listed = TRUE AND b.status = 'active') OR $2 = TRUE)
          AND (p.is_available = TRUE OR $2 = TRUE)
        ORDER BY p.sort_order ASC, p.created_at DESC
        LIMIT 100`,

@@ -105,7 +105,9 @@ router.get("/overview", core.requirePermission("overview.read"), core.asyncRoute
       `SELECT COUNT(*)::int AS registered,
               COUNT(*) FILTER (WHERE is_verified)::int AS verified,
               COUNT(*) FILTER (WHERE is_listed)::int AS listed,
-              COUNT(*) FILTER (WHERE NOT is_listed)::int AS unlisted
+              COUNT(*) FILTER (WHERE NOT is_listed)::int AS unlisted,
+              COUNT(*) FILTER (WHERE status <> 'active')::int AS restricted_or_suspended,
+              (SELECT COUNT(*) FROM business_verification_requests WHERE status IN ('pending','in_review','needs_info'))::int AS verification_open
        FROM business_profiles`), null);
     out.businesses = one(totals);
   })());

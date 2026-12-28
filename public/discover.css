@@ -292,3 +292,47 @@ body.discover-mode .welcome > #backBtn { margin-bottom: 12px; }
   .gd-stats { grid-template-columns: 1fr 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { .gd-skel, .gd-near.busy svg { animation: none; } .gd-toast { transition: none; } }
+
+/* ---------- Verified badge, business status, verification ---------- */
+.gd-verified { display: inline-flex; vertical-align: -2px; margin-left: 5px; color: #7dd3fc; }
+.gd-biz-id h2 .gd-verified svg, .gd-head h2 .gd-verified svg { width: 18px; height: 18px; }
+.gd-status-banner { display: grid; gap: 4px; padding: 12px 14px; border-radius: 14px; border: 1px solid rgba(251, 191, 36, .35); background: rgba(251, 191, 36, .1); color: #fde68a; font-size: 14px; }
+.gd-status-banner.suspended { border-color: rgba(248, 113, 113, .4); background: rgba(248, 113, 113, .1); color: #fecaca; }
+.gd-status-banner span, .gd-status-banner small { color: inherit; opacity: .9; line-height: 1.45; }
+.gd-verify-intro, .gd-verify-done { display: flex; gap: 14px; align-items: flex-start; }
+.gd-verify-intro > svg, .gd-verify-done > svg { flex: none; width: 34px; height: 34px; padding: 7px; border-radius: 12px; background: rgba(125, 211, 252, .12); color: #7dd3fc; }
+.gd-verify-intro h3, .gd-verify-done h3 { margin: 0 0 4px; font-size: 17px; }
+.gd-verify-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.gd-verify-head small { color: var(--muted); font-size: 12px; }
+.gd-vstatus { display: inline-flex; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; background: rgba(167, 139, 250, .16); color: #ddd6fe; }
+.gd-vstatus.needs_info { background: rgba(251, 191, 36, .15); color: #fde68a; }
+.gd-vstatus.rejected { background: rgba(248, 113, 113, .14); color: #fecaca; }
+.gd-callout { margin: 0; padding: 10px 12px; border-left: 3px solid #fbbf24; border-radius: 10px; background: rgba(251, 191, 36, .08); font-size: 14px; line-height: 1.5; }
+.gd-docs-fieldset { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.gd-docs-fieldset legend { margin-bottom: 6px; color: #d9d6ea; font-size: 13px; font-weight: 600; }
+.gd-docs-fieldset > small { color: var(--muted); font-size: 12px; line-height: 1.45; }
+.gd-docs-fieldset .gd-add-doc { justify-self: start; }
+.gd-doc-rows { display: grid; gap: 8px; }
+.gd-doc-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) 40px; gap: 8px; align-items: center; }
+.gd-doc-row select, .gd-doc-row input { min-width: 0; margin: 0; }
+.gd-doc-row input[type=file] { font-size: 13px; }
+.gd-icon-btn { display: grid; place-items: center; width: 40px; height: 40px; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: var(--muted); }
+.gd-icon-btn[hidden] { display: none; }
+.gd-doc-list, .gd-vhistory { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.gd-doc-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; }
+.gd-doc-list li > span { display: grid; gap: 2px; min-width: 0; }
+.gd-doc-list b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.gd-doc-list small { color: var(--muted); font-size: 12px; }
+.gd-doc-list .gd-doc-note { color: #fecaca; }
+.gd-doc-list em { font-style: normal; font-size: 12px; font-weight: 700; color: var(--muted); }
+.gd-doc-list li.accepted em { color: #86efac; }
+.gd-doc-list li.rejected { border-color: rgba(248, 113, 113, .35); }
+.gd-doc-list li.rejected em { color: #fca5a5; }
+.gd-vhistory li { display: grid; gap: 2px; padding-left: 14px; border-left: 2px solid var(--line); font-size: 14px; }
+.gd-vhistory span { color: #d9d6ea; line-height: 1.45; }
+.gd-vhistory small { color: var(--muted); font-size: 12px; }
+@media (max-width: 560px) {
+  .gd-doc-row { grid-template-columns: minmax(0, 1fr) 40px; }
+  .gd-doc-row select { grid-column: 1 / -1; }
+}
+.gd-vstack { display: grid; gap: 16px; }

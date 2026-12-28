@@ -45,6 +45,8 @@
     trash: icon('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
     back: icon('<path d="m15 5-7 7 7 7"/>'),
     soundOn: icon('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>'),
+    shield: icon('<path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/>'),
+    file: icon('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'),
     soundOff: icon('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="m17 9 5 6M22 9l-5 6"/>')
   };
 
@@ -84,6 +86,9 @@
     const photo = /^https:\/\//i.test(String(b.avatar_url || "")) ? b.avatar_url : "";
     return `<span class="gd-logo ${size}">${photo ? `<img src="${esc(photo)}" alt="" loading="lazy" decoding="async">` : `<span>${esc((b.name || "G").trim().charAt(0).toUpperCase())}</span>`}</span>`;
   }
+  const verifiedBadge = (b) => (b && b.is_verified
+    ? '<span class="gd-verified" title="Verified business" aria-label="Verified business"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M12 2 9.5 4.2 6.2 4l-.9 3.2L2.6 9 4 12l-1.4 3 2.7 1.8.9 3.2 3.3-.2L12 22l2.5-2.2 3.3.2.9-3.2L21.4 15 20 12l1.4-3-2.7-1.8-.9-3.2-3.3.2z"/><path fill="#0b0a1a" d="m10.6 15.6-3.2-3.2 1.4-1.4 1.8 1.8 4.6-4.6 1.4 1.4z"/></svg></span>'
+    : "");
   function thumb(url) {
     const m = String(url || "").match(/^(https:\/\/res\.cloudinary\.com\/[^/]+\/video\/upload\/)(.+)\.[a-z0-9]+(\?.*)?$/i);
     return m ? `${m[1]}so_0.5,w_480,h_640,c_fill,q_auto/${m[2]}.jpg` : "";
@@ -496,7 +501,7 @@
       <div class="gd-card-top">
         ${logo(b)}
         <div class="gd-card-id">
-          <h4>${esc(b.name)} ${b.is_promoted ? '<span class="gd-tag">Promoted</span>' : ""}</h4>
+          <h4>${esc(b.name)}${verifiedBadge(b)} ${b.is_promoted ? '<span class="gd-tag">Promoted</span>' : ""}</h4>
           <p>${esc(meta)}</p>
         </div>
         ${stars(b.rating, b.review_count)}
@@ -1272,7 +1277,7 @@
           ${logo(b, "xl")}
           <div class="gd-biz-id">
             <p class="gd-biz-cat">${esc(catLabel(b.category))} ${b.is_promoted ? '<span class="gd-tag">Promoted</span>' : ""} ${b.is_listed ? "" : '<span class="gd-tag muted">Hidden from Discover</span>'}</p>
-            <h2>${esc(b.name)}</h2>
+            <h2>${esc(b.name)}${verifiedBadge(b)}</h2>
             <p class="gd-biz-meta">${stars(b.rating, b.review_count)} ${[distanceLabel(b.distance_km), place(b)].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}</p>
           </div>
           ${b.is_own ? `<button type="button" class="primary-button" id="gdManage">${I.edit}<span>Manage</span></button>` : saveButton(b, true)}
@@ -1402,28 +1407,214 @@
       return;
     }
     root.removeAttribute("aria-busy");
-    const tabs = business ? [["stats", "Stats", I.chart], ["boost", "Boost", I.rocket], ["edit", "Edit", I.edit]] : [];
+    const tabs = business ? [["stats", "Stats", I.chart], ["boost", "Boost", I.rocket], ["verify", "Verification", I.shield], ["edit", "Edit", I.edit]] : [];
     const current = business ? (tab || "stats") : "edit";
     root.innerHTML = `
       <header class="gd-head">
         <div>
-          <h2>${business ? esc(business.name) : "List your business"}</h2>
-          <p>${business ? (business.is_listed ? "Your business is on Discover." : "Your listing is hidden from Discover.") : "It's free. People nearby can find you, call, message and leave reviews."}</p>
+          <h2>${business ? `${esc(business.name)}${verifiedBadge(business)}` : "List your business"}</h2>
+          <p>${business ? (business.status === "suspended" ? "Your business is suspended." : business.status === "restricted" ? "Galaxy has hidden your business from Discover." : business.is_listed ? "Your business is on Discover." : "Your listing is hidden from Discover.") : "It's free. People nearby can find you, call, message and leave reviews."}</p>
         </div>
         ${business ? `<button type="button" class="secondary" id="gdView">${I.store}<span>View listing</span></button>` : ""}
       </header>
+      ${business && business.status && business.status !== "active" ? `<div class="gd-status-banner ${esc(business.status)}" id="gdStatusBanner" role="status"><b>${business.status === "suspended" ? "Your business is suspended" : "Your business is hidden from Discover"}</b><span>${business.status === "suspended" ? "People can't find it, and you can't edit, post or boost until Galaxy reinstates it." : "People can't find it on Discover or in search right now. You can still edit it."}</span></div>` : ""}
       ${tabs.length ? `<div class="gd-tabs" role="tablist">${tabs.map(([id, label, ic]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === current}">${ic}<span>${label}</span></button>`).join("")}</div>` : ""}
       <div id="gdTab"></div>`;
     document.getElementById("gdView")?.addEventListener("click", () => openBusiness(business.username));
     const show = (id) => {
       root.querySelectorAll("[data-tab]").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tab === id)));
       const pane = document.getElementById("gdTab");
+      pane.className = id === "verify" ? "gd-vstack" : "";
       if (id === "edit") editForm(pane, business);
       else if (id === "boost") boostPane(pane, business);
+      else if (id === "verify") verifyPane(pane);
       else statsPane(pane, 30);
     };
     root.querySelectorAll("[data-tab]").forEach((t) => t.addEventListener("click", () => show(t.dataset.tab)));
     show(current);
+    if (business && business.status && business.status !== "active") {
+      api("/api/business/verification").then((v) => {
+        const reason = v.business?.status_reason;
+        const banner = document.getElementById("gdStatusBanner");
+        if (reason && banner) banner.insertAdjacentHTML("beforeend", `<small>Reason: ${esc(reason)}</small>`);
+      }).catch(() => {});
+    }
+  }
+
+  // ---------- Verification ----------
+  const VERIFY_STATUS = {
+    pending: ["Waiting for review", "Galaxy will review your documents, usually within a few days."],
+    in_review: ["In review", "Someone at Galaxy is checking your documents now."],
+    needs_info: ["Galaxy needs more from you", "Add what's asked below and your request goes back for review."],
+    approved: ["Verified", ""], rejected: ["Not approved", ""], withdrawn: ["Withdrawn", ""]
+  };
+  const DOC_STATUS = { pending: "Not reviewed yet", accepted: "Accepted", rejected: "Rejected" };
+  const VERIFY_EVENTS = {
+    "verification.submitted": "You sent your request", "verification.documents_added": "You added documents",
+    "verification.withdrawn": "You withdrew your request", "verification.review_started": "Galaxy started reviewing",
+    "verification.info_requested": "Galaxy asked for more information", "verification.approved": "Your business was verified",
+    "verification.rejected": "Your request wasn't approved", "verification.revoked": "Verification was removed",
+    "business.status_changed": "Business status changed"
+  };
+  const kb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+
+  function uploadVerification(url, formData) {
+    return fetch(`${typeof GALAXY_API_BASE === "string" ? GALAXY_API_BASE : ""}${url}`, { method: "POST", body: formData, credentials: "include" })
+      .then(async (r) => {
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data.error || "Upload failed. Please try again.");
+        return data;
+      });
+  }
+
+  function docRows(types, limits) {
+    const row = () => `<div class="gd-doc-row">
+        <select name="doc_type" aria-label="Document type">${types.map((t) => `<option value="${t.id}">${esc(t.label)}</option>`).join("")}</select>
+        <input type="file" name="document" accept="application/pdf,image/jpeg,image/png,image/webp" aria-label="Document file">
+        <button type="button" class="gd-icon-btn" data-remove-doc aria-label="Remove this document">${I.close}</button>
+      </div>`;
+    return {
+      html: `<fieldset class="gd-docs-fieldset"><legend>Documents</legend><div class="gd-doc-rows">${row()}</div>
+        <button type="button" class="secondary gd-add-doc">${I.file}<span>Add another document</span></button>
+        <small>PDF, JPG, PNG or WebP, up to ${limits.max_file_mb} MB each, ${limits.max_files} at a time. Only Galaxy's verification team can open them.</small></fieldset>`,
+      bind(root) {
+        const rows = root.querySelector(".gd-doc-rows");
+        const add = root.querySelector(".gd-add-doc");
+        const sync = () => {
+          const n = rows.children.length;
+          add.hidden = n >= limits.max_files;
+          rows.querySelectorAll("[data-remove-doc]").forEach((b) => { b.hidden = n === 1; });
+        };
+        add.addEventListener("click", () => { rows.insertAdjacentHTML("beforeend", row()); sync(); });
+        rows.addEventListener("click", (e) => { const b = e.target.closest("[data-remove-doc]"); if (b) { b.closest(".gd-doc-row").remove(); sync(); } });
+        sync();
+      },
+      collect(root, fd) {
+        const types = [];
+        for (const r of root.querySelectorAll(".gd-doc-row")) {
+          const file = r.querySelector("input[type=file]").files[0];
+          if (!file) continue;
+          if (file.size > limits.max_file_mb * 1048576) throw new Error(`“${file.name}” is bigger than ${limits.max_file_mb} MB.`);
+          fd.append("documents", file, file.name);
+          types.push(r.querySelector("select").value);
+        }
+        fd.append("doc_types", JSON.stringify(types));
+        return types.length;
+      }
+    };
+  }
+
+  async function verifyPane(pane) {
+    pane.innerHTML = `<div class="gd-panel"><p class="gd-muted">Loading verification…</p></div>`;
+    let v;
+    try { v = await api("/api/business/verification"); } catch (error) {
+      pane.innerHTML = `<div class="gd-panel"><p class="gd-muted">${esc(error.message)}</p></div>`;
+      return;
+    }
+    const b = v.business || {};
+    const r = v.request;
+    const open = r && ["pending", "in_review", "needs_info"].includes(r.status);
+    const history = v.history.length ? `<section class="gd-panel"><h3 class="gd-section-title">History</h3><ul class="gd-vhistory">${v.history.map((h) => `<li>
+        <b>${esc(h.action === "business.status_changed" ? `Business ${h.new_status === "active" ? "reinstated" : h.new_status}` : VERIFY_EVENTS[h.action] || h.action)}</b>
+        ${h.reason ? `<span>${esc(h.reason)}</span>` : ""}<small>${esc(new Date(h.created_at).toLocaleString())}</small></li>`).join("")}</ul></section>` : "";
+    const docList = (docs) => `<ul class="gd-doc-list">${docs.map((d) => `<li class="${esc(d.review_status)}">
+        ${I.file}<span><b>${esc(d.file_name)}</b><small>${esc((v.doc_types.find((t) => t.id === d.doc_type) || {}).label || d.doc_type)} · ${kb(d.byte_size)}</small>
+        ${d.review_status === "rejected" && d.review_note ? `<small class="gd-doc-note">${esc(d.review_note)}</small>` : ""}</span>
+        <em>${esc(DOC_STATUS[d.review_status])}</em></li>`).join("")}</ul>`;
+
+    if (b.is_verified) {
+      pane.innerHTML = `<section class="gd-panel gd-verify-done">${I.shield}<div><h3>Your business is verified</h3>
+        <p class="gd-muted">People see the verified badge next to your name on Discover${b.verified_at ? `, since ${esc(new Date(b.verified_at).toLocaleDateString())}` : ""}.</p></div></section>${history}`;
+      return;
+    }
+    if (open) {
+      const [label, hint] = VERIFY_STATUS[r.status];
+      const rows = docRows(v.doc_types, v.limits);
+      pane.innerHTML = `<section class="gd-panel">
+          <div class="gd-verify-head"><span class="gd-vstatus ${esc(r.status)}">${esc(label)}</span><small>Sent ${esc(new Date(r.submitted_at).toLocaleDateString())}</small></div>
+          <p class="gd-muted">${esc(hint)}</p>
+          ${r.status === "needs_info" && r.info_request ? `<p class="gd-callout"><b>Galaxy asked:</b> ${esc(r.info_request)}</p>` : ""}
+          <p class="gd-muted">Legal name: <b>${esc(r.legal_name)}</b>${r.registration_number ? ` · Registration no. ${esc(r.registration_number)}` : ""}</p>
+          ${docList(r.documents)}
+        </section>
+        <form class="gd-panel gd-form" id="gdMoreDocs" novalidate>
+          <h3 class="gd-section-title">${r.status === "needs_info" ? "Send what Galaxy asked for" : "Add more documents"}</h3>
+          ${rows.html}
+          ${field("Note for Galaxy (optional)", `<textarea name="note" rows="2" maxlength="1000"></textarea>`)}
+          <p class="gd-error" id="gdVerifyError" role="alert" hidden></p>
+          <div class="gd-form-actions">
+            <button type="button" class="secondary" id="gdWithdraw">Withdraw request</button>
+            <button type="submit" class="primary-button">${r.status === "needs_info" ? "Send for review" : "Add documents"}</button>
+          </div>
+        </form>${history}`;
+      const form = document.getElementById("gdMoreDocs");
+      rows.bind(form);
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const err = document.getElementById("gdVerifyError");
+        err.hidden = true;
+        const fd = new FormData();
+        try {
+          const n = rows.collect(form, fd);
+          const note = form.note.value.trim();
+          if (!n && !note) throw new Error("Choose a document or write a note.");
+          fd.append("note", note);
+          const btn = form.querySelector("[type=submit]");
+          btn.disabled = true;
+          await uploadVerification(`/api/business/verification/${encodeURIComponent(r.id)}/documents`, fd).finally(() => { btn.disabled = false; });
+          toast(r.status === "needs_info" ? "Sent. Galaxy will review it again." : "Documents added.");
+          verifyPane(pane);
+        } catch (error) { showErr(err, error.message); }
+      });
+      document.getElementById("gdWithdraw").addEventListener("click", async () => {
+        if (!confirm("Withdraw your verification request? You can send a new one later.")) return;
+        try {
+          await api(`/api/business/verification/${encodeURIComponent(r.id)}/withdraw`, { method: "POST", body: "{}" });
+          toast("Request withdrawn.");
+          verifyPane(pane);
+        } catch (error) { toast(error.message); }
+      });
+      return;
+    }
+    if (b.status === "suspended") {
+      pane.innerHTML = `<section class="gd-panel"><p class="gd-muted">Your business is suspended, so it can't be verified right now.</p></section>${history}`;
+      return;
+    }
+    const rows = docRows(v.doc_types, v.limits);
+    pane.innerHTML = `
+      ${r && r.status === "rejected" ? `<section class="gd-panel"><div class="gd-verify-head"><span class="gd-vstatus rejected">Last request not approved</span></div>
+        ${r.decision_reason ? `<p class="gd-callout">${esc(r.decision_reason)}</p>` : ""}<p class="gd-muted">Fix what's mentioned and send a new request.</p></section>` : ""}
+      <form class="gd-panel gd-form" id="gdVerifyForm" novalidate>
+        <div class="gd-verify-intro">${I.shield}<div><h3>Get a verified badge</h3>
+          <p class="gd-muted">Show customers your business is real. Send your registration papers and Galaxy will check them.</p></div></div>
+        ${field("Registered legal name", `<input name="legal_name" required maxlength="160" value="${esc(r?.legal_name || "")}" autocomplete="organization">`, "Exactly as it appears on your registration certificate.")}
+        <div class="gd-form-grid">
+          ${field("Registration number", `<input name="registration_number" maxlength="80" value="${esc(r?.registration_number || "")}">`)}
+          ${field("Country of registration", `<input name="registration_country" maxlength="80" value="${esc(r?.registration_country || "")}" autocomplete="country-name">`)}
+        </div>
+        ${rows.html}
+        ${field("Anything else Galaxy should know? (optional)", `<textarea name="note" rows="2" maxlength="1000"></textarea>`)}
+        <p class="gd-error" id="gdVerifyError" role="alert" hidden></p>
+        <div class="gd-form-actions"><button type="submit" class="primary-button">${I.shield}<span>Send for verification</span></button></div>
+      </form>${history}`;
+    const form = document.getElementById("gdVerifyForm");
+    rows.bind(form);
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const err = document.getElementById("gdVerifyError");
+      err.hidden = true;
+      const fd = new FormData();
+      try {
+        if (form.legal_name.value.trim().length < 2) throw new Error("Enter the registered legal name.");
+        if (!rows.collect(form, fd)) throw new Error("Add at least one document, such as your registration certificate.");
+        for (const k of ["legal_name", "registration_number", "registration_country", "note"]) fd.append(k, form[k].value.trim());
+        const btn = form.querySelector("[type=submit]");
+        btn.disabled = true;
+        await uploadVerification("/api/business/verification", fd).finally(() => { btn.disabled = false; });
+        toast("Sent. Galaxy will review your documents.");
+        verifyPane(pane);
+      } catch (error) { showErr(err, error.message); }
+    });
   }
 
   function field(label, input, hint = "") {

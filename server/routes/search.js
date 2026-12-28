@@ -95,7 +95,7 @@ router.get("/", async (req, res) => {
         ? pool.query(
             `SELECT b.user_id AS id, b.name, b.category, b.description, b.city, b.country
              FROM business_profiles b
-             WHERE b.is_listed = TRUE
+             WHERE b.is_listed = TRUE AND b.status = 'active'
                AND (b.name ILIKE $1 OR b.category ILIKE $1 OR b.description ILIKE $1 OR b.city ILIKE $1)
              ORDER BY b.updated_at DESC
              LIMIT $2`,
