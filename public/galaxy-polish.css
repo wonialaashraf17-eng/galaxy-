@@ -215,3 +215,30 @@ body.video-mode #videoFeed .video-creator-avatar { box-shadow: none; }
     text-shadow: 0 1px 3px rgba(0, 0, 0, .55) !important;
   }
 }
+
+
+/* ---------- Immersive feed navigation cleanup ---------- */
+/* The fixed bottom navigation replaces the hamburger on the video screen. */
+body.video-mode #galaxyMenuBtn {
+  display: none !important;
+}
+
+/* Keep Popular / Following / Recent floating directly over the video. */
+body.video-mode .galaxy-video-navigation {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* A selected bookmark changes icon color, not the button's surrounding glass. */
+body.video-mode #videoFeed .galaxy-bookmark-btn[aria-pressed="true"] .video-action-icon {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
