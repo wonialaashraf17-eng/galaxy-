@@ -460,7 +460,7 @@ router.get("/analytics/phase-three", core.requirePermission("analytics.read"), c
         ROUND(AVG(EXTRACT(EPOCH FROM (reviewed_at - created_at))/3600)
           FILTER (WHERE reviewed_at IS NOT NULL AND status IN ('resolved','closed','dismissed'))::numeric,1) AS avg_resolution_hours
       FROM user_reports WHERE created_at >= NOW() - $1::interval`, [interval]) : Promise.resolve({ rows: [] }),
-    moderationAllowed ? db.query(`SELECT d.day,
+    moderationAllowed ? db.query(`SELECT dates.day,
         COUNT(r.id)::int AS reports_received,
         COUNT(r.id) FILTER (WHERE r.status IN ('resolved','closed','dismissed'))::int AS reports_closed
       FROM generate_series(CURRENT_DATE - ($1::int - 1), CURRENT_DATE, INTERVAL '1 day') AS dates(day)
