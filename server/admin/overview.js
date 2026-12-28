@@ -476,10 +476,10 @@ router.get("/analytics/phase-three", core.requirePermission("analytics.read"), c
   res.set("Cache-Control", "no-store");
   return res.json({
     range: days, generatedAt: new Date().toISOString(),
-    finance: { revenueByCurrency, daily: revenueTrend, paymentStates: paymentStates.rows },
+    finance: financeAllowed ? { revenueByCurrency, daily: revenueTrend, paymentStates: paymentStates.rows } : null,
     acquisition: acquisition.rows[0] || {},
     audience: audience.rows,
-    moderation: { ...(moderation.rows[0] || {}), daily: moderationDaily.rows, topReasons: reportReasons.rows },
+    moderation: moderationAllowed ? { ...(moderation.rows[0] || {}), daily: moderationDaily.rows, topReasons: reportReasons.rows } : null,
     definitions: {
       revenue: "Successful Mobile Money receipts plus paid Stripe business boosts. Amounts remain grouped by currency and are not added across currencies.",
       acquisition: "Profile setup is a current-state proxy based on avatar and non-empty bio. Galaxy does not yet record a step-by-step onboarding event funnel or acquisition source.",
