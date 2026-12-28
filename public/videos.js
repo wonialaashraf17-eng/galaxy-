@@ -70,6 +70,9 @@
 
   settings?.on((key) => {
     if (key === "autoAdvance") applyLoop();
+    if (key === "dataSaver" && currentFeed) {
+      updateLoadWindow(activeVideo?.closest("[data-personalized-video], .video-card") || feedCards()[0]);
+    }
     if (key === "feedDirection" && currentFeed) {
       // Keep the same video on screen after the layout flips.
       const card = activeVideo?.closest("[data-personalized-video], .video-card");
@@ -93,7 +96,7 @@
       const rawSource = video.getAttribute("src") || video.dataset.galaxySrc || "";
       if (!video.dataset.galaxySrc && rawSource) video.dataset.galaxySrc = rawSource;
       const desiredSrc = video.dataset.galaxySrc
-        ? (window.GalaxyDataSaver?.transformVideoUrl?.(video.dataset.galaxySrc) || video.dataset.galaxySrc)
+        ? (window.GalaxyMedia?.videoUrl?.(video.dataset.galaxySrc) || window.GalaxyDataSaver?.transformVideoUrl?.(video.dataset.galaxySrc) || video.dataset.galaxySrc)
         : "";
 
       if (near) {
