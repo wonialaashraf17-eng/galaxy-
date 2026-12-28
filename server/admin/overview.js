@@ -589,4 +589,121 @@ router.get("/analytics/phase-four", core.requirePermission("analytics.read"), co
   });
 }));
 
+
+/** Phase Five predictive intelligence. Forecasts are lightweight trend estimates, not guarantees. */
+router.get("/analytics/phase-five", core.requirePermission("analytics.read"), core.asyncRoute(async (req, res) => {
+  const days = [7, 30, 90, 365].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+  const financeAllowed = can(req.admin, "finance.read");
+  const [daily, inactivity, revenueDaily] = await Promise.all([
+    db.query(`WITH dates AS (
+        SELECT generate_series(CURRENT_DATE - INTERVAL '34 days', CURRENT_DATE, INTERVAL '1 day')::date AS day
+      ), registrations AS (
+        SELECT created_at::date AS day, COUNT(*)::int AS total FROM users
+        WHERE created_at >= CURRENT_DATE - INTERVAL '34 days' GROUP BY 1
+      ), videos AS (
+        SELECT created_at::date AS day, COUNT(*)::int AS total FROM videos
+        WHERE created_at >= CURRENT_DATE - INTERVAL '34 days' GROUP BY 1
+      ), interactions AS (
+        SELECT created_at::date AS day, COUNT(*)::int AS total FROM (
+          SELECT created_at FROM video_likes WHERE created_at >= CURRENT_DATE - INTERVAL '34 days'
+          UNION ALL SELECT created_at FROM video_comments WHERE created_at >= CURRENT_DATE - INTERVAL '34 days'
+          UNION ALL SELECT created_at FROM messages WHERE created_at >= CURRENT_DATE - INTERVAL '34 days'
+        ) events GROUP BY 1
+      )
+      SELECT d.day, COALESCE(r.total,0)::int AS registrations,
+        COALESCE(v.total,0)::int AS videos, COALESCE(i.total,0)::int AS interactions
+      FROM dates d LEFT JOIN registrations r ON r.day=d.day
+      LEFT JOIN videos v ON v.day=d.day LEFT JOIN interactions i ON i.day=d.day
+      ORDER BY d.day`),
+    db.query(`WITH activity AS (
+        SELECT user_id, MAX(created_at) AS last_activity FROM (
+          SELECT user_id, created_at FROM sessions
+          UNION ALL SELECT user_id, created_at FROM videos
+          UNION ALL SELECT user_id, created_at FROM video_likes
+          UNION ALL SELECT user_id, created_at FROM video_comments
+          UNION ALL SELECT sender_id AS user_id, created_at FROM messages
+        ) events GROUP BY user_id
+      )
+      SELECT COUNT(*) FILTER (WHERE u.created_at <= NOW() - INTERVAL '14 days'
+          AND COALESCE(a.last_activity,u.created_at) < NOW() - INTERVAL '14 days')::int AS inactive_14_days,
+        COUNT(*) FILTER (WHERE u.created_at <= NOW() - INTERVAL '30 days'
+          AND COALESCE(a.last_activity,u.created_at) < NOW() - INTERVAL '30 days')::int AS inactive_30_days,
+        COUNT(*) FILTER (WHERE u.created_at > NOW() - INTERVAL '14 days')::int AS too_new_to_assess,
+        COUNT(*)::int AS registered_users
+      FROM users u LEFT JOIN activity a ON a.user_id=u.id WHERE u.is_active=TRUE`),
+    financeAllowed ? db.query(`WITH receipts AS (
+        SELECT UPPER(currency) AS currency, amount::numeric AS amount, created_at
+        FROM mobile_money_payments WHERE status='successful'
+        UNION ALL
+        SELECT UPPER(currency), amount_cents::numeric/100, created_at
+        FROM business_boosts b WHERE checkout_session_id IS NOT NULL AND status IN ('active','expired')
+          AND NOT EXISTS (SELECT 1 FROM mobile_money_payments m
+            WHERE m.tx_ref=b.checkout_session_id AND m.status='successful')
+      )
+      SELECT created_at::date AS day, currency, SUM(amount)::numeric(16,2) AS revenue
+      FROM receipts WHERE created_at >= CURRENT_DATE - INTERVAL '34 days'
+      GROUP BY 1,2 ORDER BY 1,2`) : Promise.resolve({rows:[]})
+  ]);
+
+  const points = daily.rows.map(row => ({
+    date: row.day, registrations: Number(row.registrations),
+    videos: Number(row.videos), interactions: Number(row.interactions)
+  }));
+  const forecast = (key) => {
+    const values = points.slice(-28).map((p,i) => ({x:i,y:p[key]}));
+    const n=values.length, meanX=values.reduce((s,p)=>s+p.x,0)/Math.max(n,1);
+    const meanY=values.reduce((s,p)=>s+p.y,0)/Math.max(n,1);
+    const denominator=values.reduce((s,p)=>s+(p.x-meanX)**2,0);
+    const slope=denominator ? values.reduce((s,p)=>s+(p.x-meanX)*(p.y-meanY),0)/denominator : 0;
+    const intercept=meanY-slope*meanX;
+    const projected=Array.from({length:7},(_,i)=>Math.max(0,intercept+slope*(n+i)));
+    return { next_7_days: Math.round(projected.reduce((s,v)=>s+v,0)*10)/10,
+      daily_average: Math.round((projected.reduce((s,v)=>s+v,0)/7)*10)/10,
+      direction: slope > 0.05 ? "up" : slope < -0.05 ? "down" : "stable",
+      note:"Linear trend estimate from the latest 28 daily observations; not a guarantee." };
+  };
+  const anomalies=[];
+  for (const key of ["registrations","videos","interactions"]) {
+    const baseline=points.slice(0,28).map(p=>p[key]);
+    const avg=baseline.reduce((s,v)=>s+v,0)/Math.max(baseline.length,1);
+    const variance=baseline.reduce((s,v)=>s+(v-avg)**2,0)/Math.max(baseline.length,1);
+    const sd=Math.sqrt(variance);
+    for (const p of points.slice(28)) {
+      const value=p[key];
+      if (baseline.length>=14 && (value > avg+2*Math.max(sd,1) || value < avg-2*Math.max(sd,1))) {
+        anomalies.push({date:p.date,metric:key,value,baseline_average:Math.round(avg*10)/10,
+          signal:value>avg?"unusually_high":"unusually_low"});
+      }
+    }
+  }
+  const inactive=inactivity.rows[0]||{};
+  const revenueForecast=[];
+  if (financeAllowed) {
+    const currencies=[...new Set(revenueDaily.rows.map(r=>r.currency))];
+    for (const currency of currencies) {
+      const values=revenueDaily.rows.filter(r=>r.currency===currency);
+      const sum=values.reduce((s,r)=>s+Number(r.revenue),0);
+      const avg=sum/28;
+      revenueForecast.push({currency,observed_28_day_total:Math.round(sum*100)/100,
+        simple_7_day_run_rate:Math.round(avg*7*100)/100,
+        note:"Run-rate estimate from the previous 28 days of successful receipts; shown separately by currency."});
+    }
+  }
+  res.set("Cache-Control","no-store");
+  return res.json({
+    range:days,generatedAt:new Date().toISOString(),
+    forecasts:{registrations:forecast("registrations"),videos:forecast("videos"),
+      interactions:forecast("interactions"),revenue:financeAllowed?revenueForecast:null},
+    churn:{inactive_14_days:Number(inactive.inactive_14_days||0),
+      inactive_30_days:Number(inactive.inactive_30_days||0),
+      too_new_to_assess:Number(inactive.too_new_to_assess||0),
+      active_accounts_assessed:Number(inactive.registered_users||0),
+      note:"Inactivity risk proxy based on the latest recorded session, video, like, comment or sent message. It is not a trained churn model."},
+    anomalies,
+    daily:points.slice(-days),
+    definitions:{forecast:"Simple linear trend and recent run-rate estimates; no machine-learning model is implied.",
+      anomaly:"Daily values outside two standard deviations of the preceding 28-day baseline; low-volume metrics can be noisy."}
+  });
+}));
+
 module.exports = router;
