@@ -17,7 +17,7 @@ let savedVideoIds = new Set();
       const cached = await getOfflineVideoFile(String(video.id));
       if (cached) return;
 
-      const response = await fetch(video.video_url, {
+      const response = await fetch(window.GalaxyMedia?.videoUrl?.(video.video_url) || video.video_url, {
         mode: "cors",
         credentials: "omit"
       });
@@ -61,8 +61,6 @@ let savedVideoIds = new Set();
     heart: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
     comment: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
     bookmark: '<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>',
-    soundOff: '<path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/>',
-    soundOn: '<path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.4 18.4a9 9 0 0 0 0-12.7"/>',
     more: '<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>',
     download: '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',
     share: '<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/>'
@@ -85,7 +83,6 @@ let savedVideoIds = new Set();
         <button class="video-action galaxy-bookmark-btn" type="button" data-video-bookmark="${escape(video.id)}" aria-label="${savedVideoIds.has(String(video.id)) ? "Remove saved video" : "Save video"}" aria-pressed="${savedVideoIds.has(String(video.id))}"><span class="video-action-icon bookmark-icon">${icon("bookmark")}</span><span class="video-action-count">Save</span></button>
         <button class="video-action galaxy-share-action" type="button" data-feed-share aria-label="Share video"><span class="video-action-icon">${icon("share")}</span><span class="video-action-count">Share</span></button>
         <button class="video-action galaxy-more-action" type="button" data-feed-more aria-label="More options" aria-haspopup="menu" aria-expanded="false" aria-controls="galaxyVideoMenu"><span class="video-action-icon">${icon("more")}</span></button>
-        <button class="video-action galaxy-mute-action" type="button" data-feed-mute aria-label="Mute video" aria-pressed="true"><span class="video-action-icon">${icon("soundOn")}</span></button>
       </div></section>`;
   }
 
@@ -351,13 +348,6 @@ function bindCards(feed) {
     // Do not add another video click handler here.
     // The horizontal controller already handles play/pause.
 
-    // One sound setting for the whole feed, like TikTok.
-    card.querySelector("[data-feed-mute]")
-      ?.addEventListener("click", () => {
-        if (window.galaxyFeedSound) window.galaxyFeedSound.toggle(video);
-        else video.muted = !video.muted;
-      });
-
     card.querySelector("[data-feed-share]")
       ?.addEventListener("click", () => shareCardVideo(card));
 
@@ -456,13 +446,18 @@ async function loadFeed(resetScroll = false) {
       // Save the list for offline use without holding up the feed.
       saveOfflineVideos(mode, videos).catch(() => {});
 
-      // Cache up to 3 videos for offline use once the first clip has had time
-      // to buffer, so the download never competes with what's on screen.
+      // Cache up to 3 videos for offline use once the clip on screen
+      // and the next one have buffered.
       // Skipped on data saver and slow connections.
       const connection = navigator.connection || {};
       if (!connection.saveData && !/(^|-)2g$|^3g$/.test(connection.effectiveType || "")) {
         setTimeout(async () => {
           for (const video of videos.slice(0, 3)) {
+            // Never compete with the clips being watched.
+            while (window.galaxyFeedCanDownload && !window.galaxyFeedCanDownload()) {
+              await new Promise((resolve) => setTimeout(resolve, 3000));
+            }
+            if (requestId !== feedRequest) return;
             await cacheOfflineVideo(video);
           }
         }, 8000);

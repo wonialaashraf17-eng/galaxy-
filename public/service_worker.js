@@ -1,4 +1,4 @@
-const CACHE_NAME = "galaxy-v37";
+const CACHE_NAME = "galaxy-v38";
 const RUNTIME_CACHE = "galaxy-runtime-v1";
 const MAX_RUNTIME_ENTRIES = 60;
 const OFFLINE_URL = "/offline.html";
@@ -38,7 +38,7 @@ const APP_FILES = [
   "/presence.css?v=1",
   "/galaxy-chat-space-sm.webp",
   "/responsive.css?v=2",
-  "/watch-later.css?v=3",
+  "/watch-later.css?v=4",
   "/pwa.css?v=1",
   "/video-buttons.css?v=2",
   "/discover.css?v=3",
@@ -49,20 +49,20 @@ const APP_FILES = [
   "/scroll-performance.css?v=2",
   "/social-feed.css?v=2",
   "/social-feed-media.css?v=2",
-  "/galaxy-polish.css?v=1",
+  "/galaxy-polish.css?v=2",
 
   // Application scripts
   "/socket.io/socket.io.js",
-  "/app.js?v=7",
+  "/app.js?v=8",
   "/drawer.js?v=4",
   "/chat-stability.js?v=9",
   "/chat-features.js?v=2",
   "/chat-voice-notes.js?v=1",
   "/chat-calls.js?v=1",
   "/galaxy-settings.js?v=3",
-  "/media-delivery.js?v=1",
-  "/video-personalization.js?v=10",
-  "/videos.js?v=9",
+  "/media-delivery.js?v=4",
+  "/video-personalization.js?v=12",
+  "/videos.js?v=12",
   "/community.js?v=6",
   "/social-feed.js?v=5",
   "/social-stories.js?v=1",
@@ -72,7 +72,8 @@ const APP_FILES = [
   "/notifications.js?v=5",
   "/watch-later.js?v=3",
   "/presence.js?v=1",
-  "/pwa.js?v=4"
+  "/galaxy-nav.js?v=1",
+  "/pwa.js?v=5"
 ];
 
 function isCacheableResponse(response) {

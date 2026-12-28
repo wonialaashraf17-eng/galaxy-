@@ -8,13 +8,12 @@
     const saveData = Boolean(window.GalaxyDataSaver?.isOn?.() || connection?.saveData);
     const type = String(connection?.effectiveType || "").toLowerCase();
     const downlink = Number(connection?.downlink || 0);
-    if (saveData || /(^|-)2g$/.test(type) || (downlink > 0 && downlink < 1.2)) {
+    if (saveData || /(^|-)2g$/.test(type) || (downlink > 0 && downlink < 2)) {
       return { key: "low", transformation: "q_auto:eco,w_480,f_auto" };
     }
-    if (/^3g$/.test(type) || (downlink > 0 && downlink < 4)) {
-      return { key: "balanced", transformation: "q_auto:good,w_720,f_auto" };
-    }
-    return { key: "high", transformation: "q_auto:best,w_1080,f_auto" };
+    // Clips are uploaded at 720px wide or less. Asking for more only enlarges them:
+    // the file doubles in size and playback has to stop and wait for it.
+    return { key: "standard", transformation: "q_auto:good,w_720,f_auto" };
   }
 
   function cloudinaryUrl(value, resource, transformation) {

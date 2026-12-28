@@ -16,22 +16,17 @@
     return;
   }
 
-  const SOUND_KEY = "galaxy_feed_sound";
+  // New key: the mute button is gone, so an old "muted" choice must not leave the feed silent.
+  const SOUND_KEY = "galaxy_feed_sound_v2";
   let soundOn = localStorage.getItem(SOUND_KEY) !== "off";
-  let hasInteracted = Boolean(navigator.userActivation?.hasBeenActive);
   let currentFeed = null;
   let activeVideo = null;
   let activeMutationObserver = null;
   let activeVisibilityObserver = null;
 
-  const ICON_ON = '<path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.4 18.4a9 9 0 0 0 0-12.7"/>';
-  const ICON_OFF = '<path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/>';
-  const svg = (paths) => `<svg class="galaxy-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`;
-
-
   // ---------- Smooth, fast swiping ----------
-  // Only the clips around the one on screen load. The current and next clip
-  // buffer fully, neighbours fetch just their first frame, and clips far away
+  // Only the clips around the one on screen load. The current clip
+  // buffers first, then the next one, neighbours fetch just their first frame, and clips far away
   // are released so the phone keeps memory and network for what's next.
   const KEEP_RANGE = 2;     // Keep nearby decoders warm without loading distant clips.
   function feedCards() {
@@ -70,6 +65,11 @@
   settings?.on((key) => {
     if (key === "autoAdvance") applyLoop();
     if (key === "dataSaver" && currentFeed) {
+      // The clip on screen keeps playing; the others load again at the new quality.
+      feedCards().forEach((card) => {
+        const video = card.querySelector("video");
+        if (video && video !== activeVideo) delete video.dataset.galaxyPlayUrl;
+      });
       updateLoadWindow(activeVideo?.closest("[data-personalized-video], .video-card") || feedCards()[0]);
     }
     if (key === "feedDirection" && currentFeed) {
@@ -83,6 +83,38 @@
     const m = String(url || "").match(/^(https:\/\/res\.cloudinary\.com\/[^/]+\/video\/upload\/)(.+)\.[a-z0-9]+(\?.*)?$/i);
     return m ? `${m[1]}so_0,w_720,c_limit,q_auto/${m[2]}.jpg` : "";
   }
+  // Seconds of video ready to play after the current position (Infinity = to the end).
+  function secondsReady(video) {
+    const { buffered, currentTime, duration } = video;
+    for (let i = 0; i < buffered.length; i += 1) {
+      if (buffered.start(i) <= currentTime + 0.3 && buffered.end(i) >= currentTime) {
+        return buffered.end(i) >= duration - 0.5 ? Infinity : buffered.end(i) - currentTime;
+      }
+    }
+    return 0;
+  }
+  const hasEnough = (video) => Boolean(video) && secondsReady(video) >= 8;
+
+  function nextVideo() {
+    const cards = feedCards();
+    const index = cards.indexOf(activeVideo?.closest("[data-personalized-video], .video-card"));
+    return index >= 0 ? cards[index + 1]?.querySelector("video") : null;
+  }
+
+  // Once the clip on screen is safely ahead, get the next one ready so swiping is instant.
+  function loadAhead() {
+    if (!activeVideo || window.GalaxyDataSaver?.isOn?.() || !hasEnough(activeVideo)) return;
+    const next = nextVideo();
+    if (next?.getAttribute("src") && next.preload !== "auto") next.preload = "auto";
+  }
+
+  // Background downloads (offline copies) wait until this is true.
+  window.galaxyFeedCanDownload = () => {
+    if (!activeVideo?.isConnected) return true;
+    const next = nextVideo();
+    return hasEnough(activeVideo) && (!next || hasEnough(next));
+  };
+
   function updateLoadWindow(activeCard) {
     const cards = feedCards();
     const active = Math.max(0, cards.indexOf(activeCard));
@@ -91,57 +123,35 @@
       const video = card.querySelector("video");
       if (!video) return;
       const distance = index - active;
-      const near = Math.abs(distance) <= KEEP_RANGE;
-      const rawSource = video.getAttribute("src") || video.dataset.galaxySrc || "";
+      const rawSource = video.getAttribute("src") || "";
       if (!video.dataset.galaxySrc && rawSource) video.dataset.galaxySrc = rawSource;
-      const desiredSrc = video.dataset.galaxySrc
-        ? (window.GalaxyMedia?.videoUrl?.(video.dataset.galaxySrc) || window.GalaxyDataSaver?.transformVideoUrl?.(video.dataset.galaxySrc) || video.dataset.galaxySrc)
-        : "";
+      const source = video.dataset.galaxySrc;
 
-      if (near) {
-        if (desiredSrc && video.getAttribute("src") !== desiredSrc) {
-          const wasPlaying = !video.paused && video === activeVideo;
-          const resumeAt = Number.isFinite(video.currentTime) ? video.currentTime : 0;
-          video.src = desiredSrc;
-          video.load();
-          if (video === activeVideo) {
-            const restore = () => {
-              video.removeEventListener("loadedmetadata", restore);
-              if (resumeAt > 0 && Number.isFinite(video.duration)) {
-                try { video.currentTime = Math.min(resumeAt, Math.max(0, video.duration - 0.25)); } catch {}
-              }
-              if (wasPlaying && video.dataset.userPaused !== "true" && !document.hidden) playVideo(video);
-            };
-            video.addEventListener("loadedmetadata", restore, { once: true });
+      if (Math.abs(distance) <= KEEP_RANGE) {
+        // Quality is chosen once per clip. Changing the file of a loaded clip
+        // (for example when the signal changes) would stop it mid-play.
+        if (source && (!video.dataset.galaxyPlayUrl || !rawSource)) {
+          const url = window.GalaxyMedia?.videoUrl?.(source) || source;
+          video.dataset.galaxyPlayUrl = url;
+          if (rawSource !== url) {
+            video.src = url;
+            video.load();
           }
         }
         if (!video.poster && video.dataset.galaxyPoster) video.poster = video.dataset.galaxyPoster;
-        // Give the active clip priority. The next clip only gets metadata so
-        // it cannot compete with the current video for mobile bandwidth.
+        // The clip on screen gets the connection first; loadAhead() then upgrades the next one.
         video.preload = distance === 0 && !saveData ? "auto"
           : Math.abs(distance) <= 1 ? "metadata" : "none";
-      } else if (video.getAttribute("src") && video !== activeVideo) {
+      } else if (rawSource && video !== activeVideo) {
         // Far away: free the decoder and stop any download.
         video.pause();
         video.removeAttribute("src");
+        delete video.dataset.galaxyPlayUrl;
         video.preload = "none";
         try { video.load(); } catch { /* ignore */ }
       }
     });
-  }
-
-  // Show what the user actually hears on every mute button.
-  function refreshMuteButtons() {
-    if (!currentFeed) return;
-    const audible = soundOn && activeVideo && !activeVideo.muted;
-    const heard = soundOn && (audible || !activeVideo);
-    currentFeed.querySelectorAll("[data-feed-mute]").forEach((button) => {
-      const iconHolder = button.querySelector(".video-action-icon");
-      if (iconHolder) iconHolder.innerHTML = svg(heard ? ICON_ON : ICON_OFF);
-      button.setAttribute("aria-pressed", String(!heard));
-      button.setAttribute("aria-label", heard ? "Mute video" : "Unmute video");
-      button.classList.toggle("is-muted", !heard);
-    });
+    loadAhead();
   }
 
   async function playVideo(video) {
@@ -156,9 +166,34 @@
       if (!video.muted && error?.name === "NotAllowedError") {
         video.muted = true;
         await video.play().catch(() => {});
+      } else if (error?.name === "AbortError") {
+        // Loading interrupted the start: play as soon as the clip is ready.
+        video.addEventListener("canplay", () => playVideo(video), { once: true });
       }
     }
-    refreshMuteButtons();
+  }
+
+  // A clip whose file was deleted can never play, so take it out of the feed
+  // instead of leaving a black screen. Anything else gets another try.
+  async function isGone(source) {
+    if (!/^https:/i.test(source)) return false;
+    try {
+      const { status } = await fetch(source, { method: "HEAD", credentials: "omit" });
+      return status === 404 || status === 410;
+    } catch { return false; }
+  }
+  async function onVideoError(video) {
+    const source = video.dataset.galaxySrc;
+    if (!source || !video.getAttribute("src") || !navigator.onLine) return;
+    if (!(await isGone(source))) return recoverVideo(video);
+    const card = video.closest("[data-personalized-video], .video-card");
+    const cards = feedCards();
+    const activeCard = activeVideo?.closest("[data-personalized-video], .video-card");
+    // Removing a clip before the current one would shift the feed under the viewer.
+    if (!card?.isConnected || cards.length < 2 || (activeCard && cards.indexOf(card) < cards.indexOf(activeCard))) return;
+    if (video === activeVideo) activeVideo = null;
+    card.remove();
+    updateLoadWindow(activeVideo ? activeCard : feedCards()[0]);
   }
 
   // Recover from a genuine media error without creating an endless reload loop.
@@ -172,7 +207,9 @@
       const source = video.dataset.galaxySrc || video.getAttribute("src");
       if (!source) return;
       const currentTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
-      const nextSource = window.GalaxyMedia?.videoUrl?.(source) || source;
+      // First retry the same file, then the original upload.
+      const nextSource = attempts === 0 ? (video.dataset.galaxyPlayUrl || source) : source;
+      video.dataset.galaxyPlayUrl = nextSource;
       video.src = nextSource;
       video.load();
       const resume = () => {
@@ -209,19 +246,17 @@
     // have their src removed to save memory; playing first can therefore fail.
     // Assigning a transformed Cloudinary URL after play() can also interrupt
     // the active clip and cause an unnecessary pause/reload.
+    if (video.error) video.removeAttribute("src"); // failed while waiting its turn: load it afresh
     updateLoadWindow(video.closest("[data-personalized-video], .video-card"));
     playVideo(video);
     rememberSeen(video.closest("[data-personalized-video]")?.dataset.personalizedVideo);
   }
 
-  function toggleSound(video) {
-    const heard = soundOn && (!activeVideo || !activeVideo.muted);
-    soundOn = !heard;
+  // Settings → Play with sound.
+  function toggleSound() {
+    soundOn = !soundOn;
     localStorage.setItem(SOUND_KEY, soundOn ? "on" : "off");
-    const target = video && video === activeVideo ? video : activeVideo;
-    currentFeed?.querySelectorAll("video").forEach((item) => { item.muted = !soundOn; });
-    if (target && soundOn && target.paused && target.dataset.userPaused !== "true") target.play().catch(() => {});
-    refreshMuteButtons();
+    if (activeVideo) activeVideo.muted = !soundOn;
   }
 
   window.galaxyFeedSound = {
@@ -229,25 +264,19 @@
     toggle: toggleSound
   };
 
-  // The first tap/key press unlocks sound for the video that's playing.
+  // Browsers start a video silently until the page is tapped. A tap or key press
+  // turns its sound on. Swipes don't count: unmuting on a swipe makes phones pause it.
   let unlockedAt = 0;
   function unlockSound() {
-    if (hasInteracted) return;
-    hasInteracted = true;
-    if (soundOn && activeVideo && activeVideo.muted && document.body.contains(activeVideo)) {
-      unlockedAt = Date.now();
-      activeVideo.muted = false;
-      activeVideo.volume = 1;
-      if (activeVideo.paused && activeVideo.dataset.userPaused !== "true") activeVideo.play().catch(() => {});
-      refreshMuteButtons();
-    }
+    const video = activeVideo;
+    if (!soundOn || !video?.muted || !video.isConnected) return;
+    unlockedAt = Date.now();
+    video.muted = false;
+    video.volume = 1;
+    if (video.paused) playVideo(video);
   }
-  ["pointerup", "touchend", "keydown", "click"].forEach((type) =>
-    window.addEventListener(type, (event) => {
-      // A tap on the mute button itself is handled by the button.
-      if (event.target?.closest?.("[data-feed-mute]")) { hasInteracted = true; return; }
-      unlockSound();
-    }, { capture: true, passive: true })
+  ["click", "keydown"].forEach((type) =>
+    window.addEventListener(type, unlockSound, { capture: true, passive: true })
   );
 
   window.showVideoFeed = async function (...args) {
@@ -306,7 +335,9 @@
           video.playsInline = true;
           video.loop = !autoAdvanceOn();
           video.addEventListener("ended", onVideoEnded);
-          video.addEventListener("error", () => recoverVideo(video));
+          video.addEventListener("error", () => onVideoError(video));
+          ["progress", "canplaythrough"].forEach((type) =>
+            video.addEventListener(type, () => { if (video === activeVideo) loadAhead(); }));
           video.addEventListener("playing", () => { video.dataset.galaxyRetryCount = "0"; });
           video.disablePictureInPicture = true;
           video.setAttribute("controlslist", "nodownload nofullscreen noremoteplayback");
@@ -330,7 +361,6 @@
 
         activeVisibilityObserver.observe(card);
       });
-      refreshMuteButtons();
       if (activeVideo) updateLoadWindow(activeVideo.closest("[data-personalized-video], .video-card"));
     }
 
@@ -340,12 +370,6 @@
     activeMutationObserver = new MutationObserver(enhanceCards);
     activeMutationObserver.observe(feed, { childList: true, subtree: false });
   };
-
-  // Re-evaluate quality when the network changes. The active clip resumes
-  // at its previous position after the new rendition is ready.
-  window.GalaxyMedia?.onConnectionChange?.(() => {
-    if (activeVideo) updateLoadWindow(activeVideo.closest("[data-personalized-video], .video-card"));
-  });
 
   // Retry a paused active clip after connectivity returns.
   window.addEventListener("online", () => {

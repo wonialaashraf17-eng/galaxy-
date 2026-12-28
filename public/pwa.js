@@ -10,7 +10,8 @@
     chats: "chatBtn",
     videos: "exploreBtn",
     profile: "profileBtn",
-    discover: "discoverBtn"
+    discover: "discoverBtn",
+    community: "communityBtn"
   };
 
   const isStandalone = () =>
@@ -157,8 +158,12 @@
           if (document.visibilityState === "visible") registration.update().catch(() => {});
         });
 
+        // The very first visit also fires this event. Nothing was replaced then,
+        // so reloading would only interrupt the video being watched.
+        let replacing = Boolean(navigator.serviceWorker.controller);
         let reloading = false;
         navigator.serviceWorker.addEventListener("controllerchange", () => {
+          if (!replacing) { replacing = true; return; }
           if (reloading) return;
           reloading = true;
           window.location.reload();

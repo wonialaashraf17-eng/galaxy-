@@ -527,15 +527,6 @@ function showVideoFeed() {
 
     const controls = document.createElement("div");
     controls.className = "video-controls";
-    const muteButton = document.createElement("button");
-    muteButton.className = "video-action";
-    muteButton.type = "button";
-    muteButton.textContent = "♫";
-    muteButton.setAttribute("aria-label", "Toggle video sound");
-    muteButton.addEventListener("click", () => {
-      video.muted = !video.muted;
-      muteButton.textContent = video.muted ? "♫" : "♪";
-    });
     const likeButton = document.createElement("button");
     likeButton.className = "video-action";
     likeButton.type = "button";
@@ -545,7 +536,7 @@ function showVideoFeed() {
       const liked = likeButton.classList.toggle("liked");
       likeButton.textContent = liked ? "♥" : "♡";
     });
-    controls.append(muteButton, likeButton);
+    controls.append(likeButton);
     card.append(video, label, meta, controls);
     feed.insertBefore(card, feed.firstChild);
     card.scrollIntoView({ behavior: "smooth", block: "start" });

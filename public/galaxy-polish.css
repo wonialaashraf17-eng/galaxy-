@@ -53,16 +53,36 @@
 }
 .welcome:has(#accountForm) > p:last-child button { margin: 0; }
 
-/* ---------- Phones: main buttons in a bar along the bottom ---------- */
-@media (max-width: 700px) {
-  body.video-mode { --galaxy-bar: calc(58px + env(safe-area-inset-bottom)); }
+/* ---------- Video: no dark fades over the picture ---------- */
+body.video-mode .topbar { background: none; }
+body.video-mode #videoFeed .video-card::before,
+body.video-mode #videoFeed .video-card::after { content: none !important; display: none !important; }
+/* A thin outline keeps white icons and names readable on bright videos. */
+body.video-mode #videoFeed .video-action .galaxy-icon { filter: drop-shadow(0 0 1px rgba(0, 0, 0, .8)); }
+body.video-mode #videoFeed .video-meta,
+body.video-mode #videoFeed .video-action-count,
+body.video-mode .galaxy-video-navigation button:not([aria-selected="true"]) { color: #fff; text-shadow: 0 0 2px rgba(0, 0, 0, .9); }
+body.video-mode .galaxy-video-navigation button[aria-selected="true"],
+body.video-mode #videoFeed .video-creator-avatar { box-shadow: none; }
 
-  body.video-mode .galaxy-home-nav {
+/* ---------- Phones: main buttons in a bar along the bottom of every screen ---------- */
+@media (min-width: 701px) {
+  #exploreBtn { display: none !important; } /* computers show this row on the video screen only */
+}
+@media (max-width: 700px) {
+  body { --galaxy-bar: calc(58px + env(safe-area-inset-bottom)); }
+  body.galaxy-typing { --galaxy-bar: 0px; } /* the keyboard is covering the bottom of the screen */
+  body.galaxy-typing header.topbar .galaxy-home-nav { display: none; }
+
+  header.topbar .galaxy-home-nav {
     position: fixed;
     inset: auto 0 0;
+    z-index: 995; /* above Settings, below pop-ups */
     display: flex;
     gap: 0;
+    width: auto;
     height: var(--galaxy-bar);
+    margin: 0;
     padding: 0 4px env(safe-area-inset-bottom);
     overflow: visible;
     border-top: 1px solid rgba(255, 255, 255, .1);
@@ -70,23 +90,49 @@
     mask-image: none;
     -webkit-mask-image: none;
   }
-  body.video-mode .galaxy-home-pill {
+  header.topbar .galaxy-home-pill {
+    display: flex;
     flex: 1 1 0;
     flex-direction: column;
+    align-items: center;
     justify-content: center;
     gap: 3px;
+    width: auto;
+    min-width: 0;
     height: 100%;
     min-height: 0;
+    margin: 0;
     padding: 0 2px;
     border: 0;
     border-radius: 0;
     background: none;
     box-shadow: none;
+    color: #fff;
     font-size: 12px;
     font-weight: 600;
+    white-space: nowrap;
   }
-  body.video-mode .galaxy-home-pill:hover { background: none; }
-  body.video-mode .galaxy-home-pill span[aria-hidden="true"] { display: block; font-size: 18px; line-height: 1; }
+  header.topbar .galaxy-home-pill[hidden] { display: none; }
+  header.topbar .galaxy-home-pill:hover { background: none; transform: none; }
+  header.topbar .galaxy-home-pill:focus-visible { outline-offset: -3px; }
+  header.topbar .galaxy-home-pill span[aria-hidden="true"] { display: block; color: #d6b8ff; font-size: 18px; line-height: 1; }
+  header.topbar .galaxy-home-pill[aria-current="page"],
+  header.topbar .galaxy-home-pill[aria-current="page"] span[aria-hidden="true"] { color: #c08bff; }
+
+  /* Other screens: the bar floats over the page, and the page ends above it. */
+  body:not(.video-mode) .topbar { z-index: auto; }
+  body:not(.video-mode):not(:has(.wa-chat-shell)) { padding-bottom: var(--galaxy-bar); }
+  .gs-page .gs-scroll { padding-bottom: calc(var(--galaxy-bar) + 24px); }
+  body .gp-toast, body .gd-toast { bottom: calc(var(--galaxy-bar) + 16px); }
+  body:not(.video-mode) .galaxy-pwa-toasts { bottom: calc(var(--galaxy-bar) + 12px); }
+
+  /* Chats fill the screen and hide the top row, so keep only the bar from it. */
+  body:has(.wa-chat-shell) .topbar { display: contents !important; }
+  body:has(.wa-chat-shell) .topbar > :not(.galaxy-home-nav) { display: none !important; }
+  html body:has(.wa-chat-shell) .welcome.welcome:has(.wa-chat-shell) {
+    inset: 0 0 auto !important;
+    height: calc(100dvh - var(--galaxy-bar)) !important;
+  }
 
   /* The video ends where the bar starts, so nothing is hidden behind it. */
   body.video-mode main.welcome.welcome:has(.video-feed) {
@@ -114,4 +160,8 @@
     left: max(74px, calc(50% - 28.125dvh + 74px)) !important;
     right: max(84px, calc(50% - 28.125dvh + 14px)) !important;
   }
+}
+
+@media (max-width: 375px) {
+  header.topbar .galaxy-home-pill { font-size: 11px; }
 }
