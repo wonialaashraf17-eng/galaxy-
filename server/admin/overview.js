@@ -37,15 +37,15 @@ function dailySeries(table, days, extra = "") {
   return db.query(
     `SELECT d::date AS date, COALESCE(c.n, 0)::int AS total
      FROM generate_series(CURRENT_DATE - ($1::int - 1), CURRENT_DATE, INTERVAL '1 day') d
-     LEFT JOIN (SELECT created_at::date AS day, COUNT(*) AS n FROM ${table}
-                WHERE created_at >= CURRENT_DATE - ($1::int - 1) ${extra} GROUP BY 1) c ON c.day = d::date
+     LEFT JOIN (SELECT created_at::date AS activity_date, COUNT(*) AS n FROM ${table}
+                WHERE created_at >= CURRENT_DATE - ($1::int - 1) ${extra} GROUP BY 1) c ON c.activity_date = d::date
      ORDER BY d`,
     [days]
   );
 }
 
 router.get("/overview", core.requirePermission("overview.read"), core.asyncRoute(async (req, res) => {
-  const days = RANGES.includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+  const days = RANGES.includes(Number(req.query.activity_dates)) ? Number(req.query.activity_dates) : 30;
   const period = `${days} days`;
   const admin = req.admin;
   const out = { range: days, generatedAt: new Date().toISOString(), definitions: {
@@ -242,7 +242,7 @@ router.get("/monitoring/errors", core.requirePermission("monitoring.read"), core
 
 // Analytics Centre: aggregate-only reporting with bounded date ranges.
 router.get("/analytics", core.requirePermission("analytics.read"), core.asyncRoute(async (req, res) => {
-  const days = [7, 30, 90, 365].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+  const days = [7, 30, 90, 365].includes(Number(req.query.activity_dates)) ? Number(req.query.activity_dates) : 30;
   const interval = `${days} days`;
   const [users, videos, likes, comments, messages, active, returning, registrations, engagement, dailyActive] = await Promise.all([
     db.query("SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE is_active)::int AS active FROM users"),
@@ -266,8 +266,8 @@ router.get("/analytics", core.requirePermission("analytics.read"), core.asyncRou
     ) activity JOIN users u ON u.id = activity.user_id WHERE u.created_at < NOW() - $1::interval`, [interval]),
     db.query(`SELECT d::date AS date, COALESCE(c.total, 0)::int AS total
       FROM generate_series(CURRENT_DATE - ($1::int - 1), CURRENT_DATE, INTERVAL '1 day') d
-      LEFT JOIN (SELECT created_at::date AS day, COUNT(*) AS total FROM users
-        WHERE created_at >= CURRENT_DATE - ($1::int - 1) GROUP BY 1) c ON c.day = d::date
+      LEFT JOIN (SELECT created_at::date AS activity_date, COUNT(*) AS total FROM users
+        WHERE created_at >= CURRENT_DATE - ($1::int - 1) GROUP BY 1) c ON c.activity_date = d::date
       ORDER BY d`, [days]),
     db.query(`SELECT d::date AS date,
         COALESCE(l.total, 0)::int AS likes,
@@ -275,20 +275,20 @@ router.get("/analytics", core.requirePermission("analytics.read"), core.asyncRou
         COALESCE(m.total, 0)::int AS messages,
         COALESCE(v.total, 0)::int AS videos
       FROM generate_series(CURRENT_DATE - ($1::int - 1), CURRENT_DATE, INTERVAL '1 day') d
-      LEFT JOIN (SELECT created_at::date day, COUNT(*) total FROM video_likes WHERE created_at >= CURRENT_DATE - ($1::int - 1) GROUP BY 1) l ON l.day = d::date
-      LEFT JOIN (SELECT created_at::date day, COUNT(*) total FROM video_comments WHERE created_at >= CURRENT_DATE - ($1::int - 1) GROUP BY 1) c ON c.day = d::date
-      LEFT JOIN (SELECT created_at::date day, COUNT(*) total FROM messages WHERE created_at >= CURRENT_DATE - ($1::int - 1) GROUP BY 1) m ON m.day = d::date
-      LEFT JOIN (SELECT created_at::date day, COUNT(*) total FROM videos WHERE created_at >= CURRENT_DATE - ($1::int - 1) AND moderation_status <> 'removed' GROUP BY 1) v ON v.day = d::date
+      LEFT JOIN (SELECT created_at::date AS activity_date, COUNT(*) total FROM video_likes WHERE created_at >= CURRENT_DATE - ($1::int - 1) GROUP BY 1) l ON l.activity_date = d::date
+      LEFT JOIN (SELECT created_at::date AS activity_date, COUNT(*) total FROM video_comments WHERE created_at >= CURRENT_DATE - ($1::int - 1) GROUP BY 1) c ON c.activity_date = d::date
+      LEFT JOIN (SELECT created_at::date AS activity_date, COUNT(*) total FROM messages WHERE created_at >= CURRENT_DATE - ($1::int - 1) GROUP BY 1) m ON m.activity_date = d::date
+      LEFT JOIN (SELECT created_at::date AS activity_date, COUNT(*) total FROM videos WHERE created_at >= CURRENT_DATE - ($1::int - 1) AND moderation_status <> 'removed' GROUP BY 1) v ON v.activity_date = d::date
       ORDER BY d`, [days]),
     db.query(`SELECT d::date AS date, COUNT(DISTINCT a.user_id)::int AS total
       FROM generate_series(CURRENT_DATE - ($1::int - 1), CURRENT_DATE, INTERVAL '1 day') d
       LEFT JOIN (
-        SELECT created_at::date AS day, user_id FROM sessions WHERE created_at >= CURRENT_DATE - ($1::int - 1)
+        SELECT created_at::date AS activity_date, user_id FROM sessions WHERE created_at >= CURRENT_DATE - ($1::int - 1)
         UNION ALL SELECT created_at::date, user_id FROM videos WHERE created_at >= CURRENT_DATE - ($1::int - 1)
         UNION ALL SELECT created_at::date, user_id FROM video_likes WHERE created_at >= CURRENT_DATE - ($1::int - 1)
         UNION ALL SELECT created_at::date, user_id FROM video_comments WHERE created_at >= CURRENT_DATE - ($1::int - 1)
         UNION ALL SELECT created_at::date, sender_id FROM messages WHERE created_at >= CURRENT_DATE - ($1::int - 1)
-      ) a ON a.day = d::date GROUP BY d ORDER BY d`, [days])
+      ) a ON a.activity_date = d::date GROUP BY d ORDER BY d`, [days])
   ]);
   const activeCount = Number(active.rows[0]?.total || 0);
   const returningCount = Number(returning.rows[0]?.total || 0);
