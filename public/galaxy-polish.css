@@ -165,3 +165,25 @@ body.video-mode #videoFeed .video-creator-avatar { box-shadow: none; }
 @media (max-width: 375px) {
   header.topbar .galaxy-home-pill { font-size: 11px; }
 }
+
+
+/* Keep the immersive video flush with the bottom navigation edge.
+   The navigation bar overlays the lower part of the full-height player. */
+@media (max-width: 899px) {
+  body.video-mode main.welcome.welcome:has(.video-feed) {
+    inset: 0 !important;
+    bottom: 0 !important;
+    height: 100dvh !important;
+    min-height: 100dvh !important;
+    max-height: 100dvh !important;
+  }
+  body.video-mode #videoFeed {
+    inset: 0 !important;
+    height: 100% !important;
+  }
+  body.video-mode #videoFeed .video-card,
+  body.video-mode #videoFeed .video-card video {
+    height: 100% !important;
+    min-height: 100% !important;
+  }
+}
