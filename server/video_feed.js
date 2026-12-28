@@ -65,6 +65,7 @@ router.get("/", async (req, res) => {
               u.id AS user_id,
               u.username,
               u.display_name,
+              u.avatar_url,
               COUNT(DISTINCT l.user_id)::int AS like_count,
               COUNT(DISTINCT c.id)::int AS comment_count,
               COALESCE(BOOL_OR(l.user_id = $1), FALSE) AS liked_by_me,
