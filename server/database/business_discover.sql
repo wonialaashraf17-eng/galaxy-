@@ -78,3 +78,21 @@ CREATE TABLE IF NOT EXISTS business_saves (
 );
 CREATE INDEX IF NOT EXISTS idx_business_saves_user ON business_saves(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_business_saves_business ON business_saves(business_id);
+
+-- Business status and verification badge, managed from the Control Center.
+-- Only an 'active' business appears on Discover, in search and in the feed.
+ALTER TABLE business_profiles ADD COLUMN IF NOT EXISTS is_verified BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE business_profiles ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ;
+ALTER TABLE business_profiles ADD COLUMN IF NOT EXISTS verified_by UUID;
+ALTER TABLE business_profiles ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'active';
+ALTER TABLE business_profiles ADD COLUMN IF NOT EXISTS status_reason VARCHAR(500);
+ALTER TABLE business_profiles ADD COLUMN IF NOT EXISTS status_changed_at TIMESTAMPTZ;
+ALTER TABLE business_profiles ADD COLUMN IF NOT EXISTS status_changed_by UUID;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'business_profiles_status_check') THEN
+    ALTER TABLE business_profiles ADD CONSTRAINT business_profiles_status_check
+      CHECK (status IN ('active', 'restricted', 'suspended'));
+  END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS idx_business_profiles_status ON business_profiles(status, updated_at DESC);

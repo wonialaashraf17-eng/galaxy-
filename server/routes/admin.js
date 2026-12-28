@@ -19,6 +19,7 @@ router.use(require("../admin/overview"));
 router.use(require("../admin/users"));
 router.use(require("../admin/videos"));
 router.use(require("../admin/moderation"));
+router.use(require("../admin/businesses"));
 router.use(require("../admin/administrators"));
 router.use(require("../admin/security"));
 router.use(require("../admin/settings"));

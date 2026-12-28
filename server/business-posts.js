@@ -110,7 +110,7 @@ function distanceSql(lat, lng) {
 function postSelect(distance = "NULL::float") {
   return `SELECT p.id, p.caption, p.price, p.created_at, p.updated_at,
       b.user_id AS business_id, b.name, b.category, b.phone, b.whatsapp, b.website, b.address,
-      b.city, b.country, b.latitude, b.longitude, b.is_listed,
+      b.city, b.country, b.latitude, b.longitude, b.is_listed, b.is_verified,
       u.username, u.avatar_url,
       ${distance} AS distance_km,
       ${ACTIVE_BOOST} AS is_promoted,
@@ -127,7 +127,7 @@ function postSelect(distance = "NULL::float") {
     JOIN users u ON u.id = b.user_id`;
 }
 // Visible to the viewer: a listed, active business, or the viewer's own.
-const VISIBLE = "u.is_active = TRUE AND (b.is_listed = TRUE OR b.user_id = $1::uuid)";
+const VISIBLE = "u.is_active = TRUE AND ((b.is_listed = TRUE AND b.status = 'active') OR b.user_id = $1::uuid)";
 
 async function loadPost(id, viewerId) {
   if (!UUID_RE.test(String(id))) return null;
@@ -218,8 +218,9 @@ router.post("/", requireUser, controls.requireNotRestricted, (req, res, next) =>
   const files = req.files || [];
   const uploaded = [];
   try {
-    const owner = await pool.query("SELECT user_id, is_listed FROM business_profiles WHERE user_id = $1", [req.user.id]);
+    const owner = await pool.query("SELECT user_id, is_listed, status FROM business_profiles WHERE user_id = $1", [req.user.id]);
     if (!owner.rows[0]) throw bad("Set up your business on Discover before posting.", 403);
+    if (owner.rows[0].status === "suspended") throw bad("Your business is suspended, so it can't post right now.", 403);
     const body = req.body || {};
     const caption = para(body.caption, 2000);
     const price = line(body.price, 40);

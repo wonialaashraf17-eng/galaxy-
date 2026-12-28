@@ -156,6 +156,7 @@ function distanceSql(latParam, lngParam) {
 
 const BUSINESS_COLUMNS = `b.user_id AS id, b.name, b.category, b.description, b.phone, b.whatsapp, b.website,
   b.address, b.city, b.country, b.latitude, b.longitude, b.hours, b.is_listed, b.created_at, b.updated_at,
+  b.is_verified, b.status,
   u.username, u.display_name, u.avatar_url,
   COALESCE((SELECT ROUND(AVG(r.rating)::numeric, 1) FROM business_reviews r WHERE r.business_id = b.user_id), 0)::float AS rating,
   (SELECT COUNT(*) FROM business_reviews r WHERE r.business_id = b.user_id)::int AS review_count`;
@@ -200,7 +201,7 @@ router.get("/discover", optionalUser, async (req, res) => {
 
     const params = [req.user?.id || null];
     const add = (v) => { params.push(v); return `$${params.length}`; };
-    const where = ["b.is_listed = TRUE", "u.is_active = TRUE"];
+    const where = ["b.is_listed = TRUE", "b.status = 'active'", "u.is_active = TRUE"];
     if (category) where.push(`b.category = ${add(category)}`);
     if (q) { const p = add(`%${q}%`); where.push(`(b.name ILIKE ${p} OR b.description ILIKE ${p} OR b.city ILIKE ${p} OR u.username ILIKE ${p})`); }
     let distance = "NULL::float";
@@ -258,7 +259,7 @@ router.get("/u/:username", optionalUser, async (req, res) => {
   try {
     const business = await loadBusiness(req.params.username, req.user?.id);
     const own = Boolean(business && req.user && String(req.user.id) === String(business.id));
-    if (!business || (!business.is_listed && !own)) return res.status(404).json({ error: "This business is not on Discover." });
+    if (!business || ((!business.is_listed || business.status !== "active") && !own)) return res.status(404).json({ error: "This business is not on Discover." });
     if (!own && req.query.track !== "0") await recordEvent(business.id, req.user?.id, "view", 30).catch((e) => console.error("Record business view failed:", e.message));
     res.json({ business: { ...business, is_own: own, is_promoted: Boolean(business.boost_id) } });
   } catch (error) { sendError(res, error, "Could not load this business"); }
@@ -269,7 +270,7 @@ router.post("/u/:username/events", optionalUser, async (req, res) => {
     const type = String(req.body?.type || "");
     if (!CONTACT_EVENTS.includes(type)) return res.status(400).json({ error: "Unknown action." });
     const result = await pool.query(
-      "SELECT b.user_id FROM business_profiles b JOIN users u ON u.id = b.user_id WHERE LOWER(u.username) = LOWER($1) AND b.is_listed",
+      "SELECT b.user_id FROM business_profiles b JOIN users u ON u.id = b.user_id WHERE LOWER(u.username) = LOWER($1) AND b.is_listed AND b.status = 'active'",
       [req.params.username]
     );
     if (!result.rows[0]) return res.status(404).json({ error: "This business is not on Discover." });
@@ -281,7 +282,7 @@ router.post("/u/:username/events", optionalUser, async (req, res) => {
 // ---------- Reviews ----------
 async function businessIdFor(username) {
   const r = await pool.query(
-    "SELECT b.user_id, b.is_listed FROM business_profiles b JOIN users u ON u.id = b.user_id WHERE LOWER(u.username) = LOWER($1) AND u.is_active",
+    "SELECT b.user_id, b.is_listed, b.status FROM business_profiles b JOIN users u ON u.id = b.user_id WHERE LOWER(u.username) = LOWER($1) AND u.is_active",
     [username]
   );
   return r.rows[0] || null;
@@ -316,7 +317,7 @@ router.get("/u/:username/reviews", async (req, res) => {
 router.post("/u/:username/reviews", requireUser, async (req, res) => {
   try {
     const b = await businessIdFor(req.params.username);
-    if (!b || !b.is_listed) return res.status(404).json({ error: "This business is not on Discover." });
+    if (!b || !b.is_listed || b.status !== "active") return res.status(404).json({ error: "This business is not on Discover." });
     if (String(b.user_id) === String(req.user.id)) return res.status(400).json({ error: "You can't review your own business." });
     const rating = Number(req.body?.rating);
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) return res.status(400).json({ error: "Choose 1 to 5 stars." });
@@ -357,7 +358,7 @@ router.get("/saved", requireUser, async (req, res) => {
        FROM business_saves s
        JOIN business_profiles b ON b.user_id = s.business_id
        JOIN users u ON u.id = b.user_id
-       WHERE s.user_id = $1 AND b.is_listed = TRUE AND u.is_active = TRUE
+       WHERE s.user_id = $1 AND b.is_listed = TRUE AND b.status = 'active' AND u.is_active = TRUE
        ORDER BY s.created_at DESC LIMIT ${limit} OFFSET ${offset}`,
       params
     );
@@ -372,7 +373,7 @@ router.get("/saved/count", requireUser, async (req, res) => {
   try {
     const r = await pool.query(
       `SELECT COUNT(*)::int AS n FROM business_saves s JOIN business_profiles b ON b.user_id = s.business_id
-       JOIN users u ON u.id = b.user_id WHERE s.user_id = $1 AND b.is_listed AND u.is_active`,
+       JOIN users u ON u.id = b.user_id WHERE s.user_id = $1 AND b.is_listed AND b.status = 'active' AND u.is_active`,
       [req.user.id]
     );
     res.json({ count: r.rows[0].n });
@@ -382,7 +383,7 @@ router.get("/saved/count", requireUser, async (req, res) => {
 router.put("/u/:username/save", requireUser, async (req, res) => {
   try {
     const b = await businessIdFor(req.params.username);
-    if (!b || !b.is_listed) return res.status(404).json({ error: "This business is not on Discover." });
+    if (!b || !b.is_listed || b.status !== "active") return res.status(404).json({ error: "This business is not on Discover." });
     if (String(b.user_id) === String(req.user.id)) return res.status(400).json({ error: "You can't save your own business." });
     await pool.query(
       "INSERT INTO business_saves (user_id, business_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
@@ -411,6 +412,8 @@ router.get("/me", requireUser, async (req, res) => {
 router.put("/me", requireUser, async (req, res) => {
   try {
     const b = cleanBusiness(req.body || {});
+    const current = await pool.query("SELECT status FROM business_profiles WHERE user_id = $1", [req.user.id]);
+    if (current.rows[0]?.status === "suspended") return res.status(403).json({ error: "Your business is suspended, so it can't be edited. Contact Galaxy support." });
     await pool.query(
       `INSERT INTO business_profiles (user_id, name, category, description, phone, whatsapp, website, address, city, country, latitude, longitude, hours, is_listed)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
@@ -500,8 +503,9 @@ router.post("/me/boosts", requireUser, async (req, res) => {
     const planId = String(req.body?.plan || "");
     const plan = plans[planId];
     if (!plan) return res.status(400).json({ error: "Choose a boost length." });
-    const owner = await pool.query("SELECT name, is_listed FROM business_profiles WHERE user_id = $1", [req.user.id]);
+    const owner = await pool.query("SELECT name, is_listed, status FROM business_profiles WHERE user_id = $1", [req.user.id]);
     if (!owner.rows[0]) return res.status(400).json({ error: "List your business before boosting it." });
+    if (owner.rows[0].status !== "active") return res.status(403).json({ error: "Your business is restricted or suspended, so it can't be boosted right now." });
     if (!owner.rows[0].is_listed) return res.status(400).json({ error: "Turn on your Discover listing before boosting it." });
 
     let videoId = null;
@@ -580,4 +584,4 @@ async function applyBoostCheckout(client, session, status) {
   return true;
 }
 
-module.exports = { router, applyBoostCheckout, CATEGORIES, ready };
+module.exports = { router, applyBoostCheckout, CATEGORIES, ready, requireUser, findUser };
