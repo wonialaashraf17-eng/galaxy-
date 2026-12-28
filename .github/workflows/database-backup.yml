@@ -1,0 +1,70 @@
+name: Galaxy encrypted database backup
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: galaxy-database-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Create and verify encrypted PostgreSQL backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check required secrets
+        shell: bash
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          BACKUP_AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
+        run: |
+          set -euo pipefail
+          test -n "$DATABASE_URL" || { echo "::error::Add the DATABASE_URL repository secret."; exit 1; }
+          test -n "$BACKUP_AGE_RECIPIENT" || { echo "::error::Add BACKUP_AGE_RECIPIENT (an age public key) repository secret."; exit 1; }
+
+      - name: Install age
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes age postgresql-client
+
+      - name: Create PostgreSQL custom-format dump
+        shell: bash
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          mkdir -p backup
+          pg_dump "$DATABASE_URL" --format=custom --no-owner --no-acl --verbose --file=backup/galaxy.dump
+          test -s backup/galaxy.dump
+          pg_restore --list backup/galaxy.dump > backup/contents.txt
+          grep -q " TABLE " backup/contents.txt || {
+            echo "::error::Backup verification failed: no table entries were found."
+            exit 1
+          }
+          rm backup/contents.txt
+
+      - name: Encrypt backup
+        shell: bash
+        env:
+          BACKUP_AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
+        run: |
+          set -euo pipefail
+          stamp="$(date -u +'%Y%m%dT%H%M%SZ')"
+          age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" --output "backup/galaxy-${stamp}.dump.age" backup/galaxy.dump
+          rm -f backup/galaxy.dump
+          test -s backup/galaxy-${stamp}.dump.age
+          echo "BACKUP_FILE=backup/galaxy-${stamp}.dump.age" >> "$GITHUB_ENV"
+
+      - name: Upload encrypted backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: galaxy-database-backup-${{ github.run_id }}
+          path: ${{ env.BACKUP_FILE }}
+          if-no-files-found: error
+          retention-days: 30
