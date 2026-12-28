@@ -34,9 +34,9 @@ function grantProblem(admin, roleNames, roles) {
   return null;
 }
 
-async function loadAdminAccount(id) {
+async function loadAdminAccount(id, queryable = db) {
   if (!core.isUuid(id)) throw core.fail(400, "Invalid administrator ID.");
-  const result = await db.query(
+  const result = await queryable.query(
     `SELECT a.id, a.email, a.display_name, a.is_active, a.two_factor_enabled, a.created_at, a.last_login_at,
             a.suspended_at, a.suspended_reason,
             COALESCE(array_agg(DISTINCT r.name) FILTER (WHERE r.name IS NOT NULL), '{}') AS roles,
@@ -149,7 +149,7 @@ router.delete("/administrators/invitations/:id", core.requireAllowedOrigin, core
 }));
 
 router.put("/administrators/:id/roles", core.requireAllowedOrigin, core.requirePermission("admins.roles.manage"), core.asyncRoute(async (req, res) => {
-  const target = await loadAdminAccount(req.params.id);
+  const target = await loadAdminAccount(req.params.id, client);
   const wanted = [...new Set((Array.isArray(req.body?.roles) ? req.body.roles : []).map(String))];
   const { reason, error } = core.readReason(req.body);
   if (error) return res.status(400).json({ error });
