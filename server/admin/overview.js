@@ -603,6 +603,9 @@ router.get("/analytics/phase-five", core.requirePermission("analytics.read"), co
       ), videos AS (
         SELECT created_at::date AS day, COUNT(*)::int AS total FROM videos
         WHERE created_at >= CURRENT_DATE - INTERVAL '34 days' GROUP BY 1
+      ), creators AS (
+        SELECT created_at::date AS day, COUNT(DISTINCT user_id)::int AS total FROM videos
+        WHERE created_at >= CURRENT_DATE - INTERVAL '34 days' GROUP BY 1
       ), interactions AS (
         SELECT created_at::date AS day, COUNT(*)::int AS total FROM (
           SELECT created_at FROM video_likes WHERE created_at >= CURRENT_DATE - INTERVAL '34 days'
@@ -611,9 +614,11 @@ router.get("/analytics/phase-five", core.requirePermission("analytics.read"), co
         ) events GROUP BY 1
       )
       SELECT d.day, COALESCE(r.total,0)::int AS registrations,
-        COALESCE(v.total,0)::int AS videos, COALESCE(i.total,0)::int AS interactions
+        COALESCE(v.total,0)::int AS videos, COALESCE(c.total,0)::int AS creators,
+        COALESCE(i.total,0)::int AS interactions
       FROM dates d LEFT JOIN registrations r ON r.day=d.day
-      LEFT JOIN videos v ON v.day=d.day LEFT JOIN interactions i ON i.day=d.day
+      LEFT JOIN videos v ON v.day=d.day LEFT JOIN creators c ON c.day=d.day
+      LEFT JOIN interactions i ON i.day=d.day
       ORDER BY d.day`),
     db.query(`WITH activity AS (
         SELECT user_id, MAX(created_at) AS last_activity FROM (
@@ -647,7 +652,7 @@ router.get("/analytics/phase-five", core.requirePermission("analytics.read"), co
 
   const points = daily.rows.map(row => ({
     date: row.day, registrations: Number(row.registrations),
-    videos: Number(row.videos), interactions: Number(row.interactions)
+    videos: Number(row.videos), creators: Number(row.creators), interactions: Number(row.interactions)
   }));
   const forecast = (key) => {
     const values = points.slice(-28).map((p,i) => ({x:i,y:p[key]}));
@@ -692,7 +697,7 @@ router.get("/analytics/phase-five", core.requirePermission("analytics.read"), co
   res.set("Cache-Control","no-store");
   return res.json({
     range:days,generatedAt:new Date().toISOString(),
-    forecasts:{registrations:forecast("registrations"),videos:forecast("videos"),
+    forecasts:{registrations:forecast("registrations"),videos:forecast("videos"), creators:forecast("creators"),
       interactions:forecast("interactions"),revenue:financeAllowed?revenueForecast:null},
     churn:{inactive_14_days:Number(inactive.inactive_14_days||0),
       inactive_30_days:Number(inactive.inactive_30_days||0),
