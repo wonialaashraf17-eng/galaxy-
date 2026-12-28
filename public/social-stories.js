@@ -1,0 +1,22 @@
+(() => {
+  const original=window.showSocialFeed;
+  if(typeof original!=="function")return;
+  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  window.showSocialFeed=async function(){
+    await original();
+    const root=document.querySelector(".welcome"),main=root&&root.querySelector(".social-layout main");
+    if(!main||root.querySelector(".social-stories"))return;
+    const section=document.createElement("section");section.className="social-stories";
+    section.innerHTML='<div class="social-section-title"><b>Stories</b><small>Disappear after 24 hours</small></div><div class="social-story-row" id="socialStories"><button class="story-add" id="addStory">＋<small>Your Story</small></button></div><form id="storyForm" class="story-upload-form" hidden><input type="file" name="media" accept="image/*,video/mp4,video/webm,video/quicktime" required><input name="caption" maxlength="240" placeholder="Add a caption (optional)"><button type="submit">Share Story</button><button type="button" id="cancelStory">Cancel</button></form><div class="story-viewer" id="storyViewer" hidden><button class="story-close">×</button><div class="story-viewer-content"></div><div class="story-viewer-footer"></div></div>';
+    main.prepend(section);
+    const form=section.querySelector("#storyForm"),viewer=section.querySelector("#storyViewer");
+    const add=()=>{if(!window.galaxyCurrentUser){showAccountForm("login");return;}form.hidden=false;};
+    section.querySelector("#addStory").onclick=add;
+    section.querySelector("#cancelStory").onclick=()=>{form.reset();form.hidden=true;};
+    section.querySelector(".story-close").onclick=()=>viewer.hidden=true;
+    form.onsubmit=async e=>{e.preventDefault();if(!window.galaxyCurrentUser){showAccountForm("login");return;}const data=new FormData();data.append("media",form.elements.media.files[0]);data.append("caption",form.elements.caption.value);const button=form.querySelector('button[type="submit"]');button.disabled=true;try{const response=await fetch("/api/social-feed/stories",{method:"POST",credentials:"include",body:data});const result=await response.json();if(!response.ok)throw new Error(result.error||"Upload failed.");form.reset();form.hidden=true;await load();}catch(error){alert(error.message);}finally{button.disabled=false;}};
+    async function load(){try{const response=await fetch("/api/social-feed/stories",{credentials:"include"}),data=await response.json();const row=section.querySelector("#socialStories");row.innerHTML='<button class="story-add" id="addStory">＋<small>Your Story</small></button>'+(data.stories||[]).map((story,i)=>'<button class="story-avatar" data-story="'+i+'"><img src="'+esc(story.avatar_url||"")+'" alt=""><small>'+esc(story.display_name||story.username)+'</small></button>').join("");row.querySelector("#addStory").onclick=add;row.querySelectorAll("[data-story]").forEach(button=>button.onclick=()=>view(data.stories[+button.dataset.story]));}catch(error){}}
+    function view(story){viewer.querySelector(".story-viewer-content").innerHTML=story.media_type==="video"?'<video src="'+esc(story.media_url)+'" autoplay controls playsinline></video>':'<img src="'+esc(story.media_url)+'" alt="Story">';viewer.querySelector(".story-viewer-footer").innerHTML='<b>'+esc(story.display_name||story.username)+'</b><p>'+esc(story.caption||"")+'</p>'+(story.is_mine?'<button class="story-delete">Delete Story</button>':"");viewer.hidden=false;viewer.querySelector(".story-delete")?.addEventListener("click",async()=>{if(!confirm("Delete this Story?"))return;const response=await fetch("/api/social-feed/stories/"+story.id,{method:"DELETE",credentials:"include"});if(response.ok){viewer.hidden=true;await load();}});}
+    await load();
+  };
+})();

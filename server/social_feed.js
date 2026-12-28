@@ -1,7 +1,15 @@
 const express = require("express");
+const multer = require("multer");
+const { v2: cloudinary } = require("cloudinary");
+const { Readable } = require("stream");
+const controls = require("./platform-controls");
 const crypto = require("crypto");
 const pool = require("./database/db");
 const router = express.Router();
+cloudinary.config({cloud_name:process.env.CLOUDINARY_CLOUD_NAME,api_key:process.env.CLOUDINARY_API_KEY,api_secret:process.env.CLOUDINARY_API_SECRET,secure:true});
+const mediaUpload=multer({storage:multer.memoryStorage(),limits:{fileSize:100*1024*1024,files:5},fileFilter:(_r,f,cb)=>/^(image\/(jpeg|png|webp|gif|avif)|video\/(mp4|webm|quicktime))$/.test(f.mimetype)?cb(null,true):cb(new Error("Unsupported media type."))});
+function parseMedia(req,res,next){mediaUpload.array("media",5)(req,res,e=>e?res.status(400).json({error:e.code==="LIMIT_FILE_SIZE"?"File too large.":e.message}):next());}
+function uploadCloud(file){const type=file.mimetype.startsWith("video/")?"video":"image";return new Promise((resolve,reject)=>{const stream=cloudinary.uploader.upload_stream({resource_type:type,folder:"galaxy/social/"+(type==="video"?"videos":"images")},(e,r)=>e?reject(e):resolve({url:r.secure_url,type}));Readable.from(file.buffer).pipe(stream);});}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function tokenFrom(req) {
   for (const item of (req.headers.cookie || "").split(";")) {
@@ -35,7 +43,8 @@ router.get("/", async (req,res) => {
         (SELECT COUNT(*)::int FROM social_post_comments c WHERE c.post_id=p.id) AS comment_count,
         (SELECT COUNT(*)::int FROM social_post_reposts x WHERE x.post_id=p.id) AS repost_count,
         EXISTS(SELECT 1 FROM social_post_likes l WHERE l.post_id=p.id AND l.user_id=$1) AS liked_by_me,
-        EXISTS(SELECT 1 FROM social_post_reposts x WHERE x.post_id=p.id AND x.user_id=$1) AS reposted_by_me
+        EXISTS(SELECT 1 FROM social_post_reposts x WHERE x.post_id=p.id AND x.user_id=$1) AS reposted_by_me,
+        COALESCE((SELECT json_agg(json_build_object('url',m.media_url,'type',m.media_type) ORDER BY m.position) FROM social_post_media m WHERE m.post_id=p.id),'[]'::json) AS media
       FROM social_posts p JOIN users u ON u.id=p.user_id
       WHERE u.is_active=TRUE AND ($2='global' OR p.user_id=$1 OR EXISTS(
         SELECT 1 FROM user_follows f WHERE f.follower_id=$1 AND f.following_id=p.user_id))
@@ -48,9 +57,33 @@ router.post("/",auth,async(req,res)=>{
   if(!body||body.length>2000)return res.status(400).json({error:"Write a post between 1 and 2,000 characters."});
   try{
     const r=await pool.query("INSERT INTO social_posts(user_id,body) VALUES($1,$2) RETURNING id,body,created_at",[req.user.id,body]);
-    res.status(201).json({post:{...r.rows[0],user_id:req.user.id,username:req.user.username,display_name:req.user.display_name,avatar_url:req.user.avatar_url,like_count:0,comment_count:0,repost_count:0,liked_by_me:false,reposted_by_me:false}});
+    res.status(201).json({post:{...r.rows[0],user_id:req.user.id,username:req.user.username,display_name:req.user.display_name,avatar_url:req.user.avatar_url,like_count:0,comment_count:0,repost_count:0,liked_by_me:false,reposted_by_me:false,media:[]}});
   }catch(e){console.error("Social post create:",e.message);res.status(500).json({error:"Could not publish your post."});}
 });
+router.post("/media",auth,controls.requireUploadsOpen,controls.requireNotRestricted,parseMedia,async(req,res)=>{
+ const body=String(req.body.body||"").trim(),files=req.files||[];
+ if(body.length>2000)return res.status(400).json({error:"Post text is too long."});
+ if(!body&&!files.length)return res.status(400).json({error:"Add text or media."});
+ if(!files.length)return res.status(400).json({error:"Choose photos or a video."});
+ const vids=files.filter(f=>f.mimetype.startsWith("video/"));
+ if(vids.length&&(vids.length!==1||files.length!==1))return res.status(400).json({error:"Choose one video or up to five photos."});
+ if(vids.length&&vids[0].size>50*1024*1024)return res.status(400).json({error:"Videos must be 50 MB or smaller."});
+ if(files.some(f=>f.mimetype.startsWith("image/")&&f.size>12*1024*1024))return res.status(400).json({error:"Photos must be 12 MB or smaller."});
+ try{const media=[];for(const f of files)media.push(await uploadCloud(f));const db=await pool.connect();let post;
+  try{await db.query("BEGIN");post=await db.query("INSERT INTO social_posts(user_id,body) VALUES($1,$2) RETURNING id,body,created_at",[req.user.id,body]);for(let i=0;i<media.length;i++)await db.query("INSERT INTO social_post_media(post_id,media_url,media_type,position) VALUES($1,$2,$3,$4)",[post.rows[0].id,media[i].url,media[i].type,i]);await db.query("COMMIT");}catch(e){await db.query("ROLLBACK");throw e;}finally{db.release();}
+  res.status(201).json({post:{...post.rows[0],user_id:req.user.id,username:req.user.username,display_name:req.user.display_name,avatar_url:req.user.avatar_url,like_count:0,comment_count:0,repost_count:0,liked_by_me:false,reposted_by_me:false,media}});
+ }catch(e){console.error("Social media upload:",e.message);res.status(500).json({error:"Could not publish your media post."});}
+});
+router.get("/stories",async(req,res)=>{try{const me=await viewer(req);const r=await pool.query("SELECT s.id,s.user_id,s.media_url,s.media_type,s.caption,s.created_at,s.expires_at,u.username,u.display_name,u.avatar_url,(s.user_id=$1) AS is_mine FROM social_stories s JOIN users u ON u.id=s.user_id WHERE s.expires_at>NOW() AND u.is_active=TRUE ORDER BY (s.user_id=$1) DESC,s.created_at DESC LIMIT 80",[me?.id||null]);res.set("Cache-Control","no-store");res.json({stories:r.rows});}catch(e){res.status(500).json({error:"Could not load Stories."});}});
+router.post("/stories",auth,controls.requireUploadsOpen,controls.requireNotRestricted,parseMedia,async(req,res)=>{
+ const files=req.files||[],caption=String(req.body.caption||"").trim();
+ if(files.length!==1)return res.status(400).json({error:"Choose one photo or video."});
+ if(caption.length>240)return res.status(400).json({error:"Story caption is too long."});
+ if(files[0].mimetype.startsWith("image/")&&files[0].size>12*1024*1024)return res.status(400).json({error:"Story photos must be 12 MB or smaller."});
+ if(files[0].mimetype.startsWith("video/")&&files[0].size>50*1024*1024)return res.status(400).json({error:"Story videos must be 50 MB or smaller."});
+ try{const m=await uploadCloud(files[0]);const r=await pool.query("INSERT INTO social_stories(user_id,media_url,media_type,caption) VALUES($1,$2,$3,$4) RETURNING id,user_id,media_url,media_type,caption,created_at,expires_at",[req.user.id,m.url,m.type,caption]);res.status(201).json({story:{...r.rows[0],username:req.user.username,display_name:req.user.display_name,avatar_url:req.user.avatar_url,is_mine:true}});}catch(e){console.error("Story upload:",e.message);res.status(500).json({error:"Could not publish your Story."});}
+});
+router.delete("/stories/:id",auth,async(req,res)=>{if(!valid(req.params.id))return res.status(400).json({error:"Invalid Story."});try{const r=await pool.query("DELETE FROM social_stories WHERE id=$1 AND user_id=$2 RETURNING id",[req.params.id,req.user.id]);if(!r.rowCount)return res.status(404).json({error:"Story not found."});res.json({deleted:true});}catch(e){res.status(500).json({error:"Could not delete Story."});}});
 router.post("/:id/like",auth,async(req,res)=>{
   if(!valid(req.params.id))return res.status(400).json({error:"Invalid post."});
   try{
