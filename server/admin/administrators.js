@@ -188,6 +188,68 @@ router.put("/administrators/:id/roles", core.requireAllowedOrigin, core.requireP
   return res.json({ administrator: await loadAdminAccount(target.id) });
 }));
 
+// Permanent account removal is a Super Administrator-only operation.
+router.delete("/administrators/:id", core.requireAllowedOrigin, core.requirePermission("admins.delete"), core.asyncRoute(async (req, res) => {
+  if (!req.admin.roles.includes("super_admin")) {
+    await core.audit(req, { action: "admin.delete.denied", targetType: "admin", targetId: req.params.id, outcome: "denied", reason: "Only a Super Administrator can delete administrator accounts." });
+    return res.status(403).json({ error: "Only a Super Administrator can delete administrator accounts." });
+  }
+  if (!core.isUuid(req.params.id)) return res.status(400).json({ error: "Invalid administrator ID." });
+  const { reason, error } = core.readReason(req.body);
+  if (error) return res.status(400).json({ error });
+
+  const client = await db.connect();
+  let target;
+  try {
+    await client.query("BEGIN");
+    // Serialize deletions so two concurrent requests cannot remove the final
+    // Super Administrators at the same time.
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('galaxy-admin-delete-super-admin'))");
+    const locked = await client.query("SELECT id FROM admin_accounts WHERE id = $1 FOR UPDATE", [req.params.id]);
+    if (!locked.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Administrator not found." });
+    }
+    target = await loadAdminAccount(req.params.id);
+    const blocked = manageProblem(req.admin, target);
+    if (blocked) {
+      await client.query("ROLLBACK");
+      await core.audit(req, { action: "admin.delete.denied", targetType: "admin", targetId: target.id, outcome: "denied", reason: blocked });
+      return res.status(403).json({ error: blocked });
+    }
+    if (target.roles.includes("super_admin")) {
+      const remaining = await client.query(
+        `SELECT COUNT(DISTINCT a.id)::int AS n
+         FROM admin_accounts a
+         JOIN admin_account_roles ar ON ar.admin_id = a.id
+         JOIN admin_roles r ON r.id = ar.role_id
+         WHERE r.name = 'super_admin' AND a.is_active AND a.id <> $1`,
+        [target.id]
+      );
+      if (remaining.rows[0].n < 1) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ error: "Galaxy needs at least one other active Super Administrator before this account can be deleted." });
+      }
+    }
+    await client.query("DELETE FROM admin_accounts WHERE id = $1", [target.id]);
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  await core.audit(req, {
+    action: "admin.deleted",
+    targetType: "admin",
+    targetId: target.id,
+    reason,
+    details: { email: target.email, display_name: target.display_name, roles: target.roles }
+  });
+  return res.json({ ok: true, deleted: { id: target.id, email: target.email } });
+}));
+
 router.post("/administrators/:id/suspend", core.requireAllowedOrigin, core.requirePermission("admins.manage"), core.asyncRoute(async (req, res) => {
   const target = await loadAdminAccount(req.params.id);
   const { reason, error } = core.readReason(req.body);
