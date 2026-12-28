@@ -187,3 +187,31 @@ body.video-mode #videoFeed .video-creator-avatar { box-shadow: none; }
     min-height: 100% !important;
   }
 }
+
+
+/* Keep creator identity above the fixed bottom navigation and restore tab contrast. */
+@media (max-width: 899px) {
+  body.video-mode #videoFeed .video-creator-avatar {
+    bottom: calc(var(--galaxy-bar, 68px) + 14px + env(safe-area-inset-bottom)) !important;
+    z-index: 30 !important;
+  }
+  body.video-mode #videoFeed .video-meta {
+    bottom: calc(var(--galaxy-bar, 68px) + 16px + env(safe-area-inset-bottom)) !important;
+    z-index: 29 !important;
+  }
+  body.video-mode #videoFeed .video-controls {
+    bottom: calc(var(--galaxy-bar, 68px) + 12px + env(safe-area-inset-bottom)) !important;
+  }
+  body.video-mode .galaxy-video-navigation {
+    background: rgba(8, 7, 13, .68) !important;
+    border: 1px solid rgba(255, 255, 255, .16) !important;
+    border-radius: 999px !important;
+    padding: 4px !important;
+    backdrop-filter: blur(14px) !important;
+    -webkit-backdrop-filter: blur(14px) !important;
+    box-shadow: 0 5px 20px rgba(0, 0, 0, .22) !important;
+  }
+  body.video-mode .galaxy-video-navigation button {
+    text-shadow: 0 1px 3px rgba(0, 0, 0, .55) !important;
+  }
+}
