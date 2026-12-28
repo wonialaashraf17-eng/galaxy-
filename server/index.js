@@ -72,6 +72,10 @@ app.use((req, res, next) => {
 app.use(helmet({ contentSecurityPolicy: false }));
 app.post("/api/payments/webhook", express.raw({ type: "application/json" }), payments.webhookHandler);
 app.use(express.json({ limit: "1mb" }));
+const reliability = require("./reliability");
+app.use(reliability.requestContext);
+app.use("/api/auth/login", reliability.rateLimit({ scope: "user-login", windowSeconds: 900, max: 12 }));
+app.use("/api/auth/register", reliability.rateLimit({ scope: "user-register", windowSeconds: 3600, max: 5 }));
 // Galaxy Control Center administrator API
 // Also served under the versioned prefix from the Control Center spec.
 app.use(["/api/admin", "/api/v1/admin"], require("./routes/admin"));
@@ -175,16 +179,18 @@ app.use(express.static(path.join(__dirname, "../public"), {
   }
 }));
 
-app.get("/api/health", (_req, res) => res.json({ ok: true, message: "Galaxy server is running" }));
-app.get("/api/health/database", async (_req, res) => {
+app.get("/api/health", (_req, res) => res.json({ ok: true, status: "alive", message: "Galaxy server is running" }));
+app.get("/api/health/ready", async (_req, res) => {
   try {
     await require("./database/db").query("SELECT 1");
-    res.json({ ok: true, database: "connected" });
+    res.json({ ok: true, status: "ready", database: "connected", uptimeSeconds: Math.round(process.uptime()) });
   } catch (error) {
     console.error("Database health check failed:", error.message);
-    res.status(503).json({ ok: false, database: "unavailable" });
+    res.status(503).json({ ok: false, status: "not_ready", database: "unavailable" });
   }
 });
+
+app.use(reliability.errorHandler);
 
 require("./realtime").attachSocketServer(io);
 server.listen(PORT, "0.0.0.0", () => console.log(`Galaxy is running on port ${PORT}`));
