@@ -1,4 +1,4 @@
-const CACHE_NAME = "galaxy-v30";
+const CACHE_NAME = "galaxy-v31";
 const RUNTIME_CACHE = "galaxy-runtime-v1";
 const MAX_RUNTIME_ENTRIES = 60;
 const OFFLINE_URL = "/offline.html";
@@ -62,7 +62,7 @@ const APP_FILES = [
   "/video-personalization.js?v=8",
   "/videos.js?v=8",
   "/community.js?v=5",
-  "/social-feed.js?v=2",
+  "/social-feed.js?v=3",
   "/social-stories.js?v=1",
   "/profile-page.js?v=7",
   "/discover.js?v=4",

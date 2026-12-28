@@ -36,7 +36,7 @@ const valid = id => UUID.test(String(id || ""));
 router.get("/", async (req,res) => {
   try {
     const me = await viewer(req);
-    const mode = req.query.mode === "following" ? "following" : "global";
+    const mode = req.query.mode === "following" ? "following" : "for-you";
     const r = await pool.query(`
       SELECT p.id,p.body,p.created_at,u.id AS user_id,u.username,u.display_name,u.avatar_url,
         (SELECT COUNT(*)::int FROM social_post_likes l WHERE l.post_id=p.id) AS like_count,
@@ -46,9 +46,20 @@ router.get("/", async (req,res) => {
         EXISTS(SELECT 1 FROM social_post_reposts x WHERE x.post_id=p.id AND x.user_id=$1) AS reposted_by_me,
         COALESCE((SELECT json_agg(json_build_object('url',m.media_url,'type',m.media_type) ORDER BY m.position) FROM social_post_media m WHERE m.post_id=p.id),'[]'::json) AS media
       FROM social_posts p JOIN users u ON u.id=p.user_id
-      WHERE u.is_active=TRUE AND ($2='global' OR p.user_id=$1 OR EXISTS(
-        SELECT 1 FROM user_follows f WHERE f.follower_id=$1 AND f.following_id=p.user_id))
-      ORDER BY p.created_at DESC LIMIT 40`,[me?.id || null,mode]);
+      WHERE u.is_active=TRUE
+        AND ($2 <> 'following' OR p.user_id=$1 OR EXISTS(
+          SELECT 1 FROM user_follows f WHERE f.follower_id=$1 AND f.following_id=p.user_id))
+        AND ($1::uuid IS NULL OR NOT EXISTS (
+          SELECT 1 FROM user_blocks b
+          WHERE (b.blocker_id=$1 AND b.blocked_id=p.user_id)
+             OR (b.blocker_id=p.user_id AND b.blocked_id=$1)
+        ))
+      ORDER BY
+        CASE WHEN $2='for-you' AND $1::uuid IS NOT NULL AND EXISTS(
+          SELECT 1 FROM user_follows f WHERE f.follower_id=$1 AND f.following_id=p.user_id
+        ) THEN 0 ELSE 1 END,
+        p.created_at DESC
+      LIMIT 40`,[me?.id || null,mode]);
     res.json({posts:r.rows,mode,signed_in:Boolean(me)});
   } catch(e) { console.error("Social feed load:",e.message); res.status(500).json({error:"Could not load the Galaxy feed."}); }
 });
