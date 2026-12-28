@@ -99,7 +99,22 @@
         : "";
 
       if (near) {
-        if (desiredSrc && video.getAttribute("src") !== desiredSrc) video.setAttribute("src", desiredSrc);
+        if (desiredSrc && video.getAttribute("src") !== desiredSrc) {
+          const wasPlaying = !video.paused && video === activeVideo;
+          const resumeAt = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+          video.src = desiredSrc;
+          video.load();
+          if (video === activeVideo) {
+            const restore = () => {
+              video.removeEventListener("loadedmetadata", restore);
+              if (resumeAt > 0 && Number.isFinite(video.duration)) {
+                try { video.currentTime = Math.min(resumeAt, Math.max(0, video.duration - 0.25)); } catch {}
+              }
+              if (wasPlaying && video.dataset.userPaused !== "true" && !document.hidden) playVideo(video);
+            };
+            video.addEventListener("loadedmetadata", restore, { once: true });
+          }
+        }
         if (!video.poster && video.dataset.galaxyPoster) video.poster = video.dataset.galaxyPoster;
         // Give the active clip priority. The next clip only gets metadata so
         // it cannot compete with the current video for mobile bandwidth.
@@ -325,6 +340,12 @@
     activeMutationObserver = new MutationObserver(enhanceCards);
     activeMutationObserver.observe(feed, { childList: true, subtree: false });
   };
+
+  // Re-evaluate quality when the network changes. The active clip resumes
+  // at its previous position after the new rendition is ready.
+  window.GalaxyMedia?.onConnectionChange?.(() => {
+    if (activeVideo) updateLoadWindow(activeVideo.closest("[data-personalized-video], .video-card"));
+  });
 
   // Retry a paused active clip after connectivity returns.
   window.addEventListener("online", () => {
