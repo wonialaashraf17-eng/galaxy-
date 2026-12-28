@@ -150,13 +150,37 @@ let savedVideoIds = new Set();
     finally { button.disabled = false; }
   }
 
+  function updateFollowButtons(username, following) {
+    const feed = document.getElementById("videoFeed");
+    if (!feed) return;
+    const target = String(username || "").toLowerCase();
+
+    feed.querySelectorAll("[data-follow], [data-unfollow]").forEach((oldButton) => {
+      const buttonUsername = String(oldButton.dataset.follow || oldButton.dataset.unfollow || "").toLowerCase();
+      if (buttonUsername !== target) return;
+
+      // Replace only the small action button. Keep every video element,
+      // decoder, playback position and feed scroll position untouched.
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = following ? "video-follow-button following" : "video-follow-button";
+      button.textContent = following ? "Following" : "＋ Follow";
+      if (following) button.dataset.unfollow = username;
+      else button.dataset.follow = username;
+      button.setAttribute("aria-pressed", String(following));
+      button.addEventListener("click", () => toggleFollow(button, Boolean(button.dataset.follow)));
+      oldButton.replaceWith(button);
+    });
+  }
+
   async function toggleFollow(button, follow) {
     if (!currentUser) return showAccountForm("login");
     const username = follow ? button.dataset.follow : button.dataset.unfollow;
+    if (!username) return;
     button.disabled = true;
     try {
       await apiRequest(`/api/profiles/${encodeURIComponent(username)}/follow`, { method: follow ? "POST" : "DELETE" });
-      mode === "following" ? await loadFeed(true) : await loadFeed(true);
+      updateFollowButtons(username, follow);
     } catch (error) { window.alert(error.message); }
     finally { button.disabled = false; }
   }
