@@ -240,22 +240,81 @@ router.get("/monitoring/errors", core.requirePermission("monitoring.read"), core
   return res.json({ summary: summary.rows[0], errors: rows.rows, pagination: core.pagination(page, limit, count.rows[0].total) });
 }));
 
-// Existing growth analytics (kept for the Analytics Centre).
+// Analytics Centre: aggregate-only reporting with bounded date ranges.
 router.get("/analytics", core.requirePermission("analytics.read"), core.asyncRoute(async (req, res) => {
-  const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
-  const [users, videos, userGrowth, videoGrowth] = await Promise.all([
+  const days = [7, 30, 90, 365].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+  const interval = `${days} days`;
+  const [users, videos, likes, comments, messages, active, returning, registrations, engagement, dailyActive] = await Promise.all([
     db.query("SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE is_active)::int AS active FROM users"),
-    db.query("SELECT COUNT(*)::int AS total FROM videos WHERE moderation_status <> 'removed'"),
-    dailySeries("users", days),
-    dailySeries("videos", days)
+    db.query("SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE created_at >= NOW() - $1::interval)::int AS in_period FROM videos WHERE moderation_status <> 'removed'", [interval]),
+    db.query("SELECT COUNT(*)::int AS total FROM video_likes WHERE created_at >= NOW() - $1::interval", [interval]),
+    db.query("SELECT COUNT(*)::int AS total FROM video_comments WHERE created_at >= NOW() - $1::interval", [interval]),
+    db.query("SELECT COUNT(*)::int AS total FROM messages WHERE created_at >= NOW() - $1::interval", [interval]),
+    db.query(`SELECT COUNT(DISTINCT user_id)::int AS total FROM (
+      SELECT user_id FROM sessions WHERE created_at >= NOW() - $1::interval
+      UNION ALL SELECT user_id FROM videos WHERE created_at >= NOW() - $1::interval
+      UNION ALL SELECT user_id FROM video_likes WHERE created_at >= NOW() - $1::interval
+      UNION ALL SELECT user_id FROM video_comments WHERE created_at >= NOW() - $1::interval
+      UNION ALL SELECT sender_id AS user_id FROM messages WHERE created_at >= NOW() - $1::interval
+    ) activity`, [interval]),
+    db.query(`SELECT COUNT(DISTINCT activity.user_id)::int AS total FROM (
+      SELECT user_id FROM sessions WHERE created_at >= NOW() - $1::interval
+      UNION ALL SELECT user_id FROM videos WHERE created_at >= NOW() - $1::interval
+      UNION ALL SELECT user_id FROM video_likes WHERE created_at >= NOW() - $1::interval
+      UNION ALL SELECT user_id FROM video_comments WHERE created_at >= NOW() - $1::interval
+      UNION ALL SELECT sender_id AS user_id FROM messages WHERE created_at >= NOW() - $1::interval
+    ) activity JOIN users u ON u.id = activity.user_id WHERE u.created_at < NOW() - $1::interval`, [interval]),
+    db.query(`SELECT d::date AS date, COALESCE(c.total, 0)::int AS total
+      FROM generate_series(CURRENT_DATE - ($1::int - 1), CURRENT_DATE, INTERVAL '1 day') d
+      LEFT JOIN (SELECT created_at::date AS day, COUNT(*) AS total FROM users
+        WHERE created_at >= CURRENT_DATE - ($1::int - 1) GROUP BY 1) c ON c.day = d::date
+      ORDER BY d`, [days]),
+    db.query(`SELECT d::date AS date,
+        COALESCE(l.total, 0)::int AS likes,
+        COALESCE(c.total, 0)::int AS comments,
+        COALESCE(m.total, 0)::int AS messages,
+        COALESCE(v.total, 0)::int AS videos
+      FROM generate_series(CURRENT_DATE - ($1::int - 1), CURRENT_DATE, INTERVAL '1 day') d
+      LEFT JOIN (SELECT created_at::date day, COUNT(*) total FROM video_likes WHERE created_at >= CURRENT_DATE - ($1::int - 1) GROUP BY 1) l ON l.day = d::date
+      LEFT JOIN (SELECT created_at::date day, COUNT(*) total FROM video_comments WHERE created_at >= CURRENT_DATE - ($1::int - 1) GROUP BY 1) c ON c.day = d::date
+      LEFT JOIN (SELECT created_at::date day, COUNT(*) total FROM messages WHERE created_at >= CURRENT_DATE - ($1::int - 1) GROUP BY 1) m ON m.day = d::date
+      LEFT JOIN (SELECT created_at::date day, COUNT(*) total FROM videos WHERE created_at >= CURRENT_DATE - ($1::int - 1) AND moderation_status <> 'removed' GROUP BY 1) v ON v.day = d::date
+      ORDER BY d`, [days]),
+    db.query(`SELECT d::date AS date, COUNT(DISTINCT a.user_id)::int AS total
+      FROM generate_series(CURRENT_DATE - ($1::int - 1), CURRENT_DATE, INTERVAL '1 day') d
+      LEFT JOIN (
+        SELECT created_at::date AS day, user_id FROM sessions WHERE created_at >= CURRENT_DATE - ($1::int - 1)
+        UNION ALL SELECT created_at::date, user_id FROM videos WHERE created_at >= CURRENT_DATE - ($1::int - 1)
+        UNION ALL SELECT created_at::date, user_id FROM video_likes WHERE created_at >= CURRENT_DATE - ($1::int - 1)
+        UNION ALL SELECT created_at::date, user_id FROM video_comments WHERE created_at >= CURRENT_DATE - ($1::int - 1)
+        UNION ALL SELECT created_at::date, sender_id FROM messages WHERE created_at >= CURRENT_DATE - ($1::int - 1)
+      ) a ON a.day = d::date GROUP BY d ORDER BY d`, [days])
   ]);
+  const activeCount = Number(active.rows[0]?.total || 0);
+  const returningCount = Number(returning.rows[0]?.total || 0);
+  res.set("Cache-Control", "no-store");
   return res.json({
-    success: true,
-    range: days,
-    summary: { totalUsers: users.rows[0].total, activeUsers: users.rows[0].active, totalVideos: videos.rows[0].total },
-    userGrowth: userGrowth.rows,
-    videoGrowth: videoGrowth.rows
+    success: true, range: days, generatedAt: new Date().toISOString(),
+    summary: {
+      totalUsers: Number(users.rows[0]?.total || 0),
+      activeAccounts: Number(users.rows[0]?.active || 0),
+      newUsers: registrations.rows.reduce((sum, row) => sum + Number(row.total || 0), 0),
+      activeUsers: activeCount,
+      returningUsers: returningCount,
+      returningShare: activeCount ? Math.round(returningCount / activeCount * 1000) / 10 : 0,
+      totalVideos: Number(videos.rows[0]?.total || 0),
+      videosInPeriod: Number(videos.rows[0]?.in_period || 0),
+      likes: Number(likes.rows[0]?.total || 0),
+      comments: Number(comments.rows[0]?.total || 0),
+      messages: Number(messages.rows[0]?.total || 0)
+    },
+    registrations: registrations.rows,
+    engagement: engagement.rows,
+    dailyActive: dailyActive.rows,
+    definitions: {
+      activeUsers: "Distinct accounts with a sign-in, video, like, comment or sent message during the selected period.",
+      returningUsers: "Active accounts created before the selected period. This is a period-level returning-user proxy, not cohort retention."
+    }
   });
 }));
-
 module.exports = router;
