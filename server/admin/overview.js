@@ -463,9 +463,9 @@ router.get("/analytics/phase-three", core.requirePermission("analytics.read"), c
     moderationAllowed ? db.query(`SELECT d.day,
         COUNT(r.id)::int AS reports_received,
         COUNT(r.id) FILTER (WHERE r.status IN ('resolved','closed','dismissed'))::int AS reports_closed
-      FROM generate_series(CURRENT_DATE - ($1::int - 1), CURRENT_DATE, INTERVAL '1 day') d
-      LEFT JOIN user_reports r ON r.created_at::date = d::date
-      GROUP BY d.day ORDER BY d.day`, [days]) : Promise.resolve({ rows: [] }),
+      FROM generate_series(CURRENT_DATE - ($1::int - 1), CURRENT_DATE, INTERVAL '1 day') AS dates(day)
+      LEFT JOIN user_reports r ON r.created_at::date = dates.day
+      GROUP BY dates.day ORDER BY dates.day`, [days]) : Promise.resolve({ rows: [] }),
     moderationAllowed ? db.query(`SELECT reason, COUNT(*)::int AS total
       FROM user_reports WHERE created_at >= NOW() - $1::interval
       GROUP BY reason ORDER BY total DESC, reason LIMIT 8`, [interval]) : Promise.resolve({ rows: [] })
