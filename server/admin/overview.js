@@ -179,8 +179,10 @@ router.get("/overview", core.requirePermission("overview.read"), core.asyncRoute
 
 router.get("/monitoring/health", core.requirePermission("monitoring.read"), core.asyncRoute(async (_req, res) => {
   const memory = process.memoryUsage();
+  const errorStats = await db.query("SELECT COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '24 hours')::int AS errors24h, COUNT(*) FILTER (WHERE status_code >= 500 AND created_at > NOW() - INTERVAL '24 hours')::int AS serverErrors24h FROM system_error_logs").catch(() => ({ rows: [{ errors24h: null, serverErrors24h: null }] }));
   return res.json({
     ...(await health()),
+    errors: errorStats.rows[0],
     node: process.version,
     memoryMb: { rss: Math.round(memory.rss / 1048576), heapUsed: Math.round(memory.heapUsed / 1048576) },
     pool: { total: db.totalCount, idle: db.idleCount, waiting: db.waitingCount }
@@ -225,6 +227,17 @@ router.get("/search", core.requirePermission("overview.read"), core.asyncRoute(a
   ).then((r) => r.rows.forEach((a) => results.push({ type: "admin", id: a.id, title: a.display_name, subtitle: a.email }))));
   await Promise.all(tasks);
   return res.json({ q, results });
+}));
+
+router.get("/monitoring/errors", core.requirePermission("monitoring.read"), core.asyncRoute(async (req, res) => {
+  const { page, limit, offset } = core.pageParams(req.query, { defaultLimit: 25, maxLimit: 100 });
+  const [summary, rows, count] = await Promise.all([
+    db.query("SELECT COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '24 hours')::int AS last_24h, COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '1 hour')::int AS last_hour, COUNT(*) FILTER (WHERE status_code >= 500 AND created_at > NOW() - INTERVAL '24 hours')::int AS server_errors_24h FROM system_error_logs"),
+    db.query("SELECT id, request_id, method, route, status_code, message, duration_ms, created_at FROM system_error_logs ORDER BY created_at DESC LIMIT $1 OFFSET $2", [limit, offset]),
+    db.query("SELECT COUNT(*)::int AS total FROM system_error_logs")
+  ]);
+  res.set("Cache-Control", "no-store");
+  return res.json({ summary: summary.rows[0], errors: rows.rows, pagination: core.pagination(page, limit, count.rows[0].total) });
 }));
 
 // Existing growth analytics (kept for the Analytics Centre).

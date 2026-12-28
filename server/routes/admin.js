@@ -11,7 +11,7 @@ router.use((_req, res, next) => {
   next();
 });
 
-router.use("/auth", require("../admin/auth"));
+router.use("/auth", require("../reliability").rateLimit({ scope: "admin-auth", windowSeconds: 900, max: 15 }), require("../admin/auth"));
 
 // Everything below needs a signed-in administrator.
 router.use(core.requireAdmin);
