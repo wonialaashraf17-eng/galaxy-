@@ -43,8 +43,11 @@ jobs:
           tar -xzf "/tmp/${archive}" -C /tmp/age-release
           sudo install -m 0755 /tmp/age-release/age/age /usr/local/bin/age
           sudo install -m 0755 /tmp/age-release/age/age-keygen /usr/local/bin/age-keygen
+          sudo install -m 0755 /tmp/age-release/age/age-plugin-pq /usr/local/bin/age-plugin-pq
           age --version
           age-keygen --version
+          age-plugin-pq --version
+          command -v age-plugin-pq
 
       - name: Create PostgreSQL custom-format dump
         shell: bash
