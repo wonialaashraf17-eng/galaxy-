@@ -219,6 +219,7 @@ INSERT INTO admin_permissions (name, description) VALUES
   ('admins.read', 'View administrators'),
   ('admins.invite', 'Invite administrators'),
   ('admins.manage', 'Suspend and reactivate administrators'),
+  ('admins.delete', 'Permanently delete administrator accounts'),
   ('admins.roles.manage', 'Change administrator roles'),
   ('monitoring.read', 'View technical health'),
   ('security.read', 'View security dashboard and audit log'),
