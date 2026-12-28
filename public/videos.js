@@ -33,8 +33,7 @@
   // Only the clips around the one on screen load. The current and next clip
   // buffer fully, neighbours fetch just their first frame, and clips far away
   // are released so the phone keeps memory and network for what's next.
-  const AHEAD_FULL = 1;     // clips after the current one that fully buffer
-  const KEEP_RANGE = 3;     // clips either side that keep their source
+  const KEEP_RANGE = 2;     // Keep nearby decoders warm without loading distant clips.
   function feedCards() {
     return currentFeed ? [...currentFeed.querySelectorAll(".video-card, [data-personalized-video]")] : [];
   }
@@ -102,9 +101,10 @@
       if (near) {
         if (desiredSrc && video.getAttribute("src") !== desiredSrc) video.setAttribute("src", desiredSrc);
         if (!video.poster && video.dataset.galaxyPoster) video.poster = video.dataset.galaxyPoster;
-        video.preload = (!saveData && distance >= 0 && distance <= AHEAD_FULL)
-          ? "auto"
-          : (Math.abs(distance) <= 1 ? "metadata" : "none");
+        // Give the active clip priority. The next clip only gets metadata so
+        // it cannot compete with the current video for mobile bandwidth.
+        video.preload = distance === 0 && !saveData ? "auto"
+          : Math.abs(distance) <= 1 ? "metadata" : "none";
       } else if (video.getAttribute("src") && video !== activeVideo) {
         // Far away: free the decoder and stop any download.
         video.pause();
@@ -130,13 +130,13 @@
   }
 
   async function playVideo(video) {
-    if (!video) return;
+    if (!video || video !== activeVideo || document.hidden || video.dataset.userPaused === "true") return;
     video.muted = !soundOn;
     if (soundOn) video.volume = 1;
     try {
       await video.play();
     } catch (error) {
-      if (video !== activeVideo) return;
+      if (video !== activeVideo || video.dataset.userPaused === "true") return;
       // Browser refused sound before any interaction: play silently for now.
       if (!video.muted && error?.name === "NotAllowedError") {
         video.muted = true;
@@ -144,6 +144,31 @@
       }
     }
     refreshMuteButtons();
+  }
+
+  // Recover from a genuine media error without creating an endless reload loop.
+  function recoverVideo(video) {
+    if (video !== activeVideo || !navigator.onLine || video.dataset.userPaused === "true") return;
+    const attempts = Number(video.dataset.galaxyRetryCount || 0);
+    if (attempts >= 2) return;
+    video.dataset.galaxyRetryCount = String(attempts + 1);
+    window.setTimeout(() => {
+      if (video !== activeVideo || !video.isConnected || !navigator.onLine || video.dataset.userPaused === "true") return;
+      const source = video.dataset.galaxySrc || video.getAttribute("src");
+      if (!source) return;
+      const currentTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+      const nextSource = window.GalaxyMedia?.videoUrl?.(source) || source;
+      video.src = nextSource;
+      video.load();
+      const resume = () => {
+        video.removeEventListener("loadedmetadata", resume);
+        if (currentTime > 0 && Number.isFinite(video.duration)) {
+          try { video.currentTime = Math.min(currentTime, Math.max(0, video.duration - 0.25)); } catch {}
+        }
+        if (video === activeVideo && video.dataset.userPaused !== "true") playVideo(video);
+      };
+      video.addEventListener("loadedmetadata", resume, { once: true });
+    }, 900 * (attempts + 1));
   }
 
   // Keep the last 60 watched videos so the next refresh starts somewhere new.
@@ -226,20 +251,31 @@
     feed.classList.add("galaxy-horizontal-feed");
     feed.setAttribute("aria-label", "Galaxy video feed");
 
+    const visibilityRatios = new Map();
+    let visibilityFrame = 0;
     activeVisibilityObserver = new IntersectionObserver(
       (entries) => {
-        entries.forEach((entry) => {
-          const video = entry.target.querySelector("video");
-          if (!video) return;
-          if (entry.isIntersecting && entry.intersectionRatio >= 0.65) {
-            setActive(video);
-          } else {
-            video.pause();
-            if (activeVideo === video) activeVideo = null;
+        entries.forEach((entry) => visibilityRatios.set(entry.target, entry.isIntersecting ? entry.intersectionRatio : 0));
+        if (visibilityFrame) cancelAnimationFrame(visibilityFrame);
+        visibilityFrame = requestAnimationFrame(() => {
+          visibilityFrame = 0;
+          const cards = feedCards();
+          const bestCard = cards.reduce((best, card) =>
+            !best || (visibilityRatios.get(card) || 0) > (visibilityRatios.get(best) || 0) ? card : best, null);
+          const bestRatio = bestCard ? visibilityRatios.get(bestCard) || 0 : 0;
+          if (bestRatio >= 0.65) {
+            const nextVideo = bestCard.querySelector("video");
+            if (nextVideo) setActive(nextVideo);
+          } else if (activeVideo) {
+            const activeCard = activeVideo.closest("[data-personalized-video], .video-card");
+            if ((visibilityRatios.get(activeCard) || 0) < 0.15) {
+              activeVideo.pause();
+              activeVideo = null;
+            }
           }
         });
       },
-      { root: feed, threshold: [0, 0.65] }
+      { root: feed, threshold: [0, 0.15, 0.65, 0.85] }
     );
 
     function enhanceCards() {
@@ -255,6 +291,8 @@
           video.playsInline = true;
           video.loop = !autoAdvanceOn();
           video.addEventListener("ended", onVideoEnded);
+          video.addEventListener("error", () => recoverVideo(video));
+          video.addEventListener("playing", () => { video.dataset.galaxyRetryCount = "0"; });
           video.disablePictureInPicture = true;
           video.setAttribute("controlslist", "nodownload nofullscreen noremoteplayback");
           const poster = posterFor(video.dataset.galaxySrc || video.getAttribute("src"));
@@ -266,8 +304,8 @@
             if (Date.now() - unlockedAt < 700) return;
             if (video.paused) {
               video.dataset.userPaused = "";
-              if (video !== activeVideo) activeVideo = video;
-              playVideo(video);
+              if (video !== activeVideo) setActive(video);
+              else playVideo(video);
             } else {
               video.dataset.userPaused = "true";
               video.pause();
@@ -287,6 +325,14 @@
     activeMutationObserver = new MutationObserver(enhanceCards);
     activeMutationObserver.observe(feed, { childList: true, subtree: false });
   };
+
+  // Retry a paused active clip after connectivity returns.
+  window.addEventListener("online", () => {
+    if (activeVideo && activeVideo.dataset.userPaused !== "true") {
+      updateLoadWindow(activeVideo.closest("[data-personalized-video], .video-card"));
+      playVideo(activeVideo);
+    }
+  });
 
   // Pause when the app goes to the background; resume when it comes back.
   document.addEventListener("visibilitychange", () => {

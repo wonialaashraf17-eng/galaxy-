@@ -11,8 +11,10 @@
   }
 
   function videoUrl(value) {
-    const dataSaver = Boolean(window.GalaxyDataSaver?.isOn?.());
-    const transformed = dataSaver
+    const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection || {};
+    const constrained = Boolean(window.GalaxyDataSaver?.isOn?.() || connection.saveData ||
+      /(^|-)2g$|^3g$/i.test(connection.effectiveType || ""));
+    const transformed = constrained
       ? "q_auto:eco,w_720,f_auto"
       : "q_auto,f_auto";
     return addTransformation(value, "video", transformed);
