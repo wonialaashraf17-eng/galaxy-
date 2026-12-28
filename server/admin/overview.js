@@ -399,9 +399,11 @@ router.get("/analytics/export.csv", core.requirePermission("analytics.read"), co
 /** Phase Three aggregate reporting: finance, acquisition, audience and moderation. */
 router.get("/analytics/phase-three", core.requirePermission("analytics.read"), core.asyncRoute(async (req, res) => {
   const days = [7, 30, 90, 365].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
-  const interval = \`\${days} days\`;
+  const interval = `${days} days`;
+  const financeAllowed = can(req.admin, "finance.read");
+  const moderationAllowed = can(req.admin, "moderation.read");
   const [revenue, revenueDaily, paymentStates, acquisition, audience, moderation, moderationDaily, reportReasons] = await Promise.all([
-    db.query(\`WITH receipts AS (
+    financeAllowed ? db.query(`WITH receipts AS (
         SELECT UPPER(currency) AS currency, amount::numeric AS amount, created_at
         FROM mobile_money_payments WHERE status = 'successful'
         UNION ALL
@@ -412,8 +414,8 @@ router.get("/analytics/phase-three", core.requirePermission("analytics.read"), c
         COALESCE(SUM(amount) FILTER (WHERE created_at >= NOW() - $1::interval),0)::numeric(16,2) AS period,
         COALESCE(SUM(amount) FILTER (WHERE created_at >= CURRENT_DATE),0)::numeric(16,2) AS today,
         COUNT(*) FILTER (WHERE created_at >= NOW() - $1::interval)::int AS transactions
-      FROM receipts GROUP BY currency ORDER BY currency\`, [interval]),
-    db.query(\`WITH dates AS (
+      FROM receipts GROUP BY currency ORDER BY currency`, [interval]),
+    financeAllowed ? db.query(`WITH dates AS (
         SELECT generate_series(CURRENT_DATE - ($1::int - 1), CURRENT_DATE, INTERVAL '1 day')::date AS day
       ), receipts AS (
         SELECT UPPER(currency) AS currency, amount::numeric AS amount, created_at
@@ -425,19 +427,19 @@ router.get("/analytics/phase-three", core.requirePermission("analytics.read"), c
       )
       SELECT d.day, r.currency, COALESCE(SUM(r.amount),0)::numeric(16,2) AS revenue
       FROM dates d LEFT JOIN receipts r ON r.created_at::date = d.day
-      GROUP BY d.day, r.currency ORDER BY d.day, r.currency\`, [days]),
-    db.query(\`SELECT status, COUNT(*)::int AS total
+      GROUP BY d.day, r.currency ORDER BY d.day, r.currency`, [days]),
+    financeAllowed ? db.query(`SELECT status, COUNT(*)::int AS total
       FROM mobile_money_payments WHERE created_at >= NOW() - $1::interval
-      GROUP BY status ORDER BY status\`, [interval]),
-    db.query(\`SELECT COUNT(*)::int AS registered,
+      GROUP BY status ORDER BY status`, [interval]),
+    db.query(`SELECT COUNT(*)::int AS registered,
         COUNT(*) FILTER (WHERE avatar_url IS NOT NULL AND BTRIM(avatar_url) <> '')::int AS avatar_added,
         COUNT(*) FILTER (WHERE bio IS NOT NULL AND BTRIM(bio) <> '')::int AS bio_added,
         COUNT(*) FILTER (WHERE avatar_url IS NOT NULL AND BTRIM(avatar_url) <> ''
           AND bio IS NOT NULL AND BTRIM(bio) <> '')::int AS profile_basics_complete,
         COUNT(*) FILTER (WHERE created_at >= NOW() - $1::interval)::int AS registrations_in_period,
         COUNT(*) FILTER (WHERE created_at >= NOW() - $1::interval AND avatar_url IS NOT NULL AND BTRIM(avatar_url) <> '')::int AS new_users_with_avatar
-      FROM users\`, [interval]),
-    db.query(\`WITH activity AS (
+      FROM users`, [interval]),
+    db.query(`WITH activity AS (
         SELECT created_at::date AS day, user_id FROM sessions WHERE created_at >= CURRENT_DATE - ($1::int - 1)
         UNION ALL SELECT created_at::date, user_id FROM videos WHERE created_at >= CURRENT_DATE - ($1::int - 1)
         UNION ALL SELECT created_at::date, user_id FROM video_likes WHERE created_at >= CURRENT_DATE - ($1::int - 1)
@@ -447,24 +449,24 @@ router.get("/analytics/phase-three", core.requirePermission("analytics.read"), c
         SELECT generate_series(CURRENT_DATE - ($1::int - 1), CURRENT_DATE, INTERVAL '1 day')::date AS day
       )
       SELECT d.day, COUNT(DISTINCT a.user_id)::int AS active_users
-      FROM dates d LEFT JOIN activity a ON a.day = d.day GROUP BY d.day ORDER BY d.day\`, [days]),
-    db.query(\`SELECT COUNT(*)::int AS reports_total,
+      FROM dates d LEFT JOIN activity a ON a.day = d.day GROUP BY d.day ORDER BY d.day`, [days]),
+    moderationAllowed ? db.query(`SELECT COUNT(*)::int AS reports_total,
         COUNT(*) FILTER (WHERE status IN ('open','reviewing','awaiting_info','escalated'))::int AS open,
         COUNT(*) FILTER (WHERE status = 'open')::int AS new,
         COUNT(*) FILTER (WHERE status = 'escalated')::int AS escalated,
         COUNT(*) FILTER (WHERE status IN ('resolved','closed','dismissed'))::int AS resolved_or_closed,
         ROUND(AVG(EXTRACT(EPOCH FROM (reviewed_at - created_at))/3600)
           FILTER (WHERE reviewed_at IS NOT NULL AND status IN ('resolved','closed','dismissed'))::numeric,1) AS avg_resolution_hours
-      FROM user_reports WHERE created_at >= NOW() - $1::interval\`, [interval]),
-    db.query(\`SELECT d.day,
+      FROM user_reports WHERE created_at >= NOW() - $1::interval`, [interval]),
+    moderationAllowed ? db.query(`SELECT d.day,
         COUNT(r.id)::int AS reports_received,
         COUNT(r.id) FILTER (WHERE r.status IN ('resolved','closed','dismissed'))::int AS reports_closed
       FROM generate_series(CURRENT_DATE - ($1::int - 1), CURRENT_DATE, INTERVAL '1 day') d
       LEFT JOIN user_reports r ON r.created_at::date = d::date
-      GROUP BY d.day ORDER BY d.day\`, [days]),
-    db.query(\`SELECT reason, COUNT(*)::int AS total
+      GROUP BY d.day ORDER BY d.day`, [days]),
+    moderationAllowed ? db.query(`SELECT reason, COUNT(*)::int AS total
       FROM user_reports WHERE created_at >= NOW() - $1::interval
-      GROUP BY reason ORDER BY total DESC, reason LIMIT 8\`, [interval])
+      GROUP BY reason ORDER BY total DESC, reason LIMIT 8`, [interval]) : Promise.resolve({ rows: [] })
   ]);
   const revenueByCurrency = revenue.rows.map(row => ({
     currency: row.currency, lifetime: Number(row.lifetime), period: Number(row.period),
