@@ -1,4 +1,4 @@
-const CACHE_NAME = "galaxy-v29";
+const CACHE_NAME = "galaxy-v30";
 const RUNTIME_CACHE = "galaxy-runtime-v1";
 const MAX_RUNTIME_ENTRIES = 60;
 const OFFLINE_URL = "/offline.html";
@@ -28,7 +28,7 @@ const APP_FILES = [
   "/video-feed-tabs.css",
   "/creator-profiles.css",
   "/profile-page.css?v=2",
-  "/community.css",
+  "/community.css?v=2",
   "/chat-features.css",
   "/chat-stability.css?v=3",
   "/chat-composer.css?v=2",
@@ -61,7 +61,7 @@ const APP_FILES = [
   "/galaxy-settings.js?v=3",
   "/video-personalization.js?v=8",
   "/videos.js?v=8",
-  "/community.js?v=4",
+  "/community.js?v=5",
   "/social-feed.js?v=2",
   "/social-stories.js?v=1",
   "/profile-page.js?v=7",

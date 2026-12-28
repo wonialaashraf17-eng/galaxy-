@@ -13,3 +13,8 @@
 .public-profile { max-width: 620px; margin: 0 auto; }
 #communityBtn { border-color: rgba(167,139,250,.35); }
 @media (max-width: 520px) { .people-search { grid-template-columns: 1fr; }.people-search label { grid-column: auto; }.person-card { align-items: flex-start; flex-direction: column; }.person-actions { width: 100%; }.person-actions button { flex: 1; } }
+
+
+.people-suggestions-heading { display:flex; flex-direction:column; gap:4px; margin: 8px 0 14px; }
+.people-suggestions-heading strong { font-size: 16px; }
+.people-suggestions-heading span { color:var(--muted); font-size:12px; }

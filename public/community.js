@@ -72,8 +72,31 @@
     });
   }
 
+  function personCard(user) {
+    return `<article class="person-card">${avatar(user)}<div class="person-copy"><strong>${escape(user.display_name || user.username)}</strong><span>@${escape(user.username)} · ${Number(user.follower_count || 0)} followers${Number(user.mutual_count || 0) ? ` · ${Number(user.mutual_count)} mutual` : ""}</span><p>${escape(user.bio || "No bio yet")}</p></div><div class="person-actions"><button class="secondary" type="button" data-profile="${escape(user.username)}">View</button><button class="${user.is_following ? "secondary" : "primary-button"}" type="button" data-follow="${escape(user.username)}">${user.is_following ? "Following" : "Follow"}</button></div></article>`;
+  }
+
+  function bindPeopleCards(results) {
+    results.querySelectorAll("[data-profile]").forEach((button) => button.addEventListener("click", () => showPublicProfile(button.dataset.profile)));
+    results.querySelectorAll("[data-follow]").forEach((button) => button.addEventListener("click", () => toggleFollow(button.dataset.follow, button)));
+  }
+
+  async function loadCreatorSuggestions() {
+    const results = document.getElementById("peopleResults");
+    if (!results) return;
+    results.textContent = "Finding creators you may like…";
+    try {
+      const { users } = await apiRequest("/api/profiles/suggestions");
+      if (!document.getElementById("peopleResults")) return;
+      if (!users.length) { results.textContent = "You're all caught up. Search for people to discover more creators."; return; }
+      results.innerHTML = `<div class="people-suggestions-heading"><strong>Creators to discover</strong><span>People with shared connections and active communities</span></div>${users.map(personCard).join("")}`;
+      bindPeopleCards(results);
+    } catch (error) { results.textContent = error.message || "Could not load suggestions."; }
+  }
+
   function showCommunity() {
-    showScreen("Find your people", `<section class="community-panel"><p class="section-hint">Search Galaxy by username or display name.</p><form id="peopleSearchForm" class="people-search"><label for="peopleSearch">Search people</label><input id="peopleSearch" name="q" minlength="2" maxlength="60" placeholder="Try a username or name" required><button class="primary-button" type="submit">Search</button></form><p id="formMessage" class="status-message" role="status"></p><div id="peopleResults" class="people-results" aria-live="polite">Enter at least two characters to find people.</div></section>`);
+    showScreen("Find your people", `<section class="community-panel"><p class="section-hint">Discover creators, find shared connections, and grow your Galaxy community.</p><form id="peopleSearchForm" class="people-search"><label for="peopleSearch">Search people</label><input id="peopleSearch" name="q" minlength="2" maxlength="60" placeholder="Try a username or name" required><button class="primary-button" type="submit">Search</button></form><p id="formMessage" class="status-message" role="status"></p><div id="peopleResults" class="people-results" aria-live="polite">Loading creator suggestions…</div></section>`);
+    loadCreatorSuggestions();
     document.getElementById("peopleSearchForm").addEventListener("submit", async (event) => {
       event.preventDefault();
       const query = document.getElementById("peopleSearch").value.trim();
@@ -81,9 +104,8 @@
       try {
         const { users } = await apiRequest(`/api/profiles/search?q=${encodeURIComponent(query)}`);
         if (!users.length) { results.textContent = "No people found. Try another search."; return; }
-        results.innerHTML = users.map((user) => `<article class="person-card">${avatar(user)}<div class="person-copy"><strong>${escape(user.display_name)}</strong><span>@${escape(user.username)} · ${user.follower_count} followers</span><p>${escape(user.bio || "No bio yet")}</p></div><div class="person-actions"><button class="secondary" type="button" data-profile="${escape(user.username)}">View</button><button class="${user.is_following ? "secondary" : "primary-button"}" type="button" data-follow="${escape(user.username)}">${user.is_following ? "Following" : "Follow"}</button></div></article>`).join("");
-        results.querySelectorAll("[data-profile]").forEach((button) => button.addEventListener("click", () => showPublicProfile(button.dataset.profile)));
-        results.querySelectorAll("[data-follow]").forEach((button) => button.addEventListener("click", () => toggleFollow(button.dataset.follow, button)));
+        results.innerHTML = users.map(personCard).join("");
+        bindPeopleCards(results);
       } catch (error) { results.textContent = error.message; }
     });
   }
