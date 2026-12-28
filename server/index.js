@@ -84,6 +84,7 @@ app.use("/api/chats", require("./chat"));
 app.use("/api/presence", require("./presence").router);
 app.use("/api/chat-features", require("./chat_features"));
 app.use("/api/profiles", require("./profiles"));
+app.use("/api/social-feed", require("./social_feed"));
 app.use("/api/videos", require("./videos"));
 app.use(
   "/api/videos",
