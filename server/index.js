@@ -87,6 +87,7 @@ app.use("/api/auth", require("./auth"));
 app.use("/api/chats", require("./chat"));
 app.use("/api/presence", require("./presence").router);
 app.use("/api/chat-features", require("./chat_features"));
+app.use("/api/ai", reliability.rateLimit({ scope: "galaxy-ai", windowSeconds: 60, max: 10 }), require("./routes/ai-assistant"));
 app.use("/api/profiles", require("./profiles"));
 app.use("/api/social-feed", require("./social_feed"));
 app.use("/api/videos", require("./videos"));
