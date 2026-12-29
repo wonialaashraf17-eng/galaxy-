@@ -26,13 +26,10 @@ async function tick() {
     for (const alert of alerts) {
       const state = await client.query("SELECT is_active FROM admin_push_alert_state WHERE alert_id=$1", [alert.id]);
       const wasActive = state.rows[0]?.is_active === true;
-      let incidentUpdated = { rowCount: 0 };
-      if (wasActive) {
-        incidentUpdated = await client.query(`UPDATE admin_operational_incidents SET last_seen=NOW(), occurrences=occurrences+1,
-          detail=$2, observed=$3, threshold=$4 WHERE alert_id=$1 AND status='open'`,
-          [alert.id, alert.detail, alert.observed, alert.threshold]);
-      }
-      if (!wasActive || !incidentUpdated.rowCount) {
+      const incidentUpdated = await client.query(`UPDATE admin_operational_incidents SET last_seen=NOW(), occurrences=occurrences+1,
+        detail=$2, observed=$3, threshold=$4 WHERE alert_id=$1 AND status='open'`,
+        [alert.id, alert.detail, alert.observed, alert.threshold]);
+      if (!incidentUpdated.rowCount) {
         await client.query(`INSERT INTO admin_operational_incidents
           (alert_id,severity,title,detail,observed,threshold,unit,status,occurrences,first_seen,last_seen)
           VALUES ($1,$2,$3,$4,$5,$6,$7,'open',1,NOW(),NOW())`,
