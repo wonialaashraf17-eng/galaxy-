@@ -73,6 +73,15 @@ app.use(helmet({ contentSecurityPolicy: false }));
 app.post("/api/payments/webhook", express.raw({ type: "application/json" }), payments.webhookHandler);
 app.use(express.json({ limit: "1mb" }));
 const reliability = require("./reliability");
+const csrfOriginProtection = require("./csrf-origin");
+// Protect cookie-authenticated state changes against cross-site request forgery.
+// Provider webhooks are mounted above this middleware and remain exempt.
+app.use([
+  "/api/auth", "/api/admin", "/api/v1/admin", "/api/notifications",
+  "/api/chats", "/api/presence", "/api/chat-features", "/api/ai",
+  "/api/profiles", "/api/social-feed", "/api/videos", "/api/business",
+  "/api/safety", "/api/search", "/api/calls"
+], csrfOriginProtection);
 app.use(reliability.requestContext);
 app.use("/api/auth/login", reliability.rateLimit({ scope: "user-login", windowSeconds: 900, max: 12 }));
 app.use("/api/auth/register", reliability.rateLimit({ scope: "user-register", windowSeconds: 3600, max: 5 }));
