@@ -283,7 +283,23 @@ router.post("/u/:username/events", optionalUser, async (req, res) => {
       [req.params.username]
     );
     if (!result.rows[0]) return res.status(404).json({ error: "This business is not on Discover." });
-    await recordEvent(result.rows[0].user_id, req.user?.id, type, 1);
+    const businessOwnerId = result.rows[0].user_id;
+    const recorded = await recordEvent(businessOwnerId, req.user?.id, type, 1);
+    if (recorded && (type === "call" || type === "whatsapp")) {
+      const { notifyUser } = require("./utils/activity-notifications");
+      const actorName = req.user?.display_name || req.user?.username || "Someone";
+      const businessName = await pool.query("SELECT name FROM business_profiles WHERE user_id = $1", [businessOwnerId]);
+      const name = businessName.rows[0]?.name || "your business";
+      const isCall = type === "call";
+      await notifyUser({
+        userId: businessOwnerId, actorId: req.user?.id || null,
+        type: isCall ? "business_call" : "business_whatsapp",
+        title: isCall ? "Someone tried to call your business" : "Someone opened WhatsApp for your business",
+        body: actorName + (isCall ? " tapped the call button for " : " tapped the WhatsApp button for ") + name + ".",
+        url: "/?open=discover&business=" + encodeURIComponent(req.params.username),
+        tag: "galaxy-business-" + type + "-" + (req.user?.id || "guest")
+      });
+    }
     res.status(204).end();
   } catch (error) { sendError(res, error, "Could not record that action"); }
 });
