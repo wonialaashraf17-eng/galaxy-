@@ -17,6 +17,7 @@ router.use("/auth", require("../reliability").rateLimit({ scope: "admin-auth", w
 router.use(core.requireAdmin);
 router.use(require("../admin/overview"));
 router.use(require("../admin/platform-health"));
+router.use(require("../admin/infrastructure"));
 router.use(require("../admin/error-intelligence"));
 router.use(require("../admin/performance-trends"));
 router.use(require("../admin/performance-alerts"));
