@@ -111,9 +111,8 @@ jobs:
             --arg artifact_name "$artifact_name" \
             --arg backup_file "$backup_file" \
             --arg run_url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-            --arg started_at "$GITHUB_RUN_STARTED_AT" \
             --arg completed_at "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" \
-            '{workflow_run_id:$workflow_run_id,run_number:$run_number,status:$status,artifact_name:$artifact_name,backup_file:$backup_file,run_url:$run_url,started_at:$started_at,completed_at:$completed_at}')"
+            '{workflow_run_id:$workflow_run_id,run_number:$run_number,status:$status,artifact_name:$artifact_name,backup_file:$backup_file,run_url:$run_url,completed_at:$completed_at}')"
           curl --fail --silent --show-error --retry 3 --retry-delay 2 \
             -X POST "https://galaxy-i262.onrender.com/api/internal/backup-status" \
             -H "Authorization: Bearer $BACKUP_STATUS_WEBHOOK_SECRET" \
