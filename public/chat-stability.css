@@ -180,27 +180,6 @@
 }
 
 
-/* Chat profile photos are interactive and lead to the matching profile page. */
-.wa-avatar[data-profile-username] { cursor:pointer; outline-offset:3px; }
-.wa-avatar[data-profile-username]:focus-visible { outline:2px solid #d39aff; }
+/* Message bubbles stay clean; profile photos remain in the chat header and list. */
 .wa-message { overflow:visible; }
-.wa-message-avatar {
-  position:absolute;
-  top:50%;
-  left:-38px;
-  width:30px;
-  height:30px;
-  flex-basis:30px;
-  transform:translateY(-50%);
-  border:1px solid rgba(211,154,255,.55);
-  font-size:12px;
-  box-shadow:0 2px 9px rgba(0,0,0,.3);
-}
-.wa-message.own .wa-message-avatar { left:auto; right:-38px; }
-.wa-message-avatar img { display:block; width:100%; height:100%; border-radius:50%; object-fit:cover; }
-@media(max-width:700px) {
-  .wa-message-list { padding-left:42px; padding-right:42px; }
-  .wa-message { max-width:100%; }
-  .wa-message-avatar { left:-34px; width:26px; height:26px; flex-basis:26px; }
-  .wa-message.own .wa-message-avatar { left:auto; right:-34px; }
-}
+

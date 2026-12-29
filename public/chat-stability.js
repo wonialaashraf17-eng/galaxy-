@@ -249,10 +249,6 @@
   function messageMarkup(message, peerRead, reactionRows) {
     const own = message.is_own === true || (currentUser && String(message.sender_id) === String(currentUser.id));
     const media = mediaMarkup(message);
-    const sender = own ? (currentUser || {}) : (activePeer || {});
-    const senderProfile = { ...sender, username: message.sender_username || sender.username, avatar_url: message.sender_avatar_url || sender.avatar_url };
-    const senderName = own ? (currentUser?.display_name || currentUser?.username || "You") : (message.sender_display_name || message.sender_username || sender.display_name || sender.username || "User");
-    const senderAvatar = avatarMarkup(senderProfile, senderName, "wa-message-avatar");
     const stateClass = message._pending ? "pending" : message._failed ? "failed" : "";
     const reactions = message._pending || message._failed
       ? []
@@ -279,7 +275,7 @@
       : `<div class="wa-reactions">${reactions.map((item) => `<button type="button" class="wa-reaction ${item.mine ? "mine" : ""}" data-react="${escape(message.id)}" data-emoji="${escape(item.emoji)}">${escape(item.emoji)} <small>${item.count}</small></button>`).join("")}<button type="button" class="wa-add-reaction" data-reaction-picker="${escape(message.id)}" aria-label="Add reaction">＋</button></div>`;
 
     return `<article class="wa-message ${own ? "own" : "received"} ${stateClass}${message._upload ? " uploading" : ""}" data-message-id="${escape(message.id)}">
-      ${senderAvatar}${!own ? `<strong class="wa-sender">${escape(message.sender_display_name || message.sender_username || "User")}</strong>` : ""}${media}
+      ${!own ? `<strong class="wa-sender">${escape(message.sender_display_name || message.sender_username || "User")}</strong>` : ""}${media}
       ${captionHtml}
       <footer><time datetime="${escape(message.created_at)}">${escape(time(message.created_at))}</time>${statusIcon}</footer>
       ${reactionHtml}
