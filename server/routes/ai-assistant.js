@@ -5,6 +5,7 @@ const pool = require("../database/db");
 const router = express.Router();
 const COOKIE_NAME = "galaxy_session";
 const MAX_PROMPT_LENGTH = 4000;
+const SYSTEM_PROMPT = "You are Galaxy AI, a helpful assistant inside the Galaxy messaging app. Be friendly, clear, concise, and useful. Do not claim to have sent messages or taken actions in Galaxy. The user prompt is private to the requesting user. Do not request passwords, verification codes, or sensitive account credentials.";
 
 function hashToken(token) {
   return crypto.createHash("sha256").update(token).digest("hex");
@@ -52,72 +53,86 @@ router.post("/chat/:id", async (req, res) => {
     );
     if (!member.rowCount) return res.status(404).json({ error: "Conversation not found." });
 
-    if (!process.env.OPENAI_API_KEY) {
-      return res.status(503).json({ error: "Galaxy AI is not configured yet. The administrator must add OPENAI_API_KEY to the server environment." });
-    }
+    const provider = String(process.env.GALAXY_AI_PROVIDER || (process.env.GEMINI_API_KEY ? "gemini" : "openai")).toLowerCase();
+    const controllerSignal = AbortSignal.timeout(30000);
+    let reply = "";
+    let model = "";
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${process.env.OPENAI_API_KEY}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        model: process.env.GALAXY_AI_MODEL || "gpt-6.2-sol",
-        messages: [
-          { role: "system", content: "You are Galaxy AI, a helpful assistant inside the Galaxy messaging app. Be friendly, clear, concise, and useful. Do not claim to have sent messages or taken actions in Galaxy. The user prompt is private to the requesting user. Do not request passwords, verification codes, or sensitive account credentials." },
-          { role: "user", content: prompt }
-        ],
-        max_completion_tokens: 700
-      }),
-      signal: AbortSignal.timeout(30000)
-    });
-
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const providerCode = String(data.error?.code || "");
-      const providerType = String(data.error?.type || "");
-      const retryAfter = response.headers.get("retry-after");
-      // Log diagnostic metadata only; never log prompts, API keys, or provider messages.
-      console.error("Galaxy AI provider request failed:", {
-        status: response.status,
-        code: providerCode || null,
-        type: providerType || null,
-        requestId: response.headers.get("x-request-id") || null,
-        retryAfter: retryAfter || null
+    if (provider === "gemini") {
+      const apiKey = process.env.GEMINI_API_KEY;
+      if (!apiKey) {
+        return res.status(503).json({ error: "Galaxy AI is set to Gemini, but GEMINI_API_KEY is missing. Add it to the Galaxy web service environment in Render." });
+      }
+      model = process.env.GALAXY_AI_MODEL || "gemini-3.8-flash";
+      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: "POST",
+        headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          generationConfig: { maxOutputTokens: 700 }
+        }),
+        signal: controllerSignal
       });
-
-      if (response.status === 401) {
-        return res.status(503).json({ error: "Galaxy AI credentials were rejected. Check the OPENAI_API_KEY in Render and make sure it belongs to the intended API project." });
-      }
-      if (response.status === 429) {
-        if (providerCode === "credit_balance_exhausted" || providerCode === "billing_not_active" || providerCode === "organization_spend_limit_exceeded" || providerCode === "project_spend_limit_exceeded" || providerCode === "api_key_spend_limit_exceeded" || providerCode === "organization_usage_limit_exceeded" || providerType === "insufficient_quota") {
-          return res.status(503).json({ error: "Galaxy AI API billing or usage quota is exhausted. Check the billing balance and usage limits for the OpenAI organization and project used by OPENAI_API_KEY. Retrying alone will not fix this." });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const providerCode = String(data.error?.status || data.error?.code || "");
+        console.error("Galaxy AI Gemini request failed:", {
+          status: response.status,
+          code: providerCode || null,
+          requestId: response.headers.get("x-request-id") || null
+        });
+        if (response.status === 401 || response.status === 403) {
+          return res.status(503).json({ error: "Google Gemini rejected the API key. Check that GEMINI_API_KEY is correct and that the Gemini API is enabled for its Google AI Studio project." });
         }
-        if (providerCode === "rate_limit_exceeded" || providerCode === "slow_down") {
-          if (retryAfter && /^\\d+(\\.\\d+)?$/.test(retryAfter)) {
-            res.set("Retry-After", retryAfter);
-          }
-          return res.status(503).json({
-            error: retryAfter
-              ? `Galaxy AI has reached a temporary request limit. Please wait ${retryAfter} seconds before trying again.`
-              : "Galaxy AI has reached a temporary request limit. Wait a little before trying again."
-          });
+        if (response.status === 429) {
+          return res.status(503).json({ error: "Galaxy AI has reached the Gemini API usage limit. Wait for the quota to reset or check Google AI Studio usage and limits." });
         }
-        return res.status(503).json({ error: "Galaxy AI received an API limit response. Check the OpenAI project Limits and Billing pages; the server logs now record the provider error code for diagnosis." });
+        if (response.status === 404) {
+          return res.status(503).json({ error: "The configured Gemini model is unavailable. Check GALAXY_AI_MODEL in Render; the default is gemini-3.8-flash." });
+        }
+        if (response.status >= 500) {
+          return res.status(503).json({ error: "Google Gemini is temporarily unavailable. Please try again shortly." });
+        }
+        return res.status(502).json({ error: "Galaxy AI could not get a response from Gemini. Check the sanitized provider status in the Render logs." });
       }
-      if (response.status === 503) {
-        if (retryAfter && /^\\d+(\\.\\d+)?$/.test(retryAfter)) res.set("Retry-After", retryAfter);
-        return res.status(503).json({ error: "The AI model is temporarily overloaded. Please try again after a short wait." });
+      reply = (data.candidates?.[0]?.content?.parts || []).map((part) => part.text || "").join("").trim();
+      model = data.modelVersion || model;
+    } else if (provider === "openai") {
+      const apiKey = process.env.OPENAI_API_KEY;
+      if (!apiKey) {
+        return res.status(503).json({ error: "Galaxy AI is not configured. Add GEMINI_API_KEY and set GALAXY_AI_PROVIDER=gemini in Render, or configure OPENAI_API_KEY." });
       }
-      if (response.status === 404 && providerCode === "model_not_found") {
-        return res.status(503).json({ error: "The configured Galaxy AI model is not available to this API project. Check GALAXY_AI_MODEL in Render and choose a model enabled for your account." });
+      model = process.env.GALAXY_AI_OPENAI_MODEL || "gpt-4o-mini";
+      const response = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: "system", content: SYSTEM_PROMPT }, { role: "user", content: prompt }],
+          max_completion_tokens: 700
+        }),
+        signal: controllerSignal
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        console.error("Galaxy AI OpenAI request failed:", {
+          status: response.status,
+          code: String(data.error?.code || "") || null,
+          requestId: response.headers.get("x-request-id") || null
+        });
+        if (response.status === 401) return res.status(503).json({ error: "OpenAI rejected the API key. Check OPENAI_API_KEY in Render." });
+        if (response.status === 429) return res.status(503).json({ error: "OpenAI API usage or billing quota is exhausted, or its request limit was reached." });
+        return res.status(502).json({ error: "Galaxy AI could not get a response from OpenAI. Check the sanitized provider status in the Render logs." });
       }
-      return res.status(502).json({ error: "Galaxy AI could not answer right now. Please check the Render server logs for the provider status and error code." });
+      reply = String(data.choices?.[0]?.message?.content || "").trim();
+      model = data.model || model;
+    } else {
+      return res.status(503).json({ error: "Unsupported Galaxy AI provider. Set GALAXY_AI_PROVIDER to gemini or openai in Render." });
     }
-    const reply = String(data.choices?.[0]?.message?.content || "").trim();
+
     if (!reply) return res.status(502).json({ error: "Galaxy AI returned an empty reply. Please try again." });
-    return res.json({ reply, model: data.model || process.env.GALAXY_AI_MODEL || "gpt-6.2-sol" });
+    return res.json({ reply, model, provider });
   } catch (error) {
     console.error("Galaxy AI request failed:", error.name, error.message);
     if (error.name === "TimeoutError" || error.name === "AbortError") {
