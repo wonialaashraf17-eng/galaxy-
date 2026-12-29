@@ -5,7 +5,24 @@ const pool = require("../database/db");
 const router = express.Router();
 const COOKIE_NAME = "galaxy_session";
 const MAX_PROMPT_LENGTH = 4000;
-const SYSTEM_PROMPT = "You are Galaxy AI, a helpful assistant inside the Galaxy messaging app. Be friendly, clear, concise, and useful. Do not claim to have sent messages or taken actions in Galaxy. The user prompt is private to the requesting user. Do not request passwords, verification codes, or sensitive account credentials.";
+const MAX_HISTORY_MESSAGES = 12;
+const MAX_HISTORY_ITEM_LENGTH = 2000;
+const SYSTEM_PROMPT = "You are Galaxy AI, a helpful assistant inside the Galaxy messaging app. Be friendly, clear, concise, and useful. Format answers cleanly with Markdown when helpful. Do not claim to have sent messages or taken actions in Galaxy. The user prompt is private to the requesting user. Do not request passwords, verification codes, or sensitive account credentials.";
+
+function normalizeHistory(rawHistory) {
+  if (!Array.isArray(rawHistory)) return [];
+  const cleaned = [];
+  for (const item of rawHistory.slice(-MAX_HISTORY_MESSAGES)) {
+    if (!item || typeof item !== "object") continue;
+    const role = item.role === "assistant" ? "assistant" : item.role === "user" ? "user" : null;
+    const content = typeof item.content === "string" ? item.content.trim().slice(0, MAX_HISTORY_ITEM_LENGTH) : "";
+    if (!role || !content) continue;
+    cleaned.push({ role, content });
+  }
+  // Ensure Gemini always starts with a user turn.
+  while (cleaned.length && cleaned[0].role !== "user") cleaned.shift();
+  return cleaned;
+}
 
 function hashToken(token) {
   return crypto.createHash("sha256").update(token).digest("hex");
@@ -39,6 +56,7 @@ router.use(requireUser);
 router.post("/chat/:id", async (req, res) => {
   const conversationId = String(req.params.id || "");
   const prompt = String(req.body.prompt || "").trim();
+  const history = normalizeHistory(req.body.history);
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(conversationId)) {
     return res.status(400).json({ error: "Invalid conversation." });
   }
@@ -65,9 +83,16 @@ router.post("/chat/:id", async (req, res) => {
       }
       model = process.env.GALAXY_AI_MODEL || "gemini-3.8-flash";
       const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+      const geminiContents = [
+        ...history.map((item) => ({
+          role: item.role === "assistant" ? "model" : "user",
+          parts: [{ text: item.content }]
+        })),
+        { role: "user", parts: [{ text: prompt }] }
+      ];
       const geminiBody = JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        contents: geminiContents,
         generationConfig: { maxOutputTokens: 3072 }
       });
       let response;
@@ -119,7 +144,7 @@ router.post("/chat/:id", async (req, res) => {
         headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           model,
-          messages: [{ role: "system", content: SYSTEM_PROMPT }, { role: "user", content: prompt }],
+          messages: [{ role: "system", content: SYSTEM_PROMPT }, ...history, { role: "user", content: prompt }],
           max_completion_tokens: 3072
         }),
         signal: controllerSignal
@@ -157,6 +182,7 @@ router.post("/chat/:id", async (req, res) => {
 router.post("/chat/:id/stream", async (req, res) => {
   const conversationId = String(req.params.id || "");
   const prompt = String(req.body.prompt || "").trim();
+  const history = normalizeHistory(req.body.history);
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(conversationId)) {
     return res.status(400).json({ error: "Invalid conversation." });
   }
@@ -164,6 +190,7 @@ router.post("/chat/:id/stream", async (req, res) => {
     return res.status(400).json({ error: "Enter a question of up to 4,000 characters." });
   }
 
+  let cleanup = () => {};
   try {
     const member = await pool.query(
       "SELECT 1 FROM conversation_members WHERE conversation_id = $1 AND user_id = $2 LIMIT 1",
@@ -172,7 +199,21 @@ router.post("/chat/:id/stream", async (req, res) => {
     if (!member.rowCount) return res.status(404).json({ error: "Conversation not found." });
 
     const provider = String(process.env.GALAXY_AI_PROVIDER || (process.env.GEMINI_API_KEY ? "gemini" : "openai")).toLowerCase();
-    const signal = AbortSignal.timeout(45000);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => {
+      const timeoutError = new Error("Galaxy AI timed out.");
+      timeoutError.name = "TimeoutError";
+      controller.abort(timeoutError);
+    }, 45000);
+    const onClose = () => {
+      if (!res.writableEnded) controller.abort();
+    };
+    res.on("close", onClose);
+    cleanup = () => {
+      clearTimeout(timeoutId);
+      res.off("close", onClose);
+    };
+    const signal = controller.signal;
     let upstream;
 
     if (provider === "gemini") {
@@ -180,12 +221,19 @@ router.post("/chat/:id/stream", async (req, res) => {
       if (!apiKey) return res.status(503).json({ error: "GEMINI_API_KEY is missing from the Galaxy web service environment in Render." });
       const model = process.env.GALAXY_AI_MODEL || "gemini-3.8-flash";
       const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":streamGenerateContent?alt=sse";
+      const geminiContents = [
+        ...history.map((item) => ({
+          role: item.role === "assistant" ? "model" : "user",
+          parts: [{ text: item.content }]
+        })),
+        { role: "user", parts: [{ text: prompt }] }
+      ];
       upstream = await fetch(url, {
         method: "POST",
         headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          contents: geminiContents,
           generationConfig: { maxOutputTokens: 3072 }
         }),
         signal
@@ -199,7 +247,7 @@ router.post("/chat/:id/stream", async (req, res) => {
         headers: { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" },
         body: JSON.stringify({
           model,
-          messages: [{ role: "system", content: SYSTEM_PROMPT }, { role: "user", content: prompt }],
+          messages: [{ role: "system", content: SYSTEM_PROMPT }, ...history, { role: "user", content: prompt }],
           max_completion_tokens: 3072,
           stream: true
         }),
@@ -277,6 +325,7 @@ router.post("/chat/:id/stream", async (req, res) => {
       reader.releaseLock();
     }
   } catch (error) {
+    if (error.name === "AbortError" && (res.writableEnded || res.destroyed)) return;
     console.error("Galaxy AI streaming request failed:", error.name, error.message);
     if (res.headersSent) {
       if (!res.writableEnded) {
@@ -289,6 +338,8 @@ router.post("/chat/:id/stream", async (req, res) => {
     } else {
       res.status(502).json({ error: "Galaxy AI is temporarily unavailable. Please try again." });
     }
+  } finally {
+    cleanup();
   }
 });
 

@@ -1,0 +1,1385 @@
+/* =====================================================================
+   Galaxy AI — ChatGPT-style Workspace
+   Neutral dark charcoal surfaces, collapsible Recent Chats sidebar,
+   centered prose column, code blocks, and floating pill composer.
+   ===================================================================== */
+
+body.wa-ai-open {
+  overflow: hidden;
+}
+
+/* Launcher chip above the Galaxy chat message composer */
+.wa-galaxy-ai {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 4px 2px;
+  background: transparent;
+  z-index: 5;
+}
+
+.wa-ai-launch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 6px 13px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: #212121;
+  color: #ececec;
+  font-family: var(--font, "DM Sans", system-ui, -apple-system, sans-serif);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+  z-index: 1;
+}
+
+.wa-ai-launch::first-letter {
+  color: #c4b5fd;
+}
+
+.wa-ai-launch:hover {
+  transform: translateY(-1px);
+  background: #2c2c2c;
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.wa-ai-launch:active {
+  transform: scale(0.98);
+}
+
+/* Full-screen ChatGPT overlay */
+.gai-overlay {
+  --gai-sidebar-bg: #171717;
+  --gai-main-bg: #212121;
+  --gai-surface: #2f2f2f;
+  --gai-surface-hover: #383838;
+  --gai-border: rgba(255, 255, 255, 0.08);
+  --gai-border-strong: rgba(255, 255, 255, 0.14);
+  --gai-text: #ececec;
+  --gai-text-secondary: #b4b4b4;
+  --gai-muted: #8e8e8e;
+  --gai-accent: #c4b5fd;
+  --gai-danger: #f87171;
+  --gai-sidebar-w: 264px;
+  --gai-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  display: flex;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--gai-main-bg);
+  color: var(--gai-text);
+  font-family: var(--font, "DM Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.gai-overlay[hidden] {
+  display: none !important;
+}
+
+.gai-overlay *,
+.gai-overlay *::before,
+.gai-overlay *::after {
+  box-sizing: border-box;
+}
+
+.gai-overlay button {
+  font-family: inherit;
+  min-height: 0;
+  box-shadow: none;
+  transform: none;
+}
+
+.gai-overlay button:hover {
+  transform: none;
+}
+
+.gai-overlay button:focus-visible,
+.gai-overlay input:focus-visible,
+.gai-overlay textarea:focus-visible,
+.gai-overlay a:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+}
+
+/* Custom subtle scrollbars */
+.gai-overlay * {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+
+.gai-overlay ::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+.gai-overlay ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.gai-overlay ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+}
+
+.gai-overlay ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+/* =====================================================================
+   LEFT SIDEBAR (RECENT CHATS)
+   ===================================================================== */
+
+.gai-sidebar {
+  width: var(--gai-sidebar-w);
+  flex: 0 0 var(--gai-sidebar-w);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: max(10px, env(safe-area-inset-top)) 10px max(12px, env(safe-area-inset-bottom));
+  background: var(--gai-sidebar-bg);
+  border-right: 1px solid var(--gai-border);
+  overflow: hidden;
+  transition: width 0.22s var(--gai-ease), flex-basis 0.22s var(--gai-ease), padding 0.22s var(--gai-ease), opacity 0.18s ease, transform 0.22s var(--gai-ease);
+  z-index: 30;
+}
+
+.gai-overlay.is-sidebar-collapsed .gai-sidebar {
+  width: 0;
+  flex-basis: 0;
+  padding-left: 0;
+  padding-right: 0;
+  border-right-width: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.gai-sidebar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 2px 10px;
+  flex-shrink: 0;
+}
+
+.gai-sidebar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--gai-text);
+  font-family: var(--display, "Space Grotesk", "DM Sans", system-ui, sans-serif);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+}
+
+.gai-sidebar-brand:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.gai-spark {
+  display: inline-grid;
+  place-items: center;
+  color: var(--gai-accent);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.gai-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--gai-text-secondary);
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.gai-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--gai-text);
+}
+
+.gai-icon-btn svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.gai-new-chat-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  margin-bottom: 8px;
+  border: 1px solid var(--gai-border);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--gai-text);
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.gai-new-chat-btn:hover {
+  background: rgba(255, 255, 255, 0.085);
+  border-color: var(--gai-border-strong);
+}
+
+.gai-new-chat-btn svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--gai-text-secondary);
+}
+
+.gai-new-chat-btn kbd {
+  margin-left: auto;
+  font-family: inherit;
+  font-size: 10.5px;
+  color: var(--gai-muted);
+  border: 1px solid var(--gai-border);
+  border-radius: 5px;
+  padding: 1px 5px;
+}
+
+.gai-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.gai-search-wrap svg {
+  position: absolute;
+  left: 10px;
+  width: 15px;
+  height: 15px;
+  color: var(--gai-muted);
+  pointer-events: none;
+}
+
+.gai-search-input {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 10px 7px 32px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.045);
+  color: var(--gai-text);
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.gai-search-input::placeholder {
+  color: var(--gai-muted);
+}
+
+.gai-search-input:focus {
+  background: #242424;
+  border-color: var(--gai-border-strong);
+}
+
+/* Recent chats list */
+.gai-history {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 0 8px;
+}
+
+.gai-history-group {
+  margin-bottom: 14px;
+}
+
+.gai-history-label {
+  padding: 6px 10px 4px;
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--gai-muted);
+  letter-spacing: 0.02em;
+}
+
+.gai-history-empty {
+  padding: 18px 12px;
+  margin: 0;
+  color: var(--gai-muted);
+  font-size: 13px;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.gai-thread-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 9px;
+  margin-bottom: 1px;
+  transition: background 0.12s ease;
+}
+
+.gai-thread-row:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.gai-thread-row.active {
+  background: #2a2a2a;
+}
+
+.gai-thread-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 34px 8px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--gai-text-secondary);
+  font-size: 13.5px;
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gai-thread-row:hover .gai-thread-btn,
+.gai-thread-row.active .gai-thread-btn {
+  color: var(--gai-text);
+}
+
+.gai-thread-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+}
+
+.gai-pin-icon {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  color: var(--gai-muted);
+}
+
+.gai-thread-more {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%) !important;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--gai-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.gai-thread-row:hover .gai-thread-more,
+.gai-thread-row.active .gai-thread-more,
+.gai-thread-row.menu-open .gai-thread-more,
+.gai-thread-more:focus-visible {
+  opacity: 1;
+}
+
+.gai-thread-more:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--gai-text);
+}
+
+.gai-thread-rename-input {
+  width: 100%;
+  margin: 3px 4px;
+  padding: 6px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 7px;
+  background: #242424;
+  color: var(--gai-text);
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+/* Floating row context menu */
+.gai-row-menu {
+  position: fixed;
+  z-index: 10120;
+  min-width: 158px;
+  padding: 5px;
+  border: 1px solid var(--gai-border-strong);
+  border-radius: 12px;
+  background: #262626;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55);
+}
+
+.gai-row-menu[hidden] {
+  display: none;
+}
+
+.gai-row-menu button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--gai-text);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gai-row-menu button:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.gai-row-menu button svg {
+  width: 15px;
+  height: 15px;
+  color: var(--gai-text-secondary);
+}
+
+.gai-row-menu button.is-danger {
+  color: #fca5a5;
+}
+
+.gai-row-menu button.is-danger svg {
+  color: #f87171;
+}
+
+.gai-row-menu button.is-danger:hover {
+  background: rgba(248, 113, 113, 0.14);
+}
+
+/* Sidebar Footer */
+.gai-sidebar-footer {
+  flex-shrink: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--gai-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gai-user-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 10px;
+}
+
+.gai-user-info {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.gai-user-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  background: #383838;
+  color: #ececec;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.gai-user-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gai-user-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.gai-user-meta strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gai-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gai-user-meta small {
+  font-size: 11px;
+  color: var(--gai-muted);
+}
+
+.gai-clear-btn {
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--gai-muted);
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.gai-clear-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fca5a5;
+}
+
+.gai-clear-btn[hidden] {
+  display: none;
+}
+
+.gai-scrim {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.56);
+  backdrop-filter: blur(2px);
+  z-index: 25;
+}
+
+/* =====================================================================
+   MAIN CHAT AREA
+   ===================================================================== */
+
+.gai-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  position: relative;
+  background: var(--gai-main-bg);
+}
+
+.gai-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 56px;
+  padding: max(8px, env(safe-area-inset-top)) 14px 8px;
+  flex-shrink: 0;
+  background: var(--gai-main-bg);
+  z-index: 10;
+}
+
+.gai-header-left,
+.gai-header-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.gai-header-left {
+  flex: 1 1 auto;
+}
+
+.gai-header-title-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--gai-text);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  cursor: pointer;
+}
+
+.gai-header-title-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.gai-header-title-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gai-model-tag {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--gai-muted);
+  flex-shrink: 0;
+}
+
+/* Transcript Scroll Region */
+.gai-scroll {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+}
+
+.gai-transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: min(100%, 768px);
+  margin: 0 auto;
+  padding: 18px 20px 36px;
+  flex: 1 0 auto;
+}
+
+/* Welcome Empty State */
+.gai-welcome {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  padding: 24px 12px 44px;
+  text-align: center;
+}
+
+.gai-welcome-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.gai-welcome-emblem {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--gai-border-strong);
+  background: #282828;
+  color: var(--gai-accent);
+  font-size: 20px;
+}
+
+.gai-welcome h2 {
+  margin: 0;
+  font-family: var(--display, "Space Grotesk", "DM Sans", system-ui, sans-serif);
+  font-size: clamp(24px, 4vw, 31px);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--gai-text);
+}
+
+.gai-welcome p {
+  margin: 0;
+  color: var(--gai-muted);
+  font-size: 14px;
+}
+
+.gai-suggestions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: min(100%, 600px);
+}
+
+.gai-suggestion {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 13px 15px;
+  border: 1px solid var(--gai-border);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--gai-text);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.gai-suggestion:hover {
+  background: rgba(255, 255, 255, 0.055);
+  border-color: var(--gai-border-strong);
+}
+
+.gai-suggestion strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--gai-text);
+}
+
+.gai-suggestion span {
+  font-size: 12.5px;
+  color: var(--gai-muted);
+  line-height: 1.4;
+}
+
+/* =====================================================================
+   MESSAGES (USER + ASSISTANT)
+   ===================================================================== */
+
+.gai-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* User message — clean ChatGPT right-aligned neutral pill */
+.gai-msg-user {
+  align-items: flex-end;
+}
+
+.gai-user-bubble {
+  max-width: min(82%, 560px);
+  padding: 11px 16px;
+  border-radius: 22px;
+  background: var(--gai-surface);
+  color: var(--gai-text);
+  font-size: 15px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.gai-edit-box {
+  width: min(100%, 640px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--gai-border-strong);
+  border-radius: 18px;
+  background: var(--gai-surface);
+}
+
+.gai-edit-box textarea {
+  width: 100%;
+  min-height: 60px;
+  max-height: 220px;
+  padding: 4px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--gai-text);
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.gai-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.gai-btn-secondary,
+.gai-btn-solid {
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gai-btn-secondary {
+  border: 1px solid var(--gai-border-strong);
+  background: transparent;
+  color: var(--gai-text);
+}
+
+.gai-btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.gai-btn-solid {
+  border: 0;
+  background: #ffffff;
+  color: #141414;
+}
+
+.gai-btn-solid:hover {
+  background: #e5e5e5;
+}
+
+/* Assistant message — full-width ChatGPT prose column */
+.gai-msg-assistant {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  column-gap: 14px;
+  align-items: start;
+}
+
+.gai-assistant-avatar {
+  width: 30px;
+  height: 30px;
+  margin-top: 2px;
+  border-radius: 50%;
+  border: 1px solid var(--gai-border-strong);
+  background: #282828;
+  display: grid;
+  place-items: center;
+  color: var(--gai-accent);
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.gai-assistant-col {
+  min-width: 0;
+}
+
+.gai-answer {
+  color: var(--gai-text);
+  font-size: 15.5px;
+  line-height: 1.72;
+  overflow-wrap: anywhere;
+}
+
+.gai-answer > :first-child {
+  margin-top: 0;
+}
+
+.gai-answer > :last-child {
+  margin-bottom: 0;
+}
+
+.gai-answer p {
+  margin: 0 0 14px;
+}
+
+.gai-answer h2,
+.gai-answer h3,
+.gai-answer h4,
+.gai-answer h5 {
+  margin: 22px 0 9px;
+  color: #ffffff;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.gai-answer h2 { font-size: 20px; }
+.gai-answer h3 { font-size: 17.5px; }
+.gai-answer h4 { font-size: 16px; }
+.gai-answer h5 { font-size: 15px; }
+
+.gai-answer ul,
+.gai-answer ol {
+  margin: 8px 0 16px;
+  padding-left: 24px;
+}
+
+.gai-answer li {
+  margin: 5px 0;
+  padding-left: 3px;
+}
+
+.gai-answer strong {
+  color: #ffffff;
+  font-weight: 650;
+}
+
+.gai-answer a {
+  color: #93c5fd;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.gai-answer blockquote {
+  margin: 12px 0 16px;
+  padding: 6px 0 6px 14px;
+  border-left: 3px solid rgba(255, 255, 255, 0.25);
+  color: var(--gai-text-secondary);
+}
+
+.gai-answer hr {
+  margin: 18px 0;
+  border: 0;
+  border-top: 1px solid var(--gai-border-strong);
+}
+
+.gai-answer code:not(pre code) {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.09);
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+  font-size: 0.88em;
+  color: #f3f3f3;
+}
+
+/* ChatGPT-style Fenced Code Block */
+.gai-code-block {
+  margin: 14px 0 18px;
+  border: 1px solid var(--gai-border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0d0d0d;
+}
+
+.gai-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  background: #2b2b2b;
+  color: var(--gai-text-secondary);
+  font-size: 12px;
+}
+
+.gai-code-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--gai-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.gai-code-copy:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.gai-code-block pre {
+  margin: 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  background: #0d0d0d;
+  color: #f0f0f0;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+  font-size: 13.5px;
+  line-height: 1.55;
+  white-space: pre;
+}
+
+/* Markdown Tables */
+.gai-table-wrap {
+  margin: 14px 0 18px;
+  overflow-x: auto;
+  border: 1px solid var(--gai-border);
+  border-radius: 10px;
+}
+
+.gai-answer table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.gai-answer th,
+.gai-answer td {
+  padding: 9px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--gai-border);
+}
+
+.gai-answer th {
+  background: rgba(255, 255, 255, 0.05);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.gai-answer tr:last-child td {
+  border-bottom: 0;
+}
+
+/* Streaming thinking dot */
+.gai-thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  color: var(--gai-muted);
+  font-size: 14px;
+}
+
+.gai-thinking-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ececec;
+  animation: gai-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes gai-pulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+
+.gai-error-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 15px;
+  border: 1px solid rgba(248, 113, 113, 0.36);
+  border-radius: 12px;
+  background: rgba(248, 113, 113, 0.1);
+  color: #fecaca;
+  font-size: 13.5px;
+}
+
+.gai-stopped-note {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--gai-muted);
+}
+
+/* Action bar under messages */
+.gai-msg-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 4px;
+  opacity: 0.85;
+  transition: opacity 0.14s ease;
+}
+
+.gai-msg-user .gai-msg-actions {
+  opacity: 0;
+}
+
+.gai-msg-user:hover .gai-msg-actions,
+.gai-msg-user:focus-within .gai-msg-actions {
+  opacity: 1;
+}
+
+.gai-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--gai-muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.gai-action-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--gai-text);
+}
+
+.gai-action-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* Floating Scroll-to-bottom button */
+.gai-scroll-down {
+  position: absolute;
+  left: 50%;
+  bottom: 118px;
+  transform: translateX(-50%) !important;
+  z-index: 12;
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--gai-border-strong);
+  border-radius: 50%;
+  background: #2b2b2b;
+  color: var(--gai-text);
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45) !important;
+}
+
+.gai-scroll-down[hidden] {
+  display: none;
+}
+
+.gai-scroll-down:hover {
+  background: #383838;
+}
+
+/* =====================================================================
+   COMPOSER (CHATGPT FLOATING PILL)
+   ===================================================================== */
+
+.gai-composer-wrap {
+  flex: 0 0 auto;
+  width: min(100%, 768px);
+  margin: 0 auto;
+  padding: 6px 16px max(10px, env(safe-area-inset-bottom));
+}
+
+.gai-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 12px 10px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 26px;
+  background: var(--gai-surface);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.28);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.gai-composer:focus-within {
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow: 0 6px 28px rgba(0, 0, 0, 0.36);
+}
+
+.gai-composer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.gai-composer textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 28px;
+  max-height: 200px;
+  padding: 5px 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--gai-text);
+  font-family: inherit;
+  font-size: 15.5px;
+  line-height: 1.5;
+  resize: none;
+  box-shadow: none;
+}
+
+.gai-composer textarea::placeholder {
+  color: var(--gai-muted);
+}
+
+.gai-send-btn {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #141414;
+  cursor: pointer;
+  transition: background 0.14s ease, opacity 0.14s ease;
+}
+
+.gai-send-btn svg {
+  width: 17px;
+  height: 17px;
+}
+
+.gai-send-btn:hover:not(:disabled) {
+  background: #e2e2e2;
+}
+
+.gai-send-btn:disabled {
+  background: #676767;
+  color: #2f2f2f;
+  cursor: default;
+}
+
+.gai-send-btn.is-stop {
+  background: #ffffff;
+  color: #141414;
+}
+
+.gai-composer-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 18px;
+  margin: 7px 0 0;
+  color: var(--gai-muted);
+  font-size: 11.5px;
+  text-align: center;
+}
+
+.gai-char-count {
+  font-variant-numeric: tabular-nums;
+  color: var(--gai-text-secondary);
+}
+
+.gai-char-count[hidden] {
+  display: none;
+}
+
+/* =====================================================================
+   INLINE TOAST / STATUS NOTICE
+   ===================================================================== */
+
+.gai-toast {
+  position: fixed;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10140;
+  padding: 8px 14px;
+  border: 1px solid var(--gai-border-strong);
+  border-radius: 999px;
+  background: #2b2b2b;
+  color: var(--gai-text);
+  font-size: 13px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+
+.gai-toast[hidden] {
+  display: none;
+}
+
+/* =====================================================================
+   MOBILE & TABLET
+   ===================================================================== */
+
+@media (max-width: 768px) {
+  .gai-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(82vw, 290px);
+    flex-basis: auto;
+    transform: translateX(-100%);
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    border-right: 1px solid var(--gai-border-strong);
+    box-shadow: 12px 0 40px rgba(0, 0, 0, 0.6);
+  }
+
+  .gai-overlay.is-mobile-drawer-open .gai-sidebar {
+    transform: translateX(0);
+  }
+
+  .gai-overlay.is-mobile-drawer-open .gai-scrim {
+    display: block;
+  }
+
+  .gai-overlay.is-sidebar-collapsed .gai-sidebar {
+    width: min(82vw, 290px);
+    padding: max(10px, env(safe-area-inset-top)) 10px max(12px, env(safe-area-inset-bottom));
+    border-right-width: 1px;
+  }
+
+  .gai-new-chat-btn kbd {
+    display: none;
+  }
+
+  .gai-thread-more {
+    opacity: 0.78;
+  }
+
+  .gai-suggestions {
+    grid-template-columns: 1fr;
+  }
+
+  .gai-transcript {
+    padding: 12px 16px 28px;
+    gap: 20px;
+  }
+
+  .gai-user-bubble {
+    max-width: 88%;
+  }
+
+  .gai-msg-user .gai-msg-actions {
+    opacity: 0.85;
+  }
+
+  .gai-msg-assistant {
+    grid-template-columns: 26px minmax(0, 1fr);
+    column-gap: 10px;
+  }
+
+  .gai-assistant-avatar {
+    width: 26px;
+    height: 26px;
+    font-size: 12px;
+  }
+
+  .gai-answer {
+    font-size: 15px;
+    line-height: 1.66;
+  }
+
+  .gai-composer-wrap {
+    padding: 6px 12px max(10px, env(safe-area-inset-bottom));
+  }
+
+  .gai-composer textarea {
+    font-size: 16px;
+  }
+
+  .gai-scroll-down {
+    bottom: 108px;
+  }
+
+  .gai-model-tag {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gai-overlay *,
+  .gai-overlay *::before,
+  .gai-overlay *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
