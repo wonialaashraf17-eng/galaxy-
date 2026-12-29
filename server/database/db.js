@@ -6,45 +6,46 @@ const connectionString = rawConnectionString
   .trim()
   .replace(/^(['"])(.*)\1$/, "$2")
   .trim();
-try {
-  const parsed = new URL(connectionString);
-
-  console.log("Galaxy database diagnostic:", {
-    protocol: parsed.protocol,
-    hostname: parsed.hostname,
-    databaseConfigured: Boolean(parsed.pathname),
-    sslConfigured: parsed.searchParams.get("sslmode")
-  });
-} catch {
-  console.error("Galaxy database URL parsing failed.");
-}
 
 if (!connectionString) {
   throw new Error("DATABASE_URL is not configured.");
 }
 
+let parsedConnection;
 try {
-  const parsed = new URL(connectionString);
-  if (!parsed.hostname || (parsed.hostname !== "localhost" && !parsed.hostname.includes("."))) {
-    console.warn(
-      `DATABASE_URL hostname "${parsed.hostname || "(empty)"}" does not look like a full database host. Check DATABASE_URL for typos or unescaped special characters (@, #, /, ?) in the password.`
-    );
-  }
+  parsedConnection = new URL(connectionString);
 } catch {
-  console.error(
-    "DATABASE_URL is not a valid URL. Expected format: postgresql://user:password@host/dbname?sslmode=require"
-  );
+  throw new Error("DATABASE_URL is not a valid PostgreSQL URL.");
 }
 
+if (!["postgres:", "postgresql:"].includes(parsedConnection.protocol)) {
+  throw new Error("DATABASE_URL must use the postgres:// or postgresql:// protocol.");
+}
+if (!parsedConnection.hostname) {
+  throw new Error("DATABASE_URL must include a database hostname.");
+}
+
+// TLS certificate verification stays enabled by default. The explicit opt-out
+// exists only for operators who understand the security trade-off.
+const rejectUnauthorized = process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== "false";
+const poolMax = Number.parseInt(process.env.DATABASE_POOL_MAX || "10", 10);
 const pool = new Pool({
   connectionString,
-  ssl: {
-    rejectUnauthorized: false
-  }
+  ssl: { rejectUnauthorized },
+  max: Number.isInteger(poolMax) && poolMax > 0 ? Math.min(poolMax, 50) : 10,
+  idleTimeoutMillis: 30_000,
+  connectionTimeoutMillis: 10_000,
+  keepAlive: true,
+  keepAliveInitialDelayMillis: 10_000,
+  application_name: "galaxy-api"
 });
 
 pool.on("error", (error) => {
-  console.error("Unexpected database error:", error);
+  // Never log connection strings or credentials.
+  console.error("Unexpected idle PostgreSQL client error:", {
+    code: error.code || "UNKNOWN",
+    message: "A pooled database connection failed."
+  });
 });
 
 module.exports = pool;
