@@ -20,9 +20,7 @@ router.get("/infrastructure/overview", core.requirePermission("monitoring.read")
       FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE c.relkind IN ('r','m') AND n.nspname NOT IN ('pg_catalog','information_schema')
       ORDER BY pg_total_relation_size(c.oid) DESC LIMIT 20`),
-    db.query(`SELECT status, conclusion, created_at, updated_at
-      FROM admin_audit_logs WHERE action ILIKE '%backup%'
-      ORDER BY created_at DESC LIMIT 20`).catch(() => ({ rows: [] }))
+    Promise.resolve({ rows: [] })
   ]);
   const totalBytes = storage.rows.reduce((sum, row) => sum + Number(row.bytes || 0), 0);
   res.set("Cache-Control", "no-store");
