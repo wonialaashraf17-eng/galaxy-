@@ -20,7 +20,13 @@ router.get("/infrastructure/overview", core.requirePermission("monitoring.read")
       FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE c.relkind IN ('r','m') AND n.nspname NOT IN ('pg_catalog','information_schema')
       ORDER BY pg_total_relation_size(c.oid) DESC LIMIT 20`),
-    Promise.resolve({ rows: [] })
+    db.query("SELECT to_regclass('public.galaxy_backup_runs') AS table_name").then(async check => {
+      if (!check.rows[0]?.table_name) return { rows: [], available: false };
+      const result = await db.query(`SELECT workflow_run_id, run_number, status, artifact_name, backup_file, run_url,
+        started_at, completed_at, reported_at
+        FROM galaxy_backup_runs ORDER BY COALESCE(completed_at, reported_at) DESC LIMIT 30`);
+      return { ...result, available: true };
+    })
   ]);
   const totalBytes = storage.rows.reduce((sum, row) => sum + Number(row.bytes || 0), 0);
   res.set("Cache-Control", "no-store");
@@ -33,8 +39,11 @@ router.get("/infrastructure/overview", core.requirePermission("monitoring.read")
     },
     backups: {
       events: backup.rows,
-      source: "admin_audit_logs",
-      note: "Workflow artifact inventory is not available from the application database. Configure GitHub Actions status integration to show verified artifact inventory."
+      connected: backup.available === true,
+      source: "galaxy_backup_runs",
+      note: backup.available === true
+        ? "Run history is reported by the encrypted backup workflow. Artifact presence and restore validity still require independent verification."
+        : "Apply server/database/migrations/002_galaxy_backup_runs.sql, then configure BACKUP_STATUS_WEBHOOK_SECRET in Render and GitHub Actions."
     },
     media: {
       provider: process.env.GALAXY_MEDIA_PROVIDER || "cloudinary",

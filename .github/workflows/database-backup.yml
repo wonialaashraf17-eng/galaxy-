@@ -84,3 +84,37 @@ jobs:
           path: ${{ env.BACKUP_FILE }}
           if-no-files-found: error
           retention-days: 30
+
+      - name: Report backup run status to Galaxy
+        if: always()
+        shell: bash
+        env:
+          BACKUP_STATUS_WEBHOOK_SECRET: ${{ secrets.BACKUP_STATUS_WEBHOOK_SECRET }}
+          JOB_STATUS: ${{ job.status }}
+          BACKUP_FILE: ${{ env.BACKUP_FILE }}
+        run: |
+          set -u
+          if [ -z "${BACKUP_STATUS_WEBHOOK_SECRET:-}" ]; then
+            echo "::warning::BACKUP_STATUS_WEBHOOK_SECRET is not configured; dashboard history will not update."
+            exit 0
+          fi
+          artifact_name=""
+          backup_file=""
+          if [ "$JOB_STATUS" = "success" ]; then
+            artifact_name="galaxy-database-backup-${GITHUB_RUN_ID}"
+            backup_file="$(basename "${BACKUP_FILE:-}")"
+          fi
+          payload="$(jq -n \
+            --argjson workflow_run_id "$GITHUB_RUN_ID" \
+            --argjson run_number "$GITHUB_RUN_NUMBER" \
+            --arg status "$JOB_STATUS" \
+            --arg artifact_name "$artifact_name" \
+            --arg backup_file "$backup_file" \
+            --arg run_url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --arg completed_at "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" \
+            '{workflow_run_id:$workflow_run_id,run_number:$run_number,status:$status,artifact_name:$artifact_name,backup_file:$backup_file,run_url:$run_url,completed_at:$completed_at}')"
+          curl --fail --silent --show-error --retry 3 --retry-delay 2 \
+            -X POST "https://galaxy-i262.onrender.com/api/internal/backup-status" \
+            -H "Authorization: Bearer $BACKUP_STATUS_WEBHOOK_SECRET" \
+            -H "Content-Type: application/json" \
+            --data "$payload" || echo "::warning::Galaxy could not record this backup run. The backup artifact was not changed."
