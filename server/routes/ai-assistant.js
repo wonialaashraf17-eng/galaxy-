@@ -54,7 +54,7 @@ router.post("/chat/:id", async (req, res) => {
     if (!member.rowCount) return res.status(404).json({ error: "Conversation not found." });
 
     const provider = String(process.env.GALAXY_AI_PROVIDER || (process.env.GEMINI_API_KEY ? "gemini" : "openai")).toLowerCase();
-    const controllerSignal = AbortSignal.timeout(30000);
+    const controllerSignal = AbortSignal.timeout(45000);
     let reply = "";
     let model = "";
 
