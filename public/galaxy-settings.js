@@ -208,7 +208,9 @@
         return;
       }
       const fn = actions[act];
-      if (act !== "privacy") close();
+      // Notification settings may request browser permission; keep the Settings page
+      // visible so the user can return to the other settings without reopening it.
+      if (act !== "privacy" && act !== "notify") close();
       fn?.();
     }));
     page.querySelector("[data-close]").addEventListener("click", close);
