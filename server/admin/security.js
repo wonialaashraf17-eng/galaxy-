@@ -139,4 +139,62 @@ router.get("/security/audit-logs/verify", core.requirePermission("security.inves
   return res.json({ ok: !problem, checked: rows.rowCount, olderUnchained: legacy.rows[0].n, problem });
 }));
 
+
+// Administrator activity intelligence. Uses the existing tamper-evident audit log.
+router.get("/security/activity-monitoring", core.requirePermission("security.read"), core.asyncRoute(async (req, res) => {
+  const requestedDays = Number.parseInt(req.query.days, 10);
+  const days = [7, 30, 90].includes(requestedDays) ? requestedDays : 30;
+  const [summary, daily, actors, actions] = await Promise.all([
+    db.query(
+      `SELECT COUNT(*)::int AS total_actions,
+              COUNT(DISTINCT admin_id)::int AS active_administrators,
+              COUNT(*) FILTER (WHERE outcome = 'denied')::int AS denied_actions,
+              COUNT(*) FILTER (WHERE outcome = 'failed')::int AS failed_actions,
+              COUNT(*) FILTER (WHERE outcome = 'success')::int AS successful_actions
+       FROM admin_audit_logs WHERE created_at >= NOW() - ($1::int * INTERVAL '1 day')`,
+      [days]
+    ),
+    db.query(
+      `SELECT d.day::date AS date,
+              COUNT(l.id)::int AS total,
+              COUNT(l.id) FILTER (WHERE l.outcome = 'denied')::int AS denied,
+              COUNT(l.id) FILTER (WHERE l.outcome = 'failed')::int AS failed
+       FROM generate_series(CURRENT_DATE - ($1::int - 1), CURRENT_DATE, INTERVAL '1 day') d(day)
+       LEFT JOIN admin_audit_logs l ON l.created_at >= d.day
+         AND l.created_at < d.day + INTERVAL '1 day'
+       GROUP BY d.day ORDER BY d.day`,
+      [days]
+    ),
+    db.query(
+      `SELECT a.id AS admin_id, a.display_name, a.email,
+              COUNT(l.id)::int AS actions,
+              MAX(l.created_at) AS last_action,
+              COUNT(l.id) FILTER (WHERE l.outcome = 'denied')::int AS denied
+       FROM admin_audit_logs l
+       LEFT JOIN admin_accounts a ON a.id = l.admin_id
+       WHERE l.created_at >= NOW() - ($1::int * INTERVAL '1 day')
+       GROUP BY a.id, a.display_name, a.email
+       ORDER BY actions DESC, last_action DESC LIMIT 10`,
+      [days]
+    ),
+    db.query(
+      `SELECT action, COUNT(*)::int AS total,
+              COUNT(*) FILTER (WHERE outcome <> 'success')::int AS unsuccessful,
+              MAX(created_at) AS last_seen
+       FROM admin_audit_logs
+       WHERE created_at >= NOW() - ($1::int * INTERVAL '1 day')
+       GROUP BY action ORDER BY total DESC, last_seen DESC LIMIT 12`,
+      [days]
+    )
+  ]);
+  res.set("Cache-Control", "no-store");
+  return res.json({
+    days,
+    summary: summary.rows[0],
+    daily: daily.rows,
+    administrators: actors.rows,
+    actions: actions.rows
+  });
+}));
+
 module.exports = router;
