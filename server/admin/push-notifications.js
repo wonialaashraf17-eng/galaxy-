@@ -13,9 +13,20 @@ function configure() {
     process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
 }
 function validSubscription(value) {
-  return value && typeof value.endpoint === "string" && value.endpoint.startsWith("https://") &&
-    value.endpoint.length <= 2048 && typeof value.keys?.p256dh === "string" &&
-    value.keys.p256dh.length <= 256 && typeof value.keys?.auth === "string" && value.keys.auth.length <= 256;
+  if (!value || typeof value.endpoint !== "string" || value.endpoint.length > 2048 ||
+      typeof value.keys?.p256dh !== "string" || typeof value.keys?.auth !== "string" ||
+      value.keys.p256dh.length > 256 || value.keys.auth.length > 256) return false;
+  try {
+    const endpoint = new URL(value.endpoint);
+    const host = endpoint.hostname.toLowerCase();
+    const trustedPushHost = host === "fcm.googleapis.com" ||
+      host === "updates.push.services.mozilla.com" ||
+      host.endsWith(".push.services.mozilla.com") ||
+      host === "web.push.apple.com" ||
+      host.endsWith(".notify.windows.com");
+    return endpoint.protocol === "https:" && trustedPushHost &&
+      /^[A-Za-z0-9_-]+$/.test(value.keys.p256dh) && /^[A-Za-z0-9_-]+$/.test(value.keys.auth);
+  } catch { return false; }
 }
 async function sendToAdmin(adminId, payload) {
   configure();
