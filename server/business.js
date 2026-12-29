@@ -260,7 +260,14 @@ router.get("/u/:username", optionalUser, async (req, res) => {
     const business = await loadBusiness(req.params.username, req.user?.id);
     const own = Boolean(business && req.user && String(req.user.id) === String(business.id));
     if (!business || ((!business.is_listed || business.status !== "active") && !own)) return res.status(404).json({ error: "This business is not on Discover." });
-    if (!own && req.query.track !== "0") await recordEvent(business.id, req.user?.id, "view", 30).catch((e) => console.error("Record business view failed:", e.message));
+    if (!own && req.query.track !== "0") {
+      const recorded = await recordEvent(business.id, req.user?.id, "view", 30).catch((e) => { console.error("Record business view failed:", e.message); return false; });
+      if (recorded) {
+        const { notifyUser } = require("./utils/activity-notifications");
+        const viewerName = req.user?.display_name || req.user?.username || "Someone";
+        await notifyUser({ userId: business.id, actorId: req.user?.id || null, type: "business_view", title: "Your business was viewed", body: viewerName + " viewed " + business.name + ".", url: "/?open=discover&business=" + encodeURIComponent(business.username || req.params.username), tag: "galaxy-business-view-" + (req.user?.id || "guest") });
+      }
+    }
     res.json({ business: { ...business, is_own: own, is_promoted: Boolean(business.boost_id) } });
   } catch (error) { sendError(res, error, "Could not load this business"); }
 });
