@@ -347,12 +347,28 @@ router.post("/u/:username/reviews", requireUser, async (req, res) => {
     const rating = Number(req.body?.rating);
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) return res.status(400).json({ error: "Choose 1 to 5 stars." });
     const content = String(req.body?.content ?? "").trim().slice(0, 600);
+    const prior = await pool.query(
+      "SELECT id FROM business_reviews WHERE business_id = $1 AND reviewer_id = $2",
+      [b.user_id, req.user.id]
+    );
     const result = await pool.query(
       `INSERT INTO business_reviews (business_id, reviewer_id, rating, content) VALUES ($1, $2, $3, $4)
        ON CONFLICT (business_id, reviewer_id) DO UPDATE SET rating = $3, content = $4, updated_at = NOW()
        RETURNING id, rating, content, created_at, updated_at`,
       [b.user_id, req.user.id, rating, content]
     );
+    if (!prior.rowCount && content) {
+      const { notifyUser } = require("./utils/activity-notifications");
+      const actorName = req.user.display_name || req.user.username || "Someone";
+      await notifyUser({
+        userId: b.user_id, actorId: req.user.id, type: "business_comment",
+        title: "New comment on your business",
+        body: actorName + " commented on " + (b.name || "your business") + ": " + content.slice(0, 120),
+        url: "/?open=discover&business=" + encodeURIComponent(req.params.username),
+        tag: "galaxy-business-comment-" + req.user.id,
+        preference: "comments_enabled"
+      });
+    }
     res.status(201).json({ review: result.rows[0] });
   } catch (error) { sendError(res, error, "Could not save your review"); }
 });
