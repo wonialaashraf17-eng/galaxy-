@@ -52,12 +52,12 @@ async function ensureIncidentSchema() {
         ALTER TABLE admin_incident_actions DROP CONSTRAINT IF EXISTS admin_incident_actions_action_check
       `);
       await db.query(`
-        DO $ BEGIN
+        DO $incident$ BEGIN
           IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'admin_incident_actions_action_allowed') THEN
             ALTER TABLE admin_incident_actions ADD CONSTRAINT admin_incident_actions_action_allowed
               CHECK (action IN ('acknowledged','assigned','unassigned','note','reopened'));
           END IF;
-        END $;
+        END $incident$;
       `);
       await db.query(`CREATE INDEX IF NOT EXISTS idx_admin_incident_actions_timeline ON admin_incident_actions(incident_id, created_at DESC)`);
       await db.query(`
