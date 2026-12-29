@@ -119,6 +119,34 @@ async function notifyAdminsOfFailedLogin(identifier, reason, username = null) {
   }
 }
 
+// Notify subscribed Control Centre administrators after a real user signs out.
+async function notifyAdminsOfUserLogout(user) {
+  try {
+    const subscriptions = await pool.query(
+      "SELECT DISTINCT admin_id FROM admin_push_subscriptions"
+    );
+    if (!subscriptions.rows.length) return;
+
+    const { sendToAdmin } = require("./admin/push-notifications");
+    const username = String(user.username || "a Galaxy user").slice(0, 30);
+    const displayName = String(user.display_name || username).slice(0, 80);
+    const payload = {
+      title: "User signed out of Galaxy",
+      body: displayName + " (@" + username + ") signed out.",
+      url: "/dashboard.html#users",
+      tag: "galaxy-user-sign-out-" + Date.now() + "-" + crypto.randomBytes(4).toString("hex"),
+      severity: "info"
+    };
+
+    await Promise.allSettled(
+      subscriptions.rows.map(({ admin_id }) => sendToAdmin(admin_id, payload))
+    );
+  } catch (error) {
+    // Push delivery must never prevent a user from signing out.
+    console.error("User sign-out push notification failed:", error.message);
+  }
+}
+
 async function createSession(userId, res) {
   const token = crypto.randomBytes(32).toString("hex");
   const tokenHash = hashToken(token);
@@ -246,10 +274,24 @@ router.post("/logout", async (req, res) => {
     const token = readCookie(req, COOKIE_NAME);
 
     if (token) {
+      const tokenHash = hashToken(token);
+      const sessionResult = await pool.query(
+        `SELECT u.id, u.username, u.display_name
+         FROM sessions s
+         JOIN users u ON u.id = s.user_id
+         WHERE s.token_hash = $1
+         LIMIT 1`,
+        [tokenHash]
+      );
+
       await pool.query(
         "DELETE FROM sessions WHERE token_hash = $1",
-        [hashToken(token)]
+        [tokenHash]
       );
+
+      if (sessionResult.rows[0]) {
+        void notifyAdminsOfUserLogout(sessionResult.rows[0]);
+      }
     }
 
     clearSessionCookie(res);
