@@ -1,6 +1,6 @@
 /* =========================================================
    GALAXY PROFILE PAGE
-   Header, totals, and a Samsung Gallery–style video grid.
+   Banner header, one-line totals, and a portrait video grid.
    ========================================================= */
 
 body.profile-mode .welcome,
@@ -24,10 +24,21 @@ body.profile-mode .welcome > #backBtn { margin-bottom: 12px; }
 
 /* ---------- Header ---------- */
 .gp-head {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 22px;
-  padding: 24px; border: 1px solid var(--line); border-radius: var(--gp-radius); background: var(--panel);
+  --gp-banner: 132px; --gp-overlap: 56px;
+  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "photo actions" "id id"; align-items: end; gap: 14px 20px;
+  padding: calc(var(--gp-banner) - var(--gp-overlap)) 24px 24px; overflow: hidden;
+  border: 1px solid var(--line); border-radius: var(--gp-radius); background: var(--panel);
 }
-.gp-photo { position: relative; }
+.gp-head::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: var(--gp-banner);
+  background:
+    linear-gradient(180deg, rgba(9,9,18,0) 40%, rgba(9,9,18,.55)),
+    linear-gradient(115deg, rgba(124,92,255,.55), rgba(229,155,213,.35)),
+    url("/galaxy-chat-space-sm.webp") center / cover no-repeat, #1b1638;
+}
+.gp-head > * { position: relative; }
+.gp-photo { grid-area: photo; position: relative; line-height: 0; }
 .gp-photo-btn {
   position: relative; display: block; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: none;
 }
@@ -38,8 +49,8 @@ body.profile-mode .welcome > #backBtn { margin-bottom: 12px; }
 }
 .gp-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .gp-avatar-xl {
-  width: 112px; height: 112px; font-size: 40px;
-  box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px rgba(167, 139, 250, .55);
+  width: 112px; height: 112px; font-size: 40px; line-height: 1;
+  box-shadow: 0 0 0 4px var(--panel-raised), 0 10px 28px rgba(0,0,0,.45);
 }
 .gp-photo-badge {
   position: absolute; right: 2px; bottom: 2px; display: grid; width: 34px; height: 34px; place-items: center;
@@ -53,45 +64,60 @@ body.profile-mode .welcome > #backBtn { margin-bottom: 12px; }
 }
 @keyframes gp-spin { to { transform: rotate(360deg); } }
 
-.gp-id h2 { margin: 0; font-size: clamp(22px, 3.4vw, 30px); line-height: 1.15; overflow-wrap: anywhere; }
+.gp-id { grid-area: id; min-width: 0; }
+.gp-id h2 { margin: 0; font-size: clamp(22px, 3.4vw, 30px); line-height: 1.15; letter-spacing: -.4px; overflow-wrap: anywhere; }
 .gp-handle { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
-.gp-bio { margin: 10px 0 0; max-width: 520px; color: #d9d6ea; font-size: 14px; line-height: 1.55; white-space: pre-line; }
+.gp-bio { margin: 12px 0 0; max-width: 60ch; color: #d9d6ea; font-size: 15px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
 .gp-bio:empty { display: none; }
-.gp-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
-.gp-actions > button:not(.gp-icon-btn) { display: inline-flex; align-items: center; gap: 8px; }
-.gp-actions svg { width: 18px; height: 18px; }
+.gp-actions { grid-area: actions; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 10px; min-height: 44px; }
+.gp-actions > button { min-height: 44px; }
+.gp-actions > button:not(.gp-icon-btn) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 18px; border-radius: 999px; }
+.gp .gp-actions > .gp-icon-btn { width: 44px; height: 44px; min-height: 44px; }
+.gp-actions svg { width: 18px; height: 18px; flex: 0 0 auto; }
 
 /* ---------- Totals ---------- */
-.gp-stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.gp-stats {
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; overflow: hidden;
+  border: 1px solid var(--line); border-radius: var(--gp-radius); background: var(--panel);
+}
 .gp-stats.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .gp-stat {
-  display: grid; justify-items: center; gap: 4px; min-height: 0; padding: 16px 8px 14px;
-  border: 1px solid var(--line); border-radius: 18px; background: var(--panel); color: var(--text); text-align: center;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; min-height: 68px;
+  padding: 12px 6px; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: none; color: var(--text); text-align: center;
 }
+.gp-stat:first-child { border-left: 0; }
 button.gp-stat { cursor: pointer; }
-button.gp-stat:hover { border-color: rgba(199,177,255,.45); background: var(--panel-raised); }
-.gp-stat-icon { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 12px; background: rgba(167,139,250,.14); color: #cdb8ff; }
-.gp-stat-icon svg { width: 18px; height: 18px; }
-.gp-stat strong { font: 700 22px/1.1 var(--display); letter-spacing: -.5px; }
-.gp-stat > span:last-child { color: var(--muted); font-size: 12px; font-weight: 600; }
+button.gp-stat:hover { background: rgba(255,255,255,.05); }
+button.gp-stat:focus-visible { outline: 2px solid #c7b1ff; outline-offset: -3px; }
+.gp-stat-icon { display: none; }
+.gp-stat strong { font: 700 20px/1.1 var(--display); letter-spacing: -.4px; }
+.gp-stat > span:last-child { max-width: 100%; overflow: hidden; color: var(--muted); font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- Gallery ---------- */
-.gp-gallery { padding: 16px 14px 20px; border: 1px solid var(--line); border-radius: var(--gp-radius); background: #0d0c16; }
-.gp-gallery-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 4px 6px; }
-.gp-tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: rgba(255,255,255,.05); }
-.gp-tabs button { min-height: 36px; padding: 6px 14px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-size: 13px; }
-.gp-tabs button span { margin-left: 4px; opacity: .7; font-weight: 600; }
-.gp-tabs button[aria-selected="true"] { background: rgba(255,255,255,.12); color: var(--text); }
-.gp-zoom { display: inline-flex; gap: 6px; }
+.gp-gallery { padding: 0; border: 0; background: none; }
+.gp-gallery-bar { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+.gp-tabs { display: inline-flex; gap: 4px; }
+.gp-tabs button {
+  position: relative; min-height: 46px; padding: 10px 14px; border: 0; border-radius: 0; background: none;
+  color: var(--muted); font-size: 14px; font-weight: 600;
+}
+.gp-tabs button:hover { background: none; color: var(--text); }
+.gp-tabs button span { margin-left: 6px; padding: 2px 7px; border-radius: 999px; background: rgba(255,255,255,.07); font-size: 12px; }
+.gp-tabs button[aria-selected="true"] { color: var(--text); }
+.gp-tabs button[aria-selected="true"]::after {
+  content: ""; position: absolute; inset: auto 10px -1px; height: 3px; border-radius: 3px 3px 0 0;
+  background: linear-gradient(110deg, #b49bff, #e59bd5);
+}
+.gp-zoom { display: inline-flex; gap: 6px; padding-bottom: 6px; }
 .gp-zoom .gp-icon-btn { width: 36px; height: 36px; min-height: 36px; background: rgba(255,255,255,.05); }
 
 .gp-grid-wrap { --gp-cols: 3; touch-action: pan-y; }
 .gp-day + .gp-day { margin-top: 14px; }
 .gp-day h4 { margin: 10px 4px 8px; color: var(--text); font: 600 14px var(--font); }
-.gp-grid { display: grid; grid-template-columns: repeat(var(--gp-cols), minmax(0, 1fr)); gap: 3px; }
+.gp-grid { display: grid; grid-template-columns: repeat(var(--gp-cols), minmax(0, 1fr)); gap: 6px; }
 .gp-tile {
-  position: relative; display: block; min-height: 0; aspect-ratio: 1 / 1; padding: 0; overflow: hidden;
-  border: 0; border-radius: 4px; background: #1a1826;
+  position: relative; display: block; min-height: 0; aspect-ratio: 3 / 4; padding: 0; overflow: hidden;
+  border: 0; border-radius: 12px; background: #1a1826;
 }
 .gp-tile:hover { background: #1a1826; }
 .gp-tile:hover img, .gp-tile:hover video { filter: brightness(1.08); }
@@ -118,8 +144,8 @@ button.gp-stat:hover { border-color: rgba(199,177,255,.45); background: var(--pa
 
 /* Loading skeleton */
 .gp-skeleton { border-radius: var(--gp-radius); background: linear-gradient(90deg, rgba(255,255,255,.04), rgba(255,255,255,.08), rgba(255,255,255,.04)); background-size: 200% 100%; animation: gp-shimmer 1.2s ease infinite; }
-.gp-skeleton-head { height: 160px; }
-.gp-skeleton-stats { height: 96px; }
+.gp-skeleton-head { height: 250px; }
+.gp-skeleton-stats { height: 70px; }
 .gp-skeleton-grid { height: 320px; }
 @keyframes gp-shimmer { to { background-position: -200% 0; } }
 
@@ -207,7 +233,9 @@ body.gp-viewer-open { overflow: hidden; }
 
 /* ---------- Privacy ---------- */
 .gp-stat.locked { color: var(--muted); }
-.gp-stat.locked .gp-stat-icon { background: rgba(255,255,255,.06); color: var(--muted); }
+.gp-stat { position: relative; }
+.gp-stat.locked .gp-stat-icon { position: absolute; top: 6px; right: 8px; display: grid; width: 14px; height: 14px; place-items: center; color: var(--muted); }
+.gp-stat.locked .gp-stat-icon svg { width: 12px; height: 12px; }
 button.gp-stat.locked { cursor: default; }
 .gp-privacy-bar {
   display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 14px;
@@ -251,24 +279,37 @@ button.gp-stat.locked { cursor: default; }
   body.profile-mode .welcome,
   body.profile-mode .welcome:has(.galaxy-screen-mark) { width: 100%; padding: 12px 12px 48px; margin: 0; }
   .gp { gap: 12px; }
-  .gp-head { grid-template-columns: auto minmax(0, 1fr); gap: 14px 16px; padding: 18px 16px; }
+  .gp-head {
+    --gp-banner: 104px; --gp-overlap: 44px;
+    grid-template-columns: minmax(0, 1fr); grid-template-areas: "photo" "id" "actions"; justify-items: start; gap: 12px;
+    padding-right: 16px; padding-bottom: 16px; padding-left: 16px;
+  }
   .gp-avatar-xl { width: 88px; height: 88px; font-size: 32px; }
   .gp-photo-btn.uploading::after { inset: 28px; }
   .gp-photo-badge { width: 30px; height: 30px; right: 0; bottom: 0; }
-  .gp-actions { grid-column: 1 / -1; justify-content: stretch; }
-  .gp-actions { flex-wrap: nowrap; gap: 8px; }
-  .gp-actions > button:not(.gp-icon-btn) { flex: 1; justify-content: center; min-width: 0; padding: 10px 8px; white-space: nowrap; }
-  .gp-actions > .gp-icon-btn { flex: 0 0 44px; width: 44px; height: 44px; min-height: 44px; }
+  .gp-id { width: 100%; }
+  .gp-bio { font-size: 14px; }
+  .gp-actions { width: 100%; flex-wrap: nowrap; justify-content: stretch; gap: 8px; margin-top: 4px; }
+  .gp-actions > button:not(.gp-icon-btn) { flex: 1 1 0; min-width: 0; padding: 10px 6px; white-space: nowrap; font-size: 14px; }
+  .gp-actions > button:not(.gp-icon-btn) span { overflow: hidden; text-overflow: ellipsis; }
+  .gp-actions > button:not(.gp-icon-btn):not(:only-of-type) svg { display: none; }
+  .gp .gp-actions > .gp-icon-btn { flex: 0 0 44px; }
   .gp-grid-wrap[data-cols="5"] .gp-tile-likes, .gp-grid-wrap[data-cols="4"] .gp-tile-dur svg { display: none; }
-  .gp-stats, .gp-stats.five { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .gp-stats.five .gp-stat:nth-child(4), .gp-stats.five .gp-stat:nth-child(5) { grid-column: span 1; }
-  .gp-stat { padding: 12px 6px 10px; border-radius: 16px; }
-  .gp-stat-icon { width: 28px; height: 28px; border-radius: 10px; }
-  .gp-stat strong { font-size: 19px; }
-  .gp-gallery { margin: 0 -12px; padding: 12px 2px 16px; border-right: 0; border-left: 0; border-radius: 0; }
-  .gp-grid { gap: 2px; }
-  .gp-tile { border-radius: 2px; }
+  .gp-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .gp-stats:not(.five) .gp-stat:nth-child(3n + 1) { border-left: 0; }
+  .gp-stats:not(.five) .gp-stat:nth-child(n + 4) { border-top: 1px solid var(--line); }
+  .gp-stat { min-height: 60px; padding: 10px 4px; }
+  .gp-stat strong { font-size: 18px; }
+  .gp-stats.five .gp-stat > span:last-child { font-size: 11px; }
+  .gp-tabs button { padding: 10px 12px; }
+  .gp-grid { gap: 3px; }
+  .gp-tile { border-radius: 8px; }
   .gp-nav { display: none; }
+}
+
+/* ---------- Wide screens: smaller tiles ---------- */
+@media (min-width: 900px) {
+  .gp-grid { grid-template-columns: repeat(calc(var(--gp-cols) + 2), minmax(0, 1fr)); gap: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
