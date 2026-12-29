@@ -105,7 +105,7 @@ router.get("/monitoring/incidents", core.requirePermission("monitoring.read"), c
   params.push(limit);
   const [rows, summary] = await Promise.all([
     db.query(`SELECT id, alert_id, severity, title, detail, observed, threshold, unit,
-      status, occurrences, first_seen, last_seen, resolved_at
+      status, occurrences, first_seen, last_seen, resolved_at, acknowledged_by, acknowledged_at, assigned_to
       FROM admin_operational_incidents ${where}
       ORDER BY CASE WHEN status='open' THEN 0 ELSE 1 END, last_seen DESC LIMIT ${params.length}`, params),
     db.query(`SELECT COUNT(*)::int AS total,
