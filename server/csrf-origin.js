@@ -1,5 +1,7 @@
 const DEFAULT_ALLOWED_ORIGINS = [
   "https://localhost",
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
   "capacitor://localhost",
   "https://galaxy-i262.onrender.com",
   "https://galaxy-admin-dashboard.netlify.app",
