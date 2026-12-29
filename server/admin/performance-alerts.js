@@ -128,11 +128,9 @@ router.get("/monitoring/performance-alerts", core.requirePermission("monitoring.
 router.get("/monitoring/incidents/:incidentId/actions", core.requirePermission("monitoring.read"), core.asyncRoute(async (req, res) => {
   if (!core.isUuid(req.params.incidentId)) throw core.fail(400, "Invalid incident ID.");
   const result = await db.query(
-    `SELECT a.id, a.action, a.note, a.created_at, a.admin_id,
-       COALESCE(NULLIF(ad.display_name, ''), ad.email, 'Former administrator') AS admin_name
-     FROM admin_incident_actions a
-     LEFT JOIN admin_accounts ad ON ad.id = a.admin_id
-     WHERE a.incident_id = $1 ORDER BY a.created_at DESC LIMIT 100`,
+    `SELECT id, action, note, created_at, admin_id
+     FROM admin_incident_actions
+     WHERE incident_id = $1 ORDER BY created_at DESC LIMIT 100`,
     [req.params.incidentId]
   );
   res.set("Cache-Control", "no-store");
