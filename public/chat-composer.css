@@ -414,3 +414,25 @@
     max-width: 170px;
   }
 }
+
+
+/* Galaxy AI entry point for the active WhatsApp-style chat screen. */
+.wa-galaxy-ai{position:relative;display:flex;justify-content:flex-end;padding:0 16px 8px;background:transparent;z-index:5}
+.wa-ai-launch{display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border:1px solid #8951c2;border-radius:20px;background:linear-gradient(135deg,#762bd0,#421078);color:#fff;font-weight:700;font-size:13px;box-shadow:0 3px 12px #0004}
+.wa-ai-panel{position:absolute;left:12px;right:12px;bottom:calc(100% + 6px);display:flex;flex-direction:column;gap:9px;max-height:min(48vh,420px);padding:12px;border:1px solid #75439d;border-radius:18px;background:#10091eeF;color:#f7efff;box-shadow:0 8px 28px #0009;z-index:30}
+.wa-ai-panel[hidden]{display:none}
+.wa-ai-panel>header{display:flex;align-items:center;justify-content:space-between}
+.wa-ai-panel>header div{display:flex;flex-direction:column;gap:2px}
+.wa-ai-panel small,.wa-ai-privacy,.wa-ai-status{color:#bda9d1;font-size:11px}
+.wa-ai-panel>header button{width:32px;height:32px;border:0;border-radius:50%;background:#2b1740;color:#fff;font-size:22px}
+.wa-ai-privacy{margin:0;line-height:1.4}
+.wa-ai-transcript{display:flex;flex-direction:column;gap:8px;min-height:44px;max-height:180px;overflow:auto}
+.wa-ai-transcript p{max-width:92%;margin:0;padding:9px 11px;border-radius:13px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}
+.wa-ai-welcome,.wa-ai-answer{align-self:flex-start;background:#241632;border:1px solid #50346a}
+.wa-ai-question{align-self:flex-end;background:linear-gradient(135deg,#7525b8,#451078)}
+.wa-ai-panel #waAiForm{display:flex;align-items:flex-end;gap:8px}
+.wa-ai-panel textarea{flex:1;min-width:0;min-height:42px;max-height:90px;padding:10px;border:1px solid #65428a;border-radius:13px;background:#1d122a;color:#fff;resize:vertical}
+.wa-ai-panel #waAiSend{min-height:40px;padding:0 14px;border:0;border-radius:13px;background:linear-gradient(135deg,#c04aff,#7200c7);color:#fff;font-weight:700}
+.wa-ai-panel button:disabled{opacity:.55}
+.wa-ai-status{min-height:14px;margin:0}
+@media(max-width:700px){.wa-galaxy-ai{padding:0 14px 6px}.wa-ai-panel{left:8px;right:8px;max-height:42vh;padding:10px}.wa-ai-transcript{max-height:130px}}
