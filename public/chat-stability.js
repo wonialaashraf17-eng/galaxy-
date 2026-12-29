@@ -749,10 +749,10 @@
       aiDock.innerHTML = `
         <button type="button" class="wa-ai-launch" id="waAiLaunch" aria-expanded="false" aria-controls="waAiPanel">✦ <span>Galaxy AI</span></button>
         <div class="wa-ai-panel" id="waAiPanel" hidden>
-          <header><div><strong>✦ Galaxy AI</strong><small>Your private assistant</small></div><button type="button" id="waAiClose" aria-label="Close Galaxy AI">×</button></header>
-          <p class="wa-ai-privacy">Only the question you send is shared with the AI. Your conversation history is not automatically shared.</p>
-          <div class="wa-ai-transcript" id="waAiTranscript" aria-live="polite"><p class="wa-ai-welcome">Hi! Ask me a question or get help writing a message.</p></div>
-          <form id="waAiForm"><textarea id="waAiPrompt" maxlength="4000" rows="2" placeholder="Ask Galaxy AI…" required></textarea><button type="submit" id="waAiSend">Ask</button></form>
+          <header class="wa-ai-header"><div class="wa-ai-brand"><span class="wa-ai-mark">✦</span><span><strong>Galaxy AI</strong><small>Your AI assistant</small></span></div><div class="wa-ai-header-actions"><button type="button" id="waAiNew" class="wa-ai-new">＋ New chat</button><button type="button" id="waAiClose" class="wa-ai-close" aria-label="Close Galaxy AI">×</button></div></header>
+          <p class="wa-ai-privacy">Your prompt is sent securely to the AI provider. Chat messages are not automatically shared.</p>
+          <div class="wa-ai-transcript" id="waAiTranscript" aria-live="polite"><div class="wa-ai-welcome"><span class="wa-ai-welcome-icon">✦</span><h2>What can I help with?</h2><p>Ask anything, explore an idea, or get help writing.</p></div></div>
+          <form id="waAiForm" class="wa-ai-composer"><textarea id="waAiPrompt" maxlength="4000" rows="1" placeholder="Message Galaxy AI…" required></textarea><button type="submit" id="waAiSend" aria-label="Send message">↑</button></form>
           <p class="wa-ai-status" id="waAiStatus" role="status"></p>
         </div>`;
       const dock = form.closest(".wa-composer-dock") || form.parentElement;
@@ -774,6 +774,36 @@
       aiPanel.hidden = true;
       aiLaunch.setAttribute("aria-expanded", "false");
     });
+    aiDock.querySelector("#waAiNew")?.addEventListener("click", () => {
+      aiTranscript.innerHTML = '<div class="wa-ai-welcome"><span class="wa-ai-welcome-icon">✦</span><h2>What can I help with?</h2><p>Ask anything, explore an idea, or get help writing.</p></div>';
+      aiStatus.textContent = "";
+      aiPrompt.focus();
+    });
+    aiPrompt?.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        aiDock.querySelector("#waAiForm")?.requestSubmit();
+      }
+    });
+    function renderGalaxyAiMarkdown(target, source) {
+      const blocks = String(source || "").split(/\n\s*\n/);
+      const inline = (value) => escape(value)
+        .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+        .replace(/\*(.+?)\*/g, "<em>$1</em>");
+      target.innerHTML = blocks.map((block) => {
+        const trimmed = block.trim();
+        if (!trimmed) return "";
+        const heading = trimmed.match(/^(#{1,3})\s+(.+)$/);
+        if (heading) {
+          const level = Math.min(4, heading[1].length + 1);
+          return "<h" + level + ">" + inline(heading[2]) + "</h" + level + ">";
+        }
+        const rows = trimmed.split("\n");
+        if (rows.every((line) => /^\s*[-*]\s+/.test(line))) return "<ul>" + rows.map((line) => "<li>" + inline(line.replace(/^\s*[-*]\s+/, "")) + "</li>").join("") + "</ul>";
+        if (rows.every((line) => /^\s*\d+[.)]\s+/.test(line))) return "<ol>" + rows.map((line) => "<li>" + inline(line.replace(/^\s*\d+[.)]\s+/, "")) + "</li>").join("") + "</ol>";
+        return "<p>" + inline(trimmed).replace(/\n/g, "<br>") + "</p>";
+      }).join("");
+    }
     aiDock.querySelector("#waAiForm")?.addEventListener("submit", async (event) => {
       event.preventDefault();
       const prompt = aiPrompt.value.trim();
@@ -784,11 +814,27 @@
       question.className = "wa-ai-question";
       question.textContent = prompt;
       aiTranscript.append(question);
-      const answer = document.createElement("p");
+      const answerWrap = document.createElement("div");
+      answerWrap.className = "wa-ai-answer-wrap";
+      const answer = document.createElement("div");
       answer.className = "wa-ai-answer";
-      answer.textContent = "";
       answer.setAttribute("aria-label", "Galaxy AI response");
-      aiTranscript.append(answer);
+      const copyAnswer = document.createElement("button");
+      copyAnswer.type = "button";
+      copyAnswer.className = "wa-ai-copy";
+      copyAnswer.textContent = "Copy";
+      copyAnswer.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(answer.dataset.raw || "");
+          copyAnswer.textContent = "Copied";
+          setTimeout(() => { copyAnswer.textContent = "Copy"; }, 1600);
+        } catch {
+          aiStatus.textContent = "Copy is unavailable here. Select the answer text to copy it.";
+        }
+      });
+      answerWrap.append(answer, copyAnswer);
+      aiTranscript.append(answerWrap);
+      answer.dataset.raw = "";
       aiPrompt.value = "";
       ask.disabled = true;
       aiStatus.textContent = "Galaxy AI is connecting…";
@@ -825,7 +871,8 @@
             try { item = JSON.parse(raw); } catch { continue; }
             if (item.error) throw new Error(item.error);
             if (typeof item.text === "string" && item.text) {
-              answer.textContent += item.text;
+              answer.dataset.raw = (answer.dataset.raw || "") + item.text;
+              renderGalaxyAiMarkdown(answer, answer.dataset.raw);
               receivedText = true;
               aiStatus.textContent = "Galaxy AI is replying…";
               aiTranscript.scrollTop = aiTranscript.scrollHeight;
@@ -835,7 +882,7 @@
         if (!receivedText) throw new Error("Galaxy AI returned an empty reply. Please try again.");
         aiStatus.textContent = "";
       } catch (error) {
-        if (!answer.textContent) answer.remove();
+        if (!answer.dataset.raw) answerWrap.remove();
         aiStatus.textContent = error.message || "Galaxy AI is temporarily unavailable.";
       } finally {
         ask.disabled = false;
