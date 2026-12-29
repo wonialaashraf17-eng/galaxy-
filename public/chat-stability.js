@@ -893,10 +893,6 @@
       renderChatList();
     });
 
-    document.getElementById("waThreadDrawerBtn")?.addEventListener("click", () => {
-      window.galaxyDrawer?.open?.();
-    });
-
     document.addEventListener("click", (event) => {
       if (menu && !menu.hidden && !menu.contains(event.target) && !attachBtn?.contains(event.target)) {
         closeAttachMenu();
@@ -912,7 +908,6 @@
       <aside class="wa-sidebar">
         <header class="wa-sidebar-header">
           <div>
-            <button id="waSidebarMenuBtn" class="wa-icon-btn" type="button" aria-label="Open navigation drawer">☰</button>
             <span class="wa-brand-mark" aria-hidden="true">✦</span>
             <strong>Galaxy Chats</strong>
           </div>
@@ -932,7 +927,7 @@
         <div class="wa-welcome">
           <span class="wa-welcome-icon" aria-hidden="true">✦</span>
           <h2>Your conversations</h2>
-          <p>Select a chat, swipe right to browse recent chats, or start a new one.</p>
+          <p>Select a chat or start a new one.</p>
         </div>
       </main>
     </section>`);
@@ -952,7 +947,6 @@
       finally { button.disabled = false; }
     });
 
-    document.getElementById("waSidebarMenuBtn")?.addEventListener("click", () => window.galaxyDrawer?.open?.());
     document.getElementById("waNewChatToggle")?.addEventListener("click", () => document.querySelector("#waNewChatForm input")?.focus());
     document.getElementById("waSearch")?.addEventListener("input", (event) => {
       const query = event.target.value.trim().toLowerCase();
@@ -983,7 +977,6 @@
     panel.innerHTML = `<section class="wa-thread">
       <header class="wa-thread-header" data-conversation-id="${escape(conversation.id)}" data-peer-name="${escape(name)}">
         <button id="waMobileBack" class="wa-icon-btn wa-mobile-back" type="button" aria-label="Back to chats">‹</button>
-        <button id="waThreadDrawerBtn" class="wa-icon-btn wa-thread-menu" type="button" aria-label="Open chats drawer">☰</button>
         ${avatarMarkup(person, name)}
         <div class="wa-thread-name">
           <strong>${escape(name)}</strong>
