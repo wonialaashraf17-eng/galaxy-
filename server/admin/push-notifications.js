@@ -24,7 +24,7 @@ function validSubscription(value) {
       host.endsWith(".push.services.mozilla.com") ||
       host === "web.push.apple.com" ||
       host.endsWith(".notify.windows.com");
-    return endpoint.protocol === "https:" && trustedPushHost &&
+    return endpoint.protocol === "https:" && (!endpoint.port || endpoint.port === "443") && !endpoint.username && !endpoint.password && trustedPushHost &&
       /^[A-Za-z0-9_-]+$/.test(value.keys.p256dh) && /^[A-Za-z0-9_-]+$/.test(value.keys.auth);
   } catch { return false; }
 }
