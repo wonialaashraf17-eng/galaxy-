@@ -195,4 +195,7 @@ app.get(["/api/health/ready", "/api/health/database"], async (_req, res) => {
 app.use(reliability.errorHandler);
 
 require("./realtime").attachSocketServer(io);
-server.listen(PORT, "0.0.0.0", () => console.log(`Galaxy is running on port ${PORT}`));
+server.listen(PORT, "0.0.0.0", () => {
+  console.log(`Galaxy is running on port ${PORT}`);
+  require("./admin/push-alert-worker").start();
+});

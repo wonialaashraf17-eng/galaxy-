@@ -254,3 +254,26 @@ INSERT INTO admin_role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM admin_roles r CROSS JOIN admin_permissions p
 WHERE r.name = 'super_admin'
 ON CONFLICT DO NOTHING;
+
+
+-- Administrator Web Push devices and alert transition state.
+CREATE TABLE IF NOT EXISTS admin_push_subscriptions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  admin_id UUID NOT NULL REFERENCES admin_accounts(id) ON DELETE CASCADE,
+  endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  notify_warnings BOOLEAN NOT NULL DEFAULT TRUE,
+  notify_critical BOOLEAN NOT NULL DEFAULT TRUE,
+  user_agent VARCHAR(300),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_admin_push_subscriptions_admin ON admin_push_subscriptions(admin_id);
+CREATE TABLE IF NOT EXISTS admin_push_alert_state (
+  alert_id VARCHAR(80) PRIMARY KEY,
+  is_active BOOLEAN NOT NULL DEFAULT FALSE,
+  last_sent_at TIMESTAMPTZ,
+  last_observed BIGINT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

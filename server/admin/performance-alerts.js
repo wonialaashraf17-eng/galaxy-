@@ -13,8 +13,8 @@ const RULES = {
   errorSpikeMultiplier: 2
 };
 
-router.get("/monitoring/performance-alerts", core.requirePermission("monitoring.read"), core.asyncRoute(async (_req, res) => {
-  const result = await db.query(`
+async function evaluateAlerts(queryable = db) {
+  const result = await queryable.query(`
     SELECT
       COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '15 minutes')::int AS errors_15m,
       COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '15 minutes' AND status_code >= 500)::int AS server_errors_15m,
@@ -80,8 +80,7 @@ router.get("/monitoring/performance-alerts", core.requirePermission("monitoring.
     });
   }
 
-  res.set("Cache-Control", "no-store");
-  return res.json({
+  return {
     evaluatedAt: new Date().toISOString(),
     windowMinutes: WINDOW_MINUTES,
     rules: RULES,
@@ -94,7 +93,15 @@ router.get("/monitoring/performance-alerts", core.requirePermission("monitoring.
       serverErrorsPrevious15m: previous5xx
     },
     alerts
-  });
+  };
+}
+
+router.get("/monitoring/performance-alerts", core.requirePermission("monitoring.read"), core.asyncRoute(async (_req, res) => {
+  const data = await evaluateAlerts();
+  res.set("Cache-Control", "no-store");
+  return res.json(data);
 }));
 
 module.exports = router;
+module.exports.evaluateAlerts = evaluateAlerts;
+module.exports.RULES = RULES;
