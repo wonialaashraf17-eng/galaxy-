@@ -19,7 +19,8 @@ function validSubscription(value) {
 }
 async function sendToAdmin(adminId, payload) {
   configure();
-  const result = await db.query("SELECT id, endpoint, p256dh, auth FROM admin_push_subscriptions WHERE admin_id = $1", [adminId]);
+  const preferenceFilter = payload.severity === "critical" ? " AND notify_critical = TRUE" : payload.severity === "warning" ? " AND notify_warnings = TRUE" : "";
+  const result = await db.query("SELECT id, endpoint, p256dh, auth FROM admin_push_subscriptions WHERE admin_id = $1" + preferenceFilter, [adminId]);
   let sent = 0, failed = 0;
   for (const row of result.rows) {
     try {
@@ -37,7 +38,10 @@ async function sendToAdmin(adminId, payload) {
 }
 
 router.get("/monitoring/push/config", core.requirePermission("monitoring.read"), core.asyncRoute(async (req, res) => {
-  const result = await db.query("SELECT COUNT(*)::int AS devices FROM admin_push_subscriptions WHERE admin_id = $1", [req.admin.id]);
+  const result = await db.query(`SELECT COUNT(*)::int AS devices,
+    COALESCE(BOOL_AND(notify_warnings), TRUE) AS warnings,
+    COALESCE(BOOL_AND(notify_critical), TRUE) AS critical
+    FROM admin_push_subscriptions WHERE admin_id = $1`, [req.admin.id]);
   res.set("Cache-Control", "no-store");
   return res.json({ enabled: configured(), publicKey: process.env.VAPID_PUBLIC_KEY || null, devices: Number(result.rows[0]?.devices) || 0 });
 }));
