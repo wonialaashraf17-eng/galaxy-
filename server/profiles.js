@@ -372,9 +372,23 @@ router.get("/:username", async (req, res) => {
     if (!profile.is_own) {
       pool.query(
         `INSERT INTO profile_views (profile_id, viewer_id) VALUES ($1, $2)
-         ON CONFLICT (profile_id, viewer_id) DO UPDATE SET view_count = profile_views.view_count + 1, last_viewed_at = NOW()`,
+         ON CONFLICT (profile_id, viewer_id) DO UPDATE
+           SET view_count = profile_views.view_count + 1, last_viewed_at = NOW()
+           WHERE profile_views.last_viewed_at < NOW() - INTERVAL '30 minutes'
+         RETURNING profile_id`,
         [profile.id, req.user.id]
-      ).catch((error) => console.error("Record profile view failed:", error.message));
+      ).then(async (view) => {
+        if (!view.rowCount) return;
+        const { notifyUser } = require("./utils/activity-notifications");
+        const viewerName = req.user.display_name || req.user.username || "Someone";
+        await notifyUser({
+          userId: profile.id, actorId: req.user.id, type: "profile_view",
+          title: "Someone viewed your profile",
+          body: viewerName + " viewed your profile.",
+          url: "/?open=profile",
+          tag: "galaxy-profile-view-" + req.user.id
+        });
+      }).catch((error) => console.error("Record profile view failed:", error.message));
     }
     const allowed = await privacy.access(profile.id, req.user.id);
     if (profile.is_own) profile.privacy = allowed.settings;
@@ -447,7 +461,22 @@ router.delete("/:username/follow", async (req, res) => {
   try {
     const target = await pool.query("SELECT id FROM users WHERE username = $1 AND is_active = TRUE AND id <> $2", [username, req.user.id]);
     if (!target.rowCount) return res.status(404).json({ error: "User not found." });
-    await pool.query("DELETE FROM user_follows WHERE follower_id = $1 AND following_id = $2", [req.user.id, target.rows[0].id]);
+    const removed = await pool.query(
+      "DELETE FROM user_follows WHERE follower_id = $1 AND following_id = $2 RETURNING following_id",
+      [req.user.id, target.rows[0].id]
+    );
+    if (removed.rowCount) {
+      const { notifyUser } = require("./utils/activity-notifications");
+      const actorName = req.user.display_name || req.user.username || "Someone";
+      await notifyUser({
+        userId: target.rows[0].id, actorId: req.user.id, type: "unfollow",
+        title: "Someone unfollowed you",
+        body: actorName + " unfollowed you.",
+        url: "/?open=profile",
+        tag: "galaxy-unfollow-" + req.user.id,
+        preference: "follows_enabled"
+      });
+    }
     res.json({ following: false });
   } catch (error) {
     console.error("Unfollow user failed:", error.message);
