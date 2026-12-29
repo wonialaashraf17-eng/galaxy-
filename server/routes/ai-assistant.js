@@ -75,10 +75,45 @@ router.post("/chat/:id", async (req, res) => {
 
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      console.error("Galaxy AI provider request failed:", { status: response.status, code: data.error?.code, type: data.error?.type });
-      if (response.status === 401) return res.status(503).json({ error: "Galaxy AI service credentials are invalid. Please contact the administrator." });
-      if (response.status === 429) return res.status(503).json({ error: "Galaxy AI is busy right now. Please try again shortly." });
-      return res.status(502).json({ error: "Galaxy AI could not answer right now. Please try again." });
+      const providerCode = String(data.error?.code || "");
+      const providerType = String(data.error?.type || "");
+      const retryAfter = response.headers.get("retry-after");
+      // Log diagnostic metadata only; never log prompts, API keys, or provider messages.
+      console.error("Galaxy AI provider request failed:", {
+        status: response.status,
+        code: providerCode || null,
+        type: providerType || null,
+        requestId: response.headers.get("x-request-id") || null,
+        retryAfter: retryAfter || null
+      });
+
+      if (response.status === 401) {
+        return res.status(503).json({ error: "Galaxy AI credentials were rejected. Check the OPENAI_API_KEY in Render and make sure it belongs to the intended API project." });
+      }
+      if (response.status === 429) {
+        if (providerCode === "credit_balance_exhausted" || providerCode === "billing_not_active" || providerCode === "organization_spend_limit_exceeded" || providerCode === "project_spend_limit_exceeded" || providerCode === "api_key_spend_limit_exceeded" || providerCode === "organization_usage_limit_exceeded" || providerType === "insufficient_quota") {
+          return res.status(503).json({ error: "Galaxy AI API billing or usage quota is exhausted. Check the billing balance and usage limits for the OpenAI organization and project used by OPENAI_API_KEY. Retrying alone will not fix this." });
+        }
+        if (providerCode === "rate_limit_exceeded" || providerCode === "slow_down") {
+          if (retryAfter && /^\\d+(\\.\\d+)?$/.test(retryAfter)) {
+            res.set("Retry-After", retryAfter);
+          }
+          return res.status(503).json({
+            error: retryAfter
+              ? `Galaxy AI has reached a temporary request limit. Please wait ${retryAfter} seconds before trying again.`
+              : "Galaxy AI has reached a temporary request limit. Wait a little before trying again."
+          });
+        }
+        return res.status(503).json({ error: "Galaxy AI received an API limit response. Check the OpenAI project Limits and Billing pages; the server logs now record the provider error code for diagnosis." });
+      }
+      if (response.status === 503) {
+        if (retryAfter && /^\\d+(\\.\\d+)?$/.test(retryAfter)) res.set("Retry-After", retryAfter);
+        return res.status(503).json({ error: "The AI model is temporarily overloaded. Please try again after a short wait." });
+      }
+      if (response.status === 404 && providerCode === "model_not_found") {
+        return res.status(503).json({ error: "The configured Galaxy AI model is not available to this API project. Check GALAXY_AI_MODEL in Render and choose a model enabled for your account." });
+      }
+      return res.status(502).json({ error: "Galaxy AI could not answer right now. Please check the Render server logs for the provider status and error code." });
     }
     const reply = String(data.choices?.[0]?.message?.content || "").trim();
     if (!reply) return res.status(502).json({ error: "Galaxy AI returned an empty reply. Please try again." });
