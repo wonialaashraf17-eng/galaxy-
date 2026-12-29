@@ -183,3 +183,24 @@
 /* Message bubbles stay clean; profile photos remain in the chat header and list. */
 .wa-message { overflow:visible; }
 
+
+
+/* Galaxy AI assistant panel inside the conversation view. */
+.chat-feature-tools .chat-ai-trigger { display:inline-flex; align-items:center; gap:5px; min-height:32px; padding:5px 10px; border:1px solid #8750bd; border-radius:18px; background:linear-gradient(135deg,#6d28b8,#32105c); color:#fff; font-weight:700; }
+.galaxy-ai-panel { display:flex; flex-direction:column; gap:10px; max-height:min(48vh,430px); margin:0 12px 10px; padding:12px; border:1px solid #75439d; border-radius:18px; background:rgba(17,9,30,.97); color:#f7efff; box-shadow:0 8px 28px #0007; }
+.galaxy-ai-panel[hidden] { display:none; }
+.galaxy-ai-panel>header { display:flex; align-items:center; justify-content:space-between; }
+.galaxy-ai-panel>header div { display:flex; flex-direction:column; gap:2px; }
+.galaxy-ai-panel>header small,.galaxy-ai-privacy,.galaxy-ai-status { color:#bda9d1; font-size:11px; }
+.galaxy-ai-panel>header button { width:32px; height:32px; border:0; border-radius:50%; background:#2b1740; color:#fff; font-size:22px; }
+.galaxy-ai-privacy { margin:0; line-height:1.4; }
+.galaxy-ai-transcript { display:flex; flex-direction:column; gap:8px; min-height:50px; max-height:190px; overflow:auto; }
+.galaxy-ai-transcript p { max-width:92%; margin:0; padding:9px 11px; border-radius:13px; line-height:1.4; white-space:pre-wrap; overflow-wrap:anywhere; }
+.galaxy-ai-welcome,.galaxy-ai-answer { align-self:flex-start; background:#241632; border:1px solid #50346a; }
+.galaxy-ai-question { align-self:flex-end; background:linear-gradient(135deg,#7525b8,#451078); }
+.galaxy-ai-panel #galaxyAiForm { display:flex; align-items:flex-end; gap:8px; }
+.galaxy-ai-panel textarea { flex:1; min-width:0; min-height:42px; max-height:90px; padding:10px; border:1px solid #65428a; border-radius:13px; background:#1d122a; color:#fff; resize:vertical; }
+.galaxy-ai-panel #galaxyAiSend { min-height:40px; padding:0 14px; border:0; border-radius:13px; background:linear-gradient(135deg,#c04aff,#7200c7); color:#fff; font-weight:700; }
+.galaxy-ai-panel button:disabled { opacity:.55; }
+.galaxy-ai-status { min-height:14px; margin:0; }
+@media(max-width:700px){.galaxy-ai-panel{max-height:42vh;margin:0 8px 8px;padding:10px}.galaxy-ai-transcript{max-height:130px}.chat-feature-tools .chat-ai-trigger span{display:inline}}
