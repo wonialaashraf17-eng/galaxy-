@@ -3,8 +3,17 @@ const express = require("express");
 const router = express.Router();
 const db = require("../database/db");
 const requireUser = require("../chat").requireUser;
+const notificationPreferences = require("../notification-preferences");
 
 router.use(requireUser);
+router.use(async (_req, res, next) => {
+  try {
+    await notificationPreferences.ready;
+    next();
+  } catch {
+    res.status(503).json({ error: "Notification preferences are temporarily unavailable." });
+  }
+});
 
 // =====================================
 // GET NOTIFICATIONS

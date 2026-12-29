@@ -1,10 +1,12 @@
 const pool = require("../database/db");
 const { sendPushNotification } = require("../push");
+const notificationPreferences = require("../notification-preferences");
 
 // Save an in-app notification and, when enabled, deliver the matching user push.
 async function notifyUser({ userId, actorId = null, type, title, body, url = "/", tag, preference = null }) {
   if (!userId || !type || !title || !body) return;
   try {
+    await notificationPreferences.ready;
     const result = await pool.query(
       `SELECT COALESCE(push_enabled, TRUE) AS push_enabled,
               COALESCE(follows_enabled, TRUE) AS follows_enabled,
