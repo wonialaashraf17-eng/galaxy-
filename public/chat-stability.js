@@ -777,30 +777,70 @@
     aiDock.querySelector("#waAiForm")?.addEventListener("submit", async (event) => {
       event.preventDefault();
       const prompt = aiPrompt.value.trim();
-      if (!prompt || !conversationId) return;
+      const activeConversationId = String(conversationId || "");
+      if (!prompt || !activeConversationId) return;
       const ask = aiDock.querySelector("#waAiSend");
       const question = document.createElement("p");
       question.className = "wa-ai-question";
       question.textContent = prompt;
       aiTranscript.append(question);
+      const answer = document.createElement("p");
+      answer.className = "wa-ai-answer";
+      answer.textContent = "";
+      answer.setAttribute("aria-label", "Galaxy AI response");
+      aiTranscript.append(answer);
       aiPrompt.value = "";
       ask.disabled = true;
-      aiStatus.textContent = "Galaxy AI is thinking…";
+      aiStatus.textContent = "Galaxy AI is connecting…";
       try {
-        const result = await apiRequest(`/api/ai/chat/${encodeURIComponent(conversationId)}`, {
+        const response = await fetch(withBase("/api/ai/chat/" + encodeURIComponent(activeConversationId) + "/stream"), {
           method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json", "Accept": "text/event-stream" },
           body: JSON.stringify({ prompt })
         });
-        const answer = document.createElement("p");
-        answer.className = "wa-ai-answer";
-        answer.textContent = result.reply || "I couldn't generate a reply. Please try again.";
-        aiTranscript.append(answer);
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          throw new Error(data.error || "Galaxy AI request failed (" + response.status + ").");
+        }
+        if (!response.body) throw new Error("Your browser could not open a streamed response. Please try again.");
+        aiStatus.textContent = "Galaxy AI is thinking…";
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let receivedText = false;
+        let finished = false;
+        while (!finished) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const events = buffer.split(/\r?\n\r?\n/);
+          buffer = events.pop() || "";
+          for (const eventText of events) {
+            const dataLine = eventText.split(/\r?\n/).find((line) => line.startsWith("data:"));
+            if (!dataLine) continue;
+            const raw = dataLine.slice(5).trim();
+            if (raw === "[DONE]") { finished = true; break; }
+            let item;
+            try { item = JSON.parse(raw); } catch { continue; }
+            if (item.error) throw new Error(item.error);
+            if (typeof item.text === "string" && item.text) {
+              answer.textContent += item.text;
+              receivedText = true;
+              aiStatus.textContent = "Galaxy AI is replying…";
+              aiTranscript.scrollTop = aiTranscript.scrollHeight;
+            }
+          }
+        }
+        if (!receivedText) throw new Error("Galaxy AI returned an empty reply. Please try again.");
         aiStatus.textContent = "";
       } catch (error) {
+        if (!answer.textContent) answer.remove();
         aiStatus.textContent = error.message || "Galaxy AI is temporarily unavailable.";
       } finally {
         ask.disabled = false;
         aiTranscript.scrollTop = aiTranscript.scrollHeight;
+        if (conversationId === activeConversationId) aiPrompt.focus();
       }
     });
 
