@@ -1,4 +1,4 @@
-const CACHE_NAME = "galaxy-v39";
+const CACHE_NAME = "galaxy-v40";
 const RUNTIME_CACHE = "galaxy-runtime-v1";
 const MAX_RUNTIME_ENTRIES = 60;
 const OFFLINE_URL = "/offline.html";
@@ -22,12 +22,11 @@ const APP_FILES = [
   "/watch-later.html",
 
   // Stylesheets
-  "/styles.css?v=3",
-  "/back-arrow.css",
+  "/styles.css?v=4",
   "/video-features.css",
   "/video-feed-tabs.css",
   "/creator-profiles.css",
-  "/profile-page.css?v=2",
+  "/profile-page.css?v=3",
   "/community.css?v=2",
   "/chat-features.css",
   "/chat-stability.css?v=4",
@@ -37,11 +36,11 @@ const APP_FILES = [
   "/chat-galaxy-theme.css?v=1",
   "/presence.css?v=1",
   "/galaxy-chat-space-sm.webp",
-  "/responsive.css?v=2",
+  "/responsive.css?v=3",
   "/watch-later.css?v=4",
   "/pwa.css?v=1",
   "/video-buttons.css?v=2",
-  "/discover.css?v=3",
+  "/discover.css?v=4",
   "/discover-posts.css?v=1",
   "/video-home.css?v=4",
   "/galaxy-settings.css?v=1",
@@ -53,8 +52,8 @@ const APP_FILES = [
 
   // Application scripts
   "/socket.io/socket.io.js",
-  "/app.js?v=8",
-  "/drawer.js?v=4",
+  "/app.js?v=9",
+  "/drawer.js?v=5",
   "/chat-stability.js?v=9",
   "/chat-features.js?v=2",
   "/chat-voice-notes.js?v=1",

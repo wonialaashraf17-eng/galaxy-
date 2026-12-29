@@ -295,15 +295,11 @@ function showScreen(title, content) {
   window.galaxyScreenSeq += 1;
   document.body.classList.remove("video-mode");
   welcome.innerHTML = `
-    <button id="backBtn" class="secondary back-arrow" type="button" aria-label="Go back">←</button>
+    <span class="galaxy-screen-mark" hidden></span>
     <p class="eyebrow">GALAXY</p>
     <h1>${escapeHtml(title)}</h1>
     ${content}
   `;
-
-  document.getElementById("backBtn").addEventListener("click", () => {
-    window.location.reload();
-  });
 }
 
 function showMessage(message) {
