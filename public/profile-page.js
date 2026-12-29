@@ -406,7 +406,7 @@
             return;
           }
           toast("Starting notification setup…");
-          void window.enablePushNotifications();
+          void window.enablePushNotifications((message) => toast(message));
         },
         watch: () => { window.location.href = "/watch-later.html"; },
         saved: () => window.GalaxyDiscover?.openSaved?.(),
