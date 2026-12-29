@@ -10,11 +10,31 @@ const publicKey = (process.env.VAPID_PUBLIC_KEY || "").trim();
 const privateKey = (process.env.VAPID_PRIVATE_KEY || "").trim();
 const subject = (process.env.VAPID_SUBJECT || "").trim();
 
+const crypto = require("crypto");
+
+let vapidKeyPairMatches = false;
+let vapidKeyPairCheckError = null;
+try {
+  const ecdh = crypto.createECDH("prime256v1");
+  const privateBytes = Buffer.from(privateKey, "base64url");
+  const configuredPublicBytes = Buffer.from(publicKey, "base64url");
+  ecdh.setPrivateKey(privateBytes);
+  const derivedPublicBytes = ecdh.getPublicKey(undefined, "uncompressed");
+  vapidKeyPairMatches =
+    privateBytes.length === 32 &&
+    configuredPublicBytes.length === 65 &&
+    crypto.timingSafeEqual(derivedPublicBytes, configuredPublicBytes);
+} catch (error) {
+  vapidKeyPairCheckError = error.message;
+}
+
 console.log("GALAXY VAPID CHECK:", {
   publicLength: publicKey.length,
   publicFormatValid: /^[A-Za-z0-9_-]+$/.test(publicKey),
   privateLength: privateKey.length,
-  privateFormatValid: /^[A-Za-z0-9_-]+$/.test(privateKey)
+  privateFormatValid: /^[A-Za-z0-9_-]+$/.test(privateKey),
+  keyPairMatches: vapidKeyPairMatches,
+  keyPairCheckError: vapidKeyPairCheckError
 });
 
 if (!publicKey || !privateKey || !subject) {
@@ -93,9 +113,24 @@ async function sendPushNotification(userId, payload) {
           return "expired";
         }
 
+        let providerHost = null;
+        try {
+          providerHost = new URL(row.endpoint).hostname;
+        } catch {}
+
+        // Provider response bodies explain 403 rejections (for example,
+        // invalid VAPID authorization) and contain no subscription secrets.
+        const providerResponse = typeof error.body === "string"
+          ? error.body.slice(0, 1000)
+          : error.body && typeof error.body === "object"
+            ? JSON.stringify(error.body).slice(0, 1000)
+            : null;
+
         console.error("GALAXY PUSH DELIVERY ERROR:", {
           statusCode: error.statusCode || null,
-          message: error.message
+          message: error.message,
+          providerHost,
+          providerResponse
         });
 
         throw error;
