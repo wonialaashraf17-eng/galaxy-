@@ -63,13 +63,12 @@ router.post("/chat/:id", async (req, res) => {
         "Content-Type": "application/json"
       },
       body: JSON.stringify({
-        model: process.env.GALAXY_AI_MODEL || "gpt-4o-mini",
+        model: process.env.GALAXY_AI_MODEL || "gpt-6.2-sol",
         messages: [
           { role: "system", content: "You are Galaxy AI, a helpful assistant inside the Galaxy messaging app. Be friendly, clear, concise, and useful. Do not claim to have sent messages or taken actions in Galaxy. The user prompt is private to the requesting user. Do not request passwords, verification codes, or sensitive account credentials." },
           { role: "user", content: prompt }
         ],
-        max_tokens: 700,
-        temperature: 0.7
+        max_completion_tokens: 700
       }),
       signal: AbortSignal.timeout(30000)
     });
@@ -83,7 +82,7 @@ router.post("/chat/:id", async (req, res) => {
     }
     const reply = String(data.choices?.[0]?.message?.content || "").trim();
     if (!reply) return res.status(502).json({ error: "Galaxy AI returned an empty reply. Please try again." });
-    return res.json({ reply, model: data.model || process.env.GALAXY_AI_MODEL || "gpt-4o-mini" });
+    return res.json({ reply, model: data.model || process.env.GALAXY_AI_MODEL || "gpt-6.2-sol" });
   } catch (error) {
     console.error("Galaxy AI request failed:", error.name, error.message);
     if (error.name === "TimeoutError" || error.name === "AbortError") {
