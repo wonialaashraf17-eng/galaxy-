@@ -298,3 +298,30 @@ CREATE INDEX IF NOT EXISTS idx_admin_operational_incidents_status
   ON admin_operational_incidents(status, last_seen DESC);
 CREATE INDEX IF NOT EXISTS idx_admin_operational_incidents_history
   ON admin_operational_incidents(first_seen DESC);
+
+
+-- Phase Six Step 8: incident response workflow and immutable action timeline.
+ALTER TABLE admin_operational_incidents
+  ADD COLUMN IF NOT EXISTS acknowledged_by UUID REFERENCES admin_accounts(id) ON DELETE SET NULL;
+ALTER TABLE admin_operational_incidents
+  ADD COLUMN IF NOT EXISTS acknowledged_at TIMESTAMPTZ;
+ALTER TABLE admin_operational_incidents
+  ADD COLUMN IF NOT EXISTS assigned_to UUID REFERENCES admin_accounts(id) ON DELETE SET NULL;
+CREATE TABLE IF NOT EXISTS admin_incident_actions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  incident_id UUID NOT NULL REFERENCES admin_operational_incidents(id) ON DELETE CASCADE,
+  admin_id UUID REFERENCES admin_accounts(id) ON DELETE SET NULL,
+  action VARCHAR(30) NOT NULL CHECK (action IN ('acknowledged','assigned','unassigned','note')),
+  note VARCHAR(2000),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_admin_incident_actions_timeline
+  ON admin_incident_actions(incident_id, created_at DESC);
+INSERT INTO admin_permissions (name, description)
+VALUES ('monitoring.respond', 'Acknowledge, assign and document operational incidents')
+ON CONFLICT (name) DO NOTHING;
+INSERT INTO admin_role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM admin_roles r CROSS JOIN admin_permissions p
+WHERE r.name IN ('technical_admin','platform_admin','super_admin')
+  AND p.name = 'monitoring.respond'
+ON CONFLICT DO NOTHING;
