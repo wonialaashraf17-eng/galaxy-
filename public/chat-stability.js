@@ -738,6 +738,72 @@
     const thread = document.querySelector(".wa-thread");
     if (!input || !form) return;
 
+    // The production chat UI is rendered by chat-stability.js (waSendForm),
+    // so mount Galaxy AI here rather than in the legacy app.js chat renderer.
+    let aiDock = document.getElementById("waGalaxyAi");
+    if (!aiDock) {
+      aiDock = document.createElement("section");
+      aiDock.className = "wa-galaxy-ai";
+      aiDock.id = "waGalaxyAi";
+      aiDock.setAttribute("aria-label", "Galaxy AI assistant");
+      aiDock.innerHTML = `
+        <button type="button" class="wa-ai-launch" id="waAiLaunch" aria-expanded="false" aria-controls="waAiPanel">✦ <span>Galaxy AI</span></button>
+        <div class="wa-ai-panel" id="waAiPanel" hidden>
+          <header><div><strong>✦ Galaxy AI</strong><small>Your private assistant</small></div><button type="button" id="waAiClose" aria-label="Close Galaxy AI">×</button></header>
+          <p class="wa-ai-privacy">Only the question you send is shared with the AI. Your conversation history is not automatically shared.</p>
+          <div class="wa-ai-transcript" id="waAiTranscript" aria-live="polite"><p class="wa-ai-welcome">Hi! Ask me a question or get help writing a message.</p></div>
+          <form id="waAiForm"><textarea id="waAiPrompt" maxlength="4000" rows="2" placeholder="Ask Galaxy AI…" required></textarea><button type="submit" id="waAiSend">Ask</button></form>
+          <p class="wa-ai-status" id="waAiStatus" role="status"></p>
+        </div>`;
+      const dock = form.closest(".wa-composer-dock") || form.parentElement;
+      dock.insertBefore(aiDock, form);
+    }
+
+    const aiLaunch = aiDock.querySelector("#waAiLaunch");
+    const aiPanel = aiDock.querySelector("#waAiPanel");
+    const aiPrompt = aiDock.querySelector("#waAiPrompt");
+    const aiTranscript = aiDock.querySelector("#waAiTranscript");
+    const aiStatus = aiDock.querySelector("#waAiStatus");
+    aiLaunch?.addEventListener("click", () => {
+      const opening = aiPanel.hidden;
+      aiPanel.hidden = !opening;
+      aiLaunch.setAttribute("aria-expanded", String(opening));
+      if (opening) aiPrompt.focus();
+    });
+    aiDock.querySelector("#waAiClose")?.addEventListener("click", () => {
+      aiPanel.hidden = true;
+      aiLaunch.setAttribute("aria-expanded", "false");
+    });
+    aiDock.querySelector("#waAiForm")?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const prompt = aiPrompt.value.trim();
+      if (!prompt || !conversationId) return;
+      const ask = aiDock.querySelector("#waAiSend");
+      const question = document.createElement("p");
+      question.className = "wa-ai-question";
+      question.textContent = prompt;
+      aiTranscript.append(question);
+      aiPrompt.value = "";
+      ask.disabled = true;
+      aiStatus.textContent = "Galaxy AI is thinking…";
+      try {
+        const result = await apiRequest(`/api/ai/chat/${encodeURIComponent(conversationId)}`, {
+          method: "POST",
+          body: JSON.stringify({ prompt })
+        });
+        const answer = document.createElement("p");
+        answer.className = "wa-ai-answer";
+        answer.textContent = result.reply || "I couldn't generate a reply. Please try again.";
+        aiTranscript.append(answer);
+        aiStatus.textContent = "";
+      } catch (error) {
+        aiStatus.textContent = error.message || "Galaxy AI is temporarily unavailable.";
+      } finally {
+        ask.disabled = false;
+        aiTranscript.scrollTop = aiTranscript.scrollHeight;
+      }
+    });
+
     function closeAttachMenu() {
       if (menu) menu.hidden = true;
       attachBtn?.setAttribute("aria-expanded", "false");
