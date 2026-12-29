@@ -3,7 +3,6 @@
   const drawer = document.getElementById("galaxyDrawer");
   const backdrop = document.getElementById("galaxyDrawerBackdrop");
   const closeBtn = document.getElementById("galaxyDrawerClose");
-  const menuBtn = document.getElementById("galaxyMenuBtn");
   const recentContainer = document.getElementById("drawerRecentChats");
   const searchInput = document.getElementById("drawerChatSearch");
 
@@ -179,14 +178,25 @@
     backdrop.classList.toggle("open", isOpen);
     drawer.setAttribute("aria-hidden", String(!isOpen));
     backdrop.setAttribute("aria-hidden", String(!isOpen));
-    menuBtn?.setAttribute("aria-expanded", String(isOpen));
     drawer.style.transform = "";
     drawer.style.transition = "";
     backdrop.style.opacity = "";
     backdrop.style.transition = "";
   }
 
-  function openDrawer() {
+  // Inside an open conversation the drawer is a quick chat switcher:
+  // it shows only the chats, without the menu, label, search or New Chat.
+  function inConversation() {
+    return Boolean(document.querySelector(".wa-chat-shell.has-conversation .wa-thread"));
+  }
+
+  function setDrawerMode(chatsOnly) {
+    drawer.classList.toggle("chats-only", chatsOnly);
+    drawer.setAttribute("aria-label", chatsOnly ? "Chats" : "Galaxy navigation drawer");
+  }
+
+  function openDrawer(options = {}) {
+    setDrawerMode(options.chatsOnly ?? inConversation());
     renderRecentChats(cachedChats);
     syncDrawerState(true);
     refreshChats();
@@ -242,7 +252,10 @@
       dragging = true;
       drawer.style.transition = "none";
       backdrop.style.transition = "none";
-      if (!startOpen) renderRecentChats(cachedChats);
+      if (!startOpen) {
+        setDrawerMode(inConversation());
+        renderRecentChats(cachedChats);
+      }
     }
 
     const base = startOpen ? 0 : -drawerWidth;
@@ -283,10 +296,6 @@
 
   backdrop.addEventListener("click", closeDrawer);
   closeBtn?.addEventListener("click", closeDrawer);
-  menuBtn?.addEventListener("click", () => {
-    if (drawer.classList.contains("open")) closeDrawer();
-    else openDrawer();
-  });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && drawer.classList.contains("open")) closeDrawer();
   });

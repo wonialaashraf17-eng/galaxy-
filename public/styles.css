@@ -383,3 +383,25 @@ form button[type="submit"] { margin-top: 16px; }
   width: 100%;
   justify-content: center;
 }
+
+/* Drawer header title, shown instead of the logo when only chats are listed. */
+.galaxy-drawer-title {
+  display: none;
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* Swiping right inside a conversation shows only the chats. */
+.galaxy-drawer.chats-only .galaxy-drawer-brand,
+.galaxy-drawer.chats-only .galaxy-drawer-nav,
+.galaxy-drawer.chats-only .galaxy-drawer-divider,
+.galaxy-drawer.chats-only .galaxy-drawer-label,
+.galaxy-drawer.chats-only .galaxy-drawer-search,
+.galaxy-drawer.chats-only .galaxy-drawer-footer {
+  display: none;
+}
+
+.galaxy-drawer.chats-only .galaxy-drawer-title {
+  display: block;
+}
