@@ -96,6 +96,28 @@ async function evaluateAlerts(queryable = db) {
   };
 }
 
+
+router.get("/monitoring/incidents", core.requirePermission("monitoring.read"), core.asyncRoute(async (req, res) => {
+  const status = ["open", "resolved"].includes(String(req.query.status || "")) ? String(req.query.status) : "";
+  const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
+  const params = [];
+  const where = status ? (params.push(status), "WHERE status = $1") : "";
+  params.push(limit);
+  const [rows, summary] = await Promise.all([
+    db.query(`SELECT id, alert_id, severity, title, detail, observed, threshold, unit,
+      status, occurrences, first_seen, last_seen, resolved_at
+      FROM admin_operational_incidents ${where}
+      ORDER BY CASE WHEN status='open' THEN 0 ELSE 1 END, last_seen DESC LIMIT ${params.length}`, params),
+    db.query(`SELECT COUNT(*)::int AS total,
+      COUNT(*) FILTER (WHERE status='open')::int AS open,
+      COUNT(*) FILTER (WHERE status='resolved')::int AS resolved,
+      COUNT(*) FILTER (WHERE severity='critical')::int AS critical
+      FROM admin_operational_incidents`)
+  ]);
+  res.set("Cache-Control", "no-store");
+  return res.json({ incidents: rows.rows, summary: summary.rows[0] || {} });
+}));
+
 router.get("/monitoring/performance-alerts", core.requirePermission("monitoring.read"), core.asyncRoute(async (_req, res) => {
   const data = await evaluateAlerts();
   res.set("Cache-Control", "no-store");
