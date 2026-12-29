@@ -748,7 +748,7 @@
       aiDock.setAttribute("aria-label", "Galaxy AI assistant");
       aiDock.innerHTML = `
         <button type="button" class="wa-ai-launch" id="waAiLaunch" aria-expanded="false" aria-controls="waAiPanel">✦ <span>Galaxy AI</span></button>
-        <div class="wa-ai-panel" id="waAiPanel" hidden>
+        <div class="wa-ai-panel" id="waAiPanel" role="dialog" aria-modal="true" aria-label="Galaxy AI assistant" hidden>
           <header class="wa-ai-header"><div class="wa-ai-brand"><span class="wa-ai-mark">✦</span><span><strong>Galaxy AI</strong><small>Your AI assistant</small></span></div><div class="wa-ai-header-actions"><button type="button" id="waAiNew" class="wa-ai-new">＋ New chat</button><button type="button" id="waAiClose" class="wa-ai-close" aria-label="Close Galaxy AI">×</button></div></header>
           <p class="wa-ai-privacy">Your prompt is sent securely to the AI provider. Chat messages are not automatically shared.</p>
           <div class="wa-ai-transcript" id="waAiTranscript" aria-live="polite"><div class="wa-ai-welcome"><span class="wa-ai-welcome-icon">✦</span><h2>What can I help with?</h2><p>Ask anything, explore an idea, or get help writing.</p></div></div>
@@ -768,11 +768,20 @@
       const opening = aiPanel.hidden;
       aiPanel.hidden = !opening;
       aiLaunch.setAttribute("aria-expanded", String(opening));
+      document.body.classList.toggle("wa-ai-open", opening);
       if (opening) aiPrompt.focus();
     });
     aiDock.querySelector("#waAiClose")?.addEventListener("click", () => {
       aiPanel.hidden = true;
+      document.body.classList.remove("wa-ai-open");
       aiLaunch.setAttribute("aria-expanded", "false");
+    });
+    aiPanel?.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        aiPanel.hidden = true;
+        document.body.classList.remove("wa-ai-open");
+        aiLaunch.setAttribute("aria-expanded", "false");
+      }
     });
     aiDock.querySelector("#waAiNew")?.addEventListener("click", () => {
       aiTranscript.innerHTML = '<div class="wa-ai-welcome"><span class="wa-ai-welcome-icon">✦</span><h2>What can I help with?</h2><p>Ask anything, explore an idea, or get help writing.</p></div>';
