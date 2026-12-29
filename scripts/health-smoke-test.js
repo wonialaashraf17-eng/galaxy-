@@ -49,6 +49,6 @@ async function check(path, validate) {
     if (result.requestId) console.log(`       request ID: ${result.requestId}`);
   }
   const failures = results.filter((result) => !result.passed).length;
-  console.log(failures ? `\\nGalaxy health check failed (${failures}/${results.length}).` : "\\nGalaxy health checks passed.");
+  console.log(failures ? `\nGalaxy health check failed (${failures}/${results.length}).` : "\nGalaxy health checks passed.");
   process.exitCode = failures ? 1 : 0;
 })();
