@@ -43,7 +43,7 @@ router.get("/monitoring/push/config", core.requirePermission("monitoring.read"),
     COALESCE(BOOL_AND(notify_critical), TRUE) AS critical
     FROM admin_push_subscriptions WHERE admin_id = $1`, [req.admin.id]);
   res.set("Cache-Control", "no-store");
-  return res.json({ enabled: configured(), publicKey: process.env.VAPID_PUBLIC_KEY || null, devices: Number(result.rows[0]?.devices) || 0 });
+  return res.json({ enabled: configured(), publicKey: process.env.VAPID_PUBLIC_KEY || null, devices: Number(result.rows[0]?.devices) || 0, preferences: { warnings: result.rows[0]?.warnings !== false, critical: result.rows[0]?.critical !== false } });
 }));
 
 router.post("/monitoring/push/subscriptions", core.requirePermission("monitoring.read"), core.requireAllowedOrigin, core.asyncRoute(async (req, res) => {
