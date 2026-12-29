@@ -124,6 +124,81 @@ router.get("/monitoring/performance-alerts", core.requirePermission("monitoring.
   return res.json(data);
 }));
 
+
+router.get("/monitoring/incidents/:incidentId/actions", core.requirePermission("monitoring.read"), core.asyncRoute(async (req, res) => {
+  if (!core.isUuid(req.params.incidentId)) throw core.fail(400, "Invalid incident ID.");
+  const result = await db.query(
+    `SELECT a.id, a.action, a.note, a.created_at, a.admin_id,
+       COALESCE(NULLIF(ad.display_name, ''), ad.email, 'Former administrator') AS admin_name
+     FROM admin_incident_actions a
+     LEFT JOIN admin_accounts ad ON ad.id = a.admin_id
+     WHERE a.incident_id = $1 ORDER BY a.created_at DESC LIMIT 100`,
+    [req.params.incidentId]
+  );
+  res.set("Cache-Control", "no-store");
+  return res.json({ actions: result.rows });
+}));
+
+router.post("/monitoring/incidents/:incidentId/response", core.requirePermission("monitoring.respond"), core.asyncRoute(async (req, res) => {
+  const incidentId = req.params.incidentId;
+  if (!core.isUuid(incidentId)) throw core.fail(400, "Invalid incident ID.");
+  const action = String(req.body?.action || "");
+  const note = String(req.body?.note || "").trim();
+  if (!["acknowledge", "assign_to_me", "unassign", "note"].includes(action)) {
+    throw core.fail(400, "Choose a valid incident response action.");
+  }
+  if (action === "note" && (note.length < 3 || note.length > 2000)) {
+    throw core.fail(400, "Enter an investigation note between 3 and 2,000 characters.");
+  }
+  const client = await db.connect();
+  let eventAction;
+  try {
+    await client.query("BEGIN");
+    const found = await client.query(
+      "SELECT id, status, acknowledged_at, assigned_to FROM admin_operational_incidents WHERE id = $1 FOR UPDATE",
+      [incidentId]
+    );
+    if (!found.rows[0]) throw core.fail(404, "Incident not found.");
+    const incident = found.rows[0];
+    if (action === "acknowledge") {
+      if (incident.status !== "open") throw core.fail(409, "Only open incidents can be acknowledged.");
+      await client.query(
+        "UPDATE admin_operational_incidents SET acknowledged_by = COALESCE(acknowledged_by, $2), acknowledged_at = COALESCE(acknowledged_at, NOW()) WHERE id = $1",
+        [incidentId, req.admin.id]
+      );
+      eventAction = "acknowledged";
+    } else if (action === "assign_to_me") {
+      if (incident.status !== "open") throw core.fail(409, "Only open incidents can be assigned.");
+      await client.query("UPDATE admin_operational_incidents SET assigned_to = $2 WHERE id = $1", [incidentId, req.admin.id]);
+      eventAction = "assigned";
+    } else if (action === "unassign") {
+      if (incident.status !== "open") throw core.fail(409, "Only open incidents can be changed.");
+      await client.query("UPDATE admin_operational_incidents SET assigned_to = NULL WHERE id = $1", [incidentId]);
+      eventAction = "unassigned";
+    } else {
+      eventAction = "note";
+    }
+    await client.query(
+      "INSERT INTO admin_incident_actions (incident_id, admin_id, action, note) VALUES ($1, $2, $3, $4)",
+      [incidentId, req.admin.id, eventAction, note || null]
+    );
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+  await core.audit(req, {
+    action: "monitoring.incident." + eventAction,
+    targetType: "operational_incident",
+    targetId: incidentId,
+    details: { note: note || null }
+  });
+  res.set("Cache-Control", "no-store");
+  return res.json({ success: true, action: eventAction });
+}));
+
 module.exports = router;
 module.exports.evaluateAlerts = evaluateAlerts;
 module.exports.RULES = RULES;
