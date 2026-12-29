@@ -1,4 +1,4 @@
-const CACHE_NAME = "galaxy-v41";
+const CACHE_NAME = "galaxy-v42";
 const RUNTIME_CACHE = "galaxy-runtime-v1";
 const MAX_RUNTIME_ENTRIES = 60;
 const OFFLINE_URL = "/offline.html";
@@ -30,7 +30,7 @@ const APP_FILES = [
   "/community.css?v=2",
   "/chat-features.css",
   "/chat-stability.css?v=4",
-  "/chat-composer.css?v=2",
+  "/chat-composer.css?v=3",
   "/chat-voice-notes.css?v=1",
   "/chat-calls.css?v=1",
   "/chat-galaxy-theme.css?v=1",
@@ -54,7 +54,7 @@ const APP_FILES = [
   "/socket.io/socket.io.js",
   "/app.js?v=9",
   "/drawer.js?v=6",
-  "/chat-stability.js?v=10",
+  "/chat-stability.js?v=11",
   "/chat-features.js?v=2",
   "/chat-voice-notes.js?v=1",
   "/chat-calls.js?v=1",
