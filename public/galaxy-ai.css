@@ -83,7 +83,8 @@ body.wa-ai-open {
   -webkit-font-smoothing: antialiased;
 }
 
-.gai-overlay[hidden] {
+.gai-overlay[hidden],
+.gai-overlay [hidden] {
   display: none !important;
 }
 
@@ -106,10 +107,14 @@ body.wa-ai-open {
 
 .gai-overlay button:focus-visible,
 .gai-overlay input:focus-visible,
-.gai-overlay textarea:focus-visible,
 .gai-overlay a:focus-visible {
   outline: 2px solid #93c5fd;
   outline-offset: 2px;
+}
+
+.gai-composer textarea:focus-visible,
+.gai-edit-box textarea:focus-visible {
+  outline: none;
 }
 
 /* Custom subtle scrollbars */
@@ -977,7 +982,9 @@ body.wa-ai-open {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 8px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 4px 8px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -985,6 +992,13 @@ body.wa-ai-open {
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
+}
+
+.gai-code-copy svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  display: block;
 }
 
 .gai-code-copy:hover {
@@ -1122,11 +1136,11 @@ body.wa-ai-open {
   height: 15px;
 }
 
-/* Floating Scroll-to-bottom button */
+/* Floating Scroll-to-bottom button (anchored right above the composer) */
 .gai-scroll-down {
   position: absolute;
   left: 50%;
-  bottom: 118px;
+  top: -42px;
   transform: translateX(-50%) !important;
   z-index: 12;
   display: inline-grid;
@@ -1142,8 +1156,10 @@ body.wa-ai-open {
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45) !important;
 }
 
-.gai-scroll-down[hidden] {
-  display: none;
+.gai-scroll-down svg {
+  width: 16px;
+  height: 16px;
+  display: block;
 }
 
 .gai-scroll-down:hover {
@@ -1155,6 +1171,7 @@ body.wa-ai-open {
    ===================================================================== */
 
 .gai-composer-wrap {
+  position: relative;
   flex: 0 0 auto;
   width: min(100%, 768px);
   margin: 0 auto;
@@ -1192,6 +1209,7 @@ body.wa-ai-open {
   padding: 5px 0;
   border: 0;
   outline: 0;
+  overflow-y: hidden;
   background: transparent;
   color: var(--gai-text);
   font-family: inherit;
