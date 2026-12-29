@@ -164,16 +164,18 @@ const BUSINESS_COLUMNS = `b.user_id AS id, b.name, b.category, b.description, b.
 const SAVED_SQL = (viewer) => `COALESCE(EXISTS (SELECT 1 FROM business_saves s WHERE s.business_id = b.user_id AND s.user_id = ${viewer}), FALSE)`;
 
 async function recordEvent(businessId, viewerId, type, dedupeMinutes) {
-  await pool.query(
+  const result = await pool.query(
     `INSERT INTO business_events (business_id, viewer_id, boost_id, event_type)
      SELECT $1::uuid, $2::uuid, (SELECT bb.id FROM business_boosts bb WHERE bb.business_id = $1::uuid AND bb.status = 'active'
                      AND bb.starts_at <= NOW() AND bb.ends_at > NOW() ORDER BY bb.ends_at DESC LIMIT 1), $3::varchar
      WHERE ($2::uuid IS NULL OR $2::uuid <> $1::uuid)
        AND ($2::uuid IS NULL OR NOT EXISTS (
          SELECT 1 FROM business_events e WHERE e.business_id = $1::uuid AND e.viewer_id = $2::uuid AND e.event_type = $3::varchar
-           AND e.created_at > NOW() - ($4::int * INTERVAL '1 minute')))`,
+           AND e.created_at > NOW() - ($4::int * INTERVAL '1 minute')))
+     RETURNING id`,
     [businessId, viewerId || null, type, dedupeMinutes]
   );
+  return result.rowCount > 0;
 }
 
 // ---------- Public ----------
@@ -260,7 +262,14 @@ router.get("/u/:username", optionalUser, async (req, res) => {
     const business = await loadBusiness(req.params.username, req.user?.id);
     const own = Boolean(business && req.user && String(req.user.id) === String(business.id));
     if (!business || ((!business.is_listed || business.status !== "active") && !own)) return res.status(404).json({ error: "This business is not on Discover." });
-    if (!own && req.query.track !== "0") await recordEvent(business.id, req.user?.id, "view", 30).catch((e) => console.error("Record business view failed:", e.message));
+    if (!own && req.query.track !== "0") {
+      const recorded = await recordEvent(business.id, req.user?.id, "view", 30).catch((e) => { console.error("Record business view failed:", e.message); return false; });
+      if (recorded && req.user?.id) {
+        const { notifyUser } = require("./utils/activity-notifications");
+        const viewerName = req.user?.display_name || req.user?.username || "Someone";
+        await notifyUser({ userId: business.id, actorId: req.user?.id || null, type: "business_view", title: "Your business was viewed", body: viewerName + " viewed " + business.name + ".", url: "/?open=discover&business=" + encodeURIComponent(business.username || req.params.username), tag: "galaxy-business-view-" + (req.user?.id || "guest") });
+      }
+    }
     res.json({ business: { ...business, is_own: own, is_promoted: Boolean(business.boost_id) } });
   } catch (error) { sendError(res, error, "Could not load this business"); }
 });
@@ -274,7 +283,23 @@ router.post("/u/:username/events", optionalUser, async (req, res) => {
       [req.params.username]
     );
     if (!result.rows[0]) return res.status(404).json({ error: "This business is not on Discover." });
-    await recordEvent(result.rows[0].user_id, req.user?.id, type, 1);
+    const businessOwnerId = result.rows[0].user_id;
+    const recorded = await recordEvent(businessOwnerId, req.user?.id, type, 1);
+    if (recorded && req.user?.id && (type === "call" || type === "whatsapp")) {
+      const { notifyUser } = require("./utils/activity-notifications");
+      const actorName = req.user?.display_name || req.user?.username || "Someone";
+      const businessName = await pool.query("SELECT name FROM business_profiles WHERE user_id = $1", [businessOwnerId]);
+      const name = businessName.rows[0]?.name || "your business";
+      const isCall = type === "call";
+      await notifyUser({
+        userId: businessOwnerId, actorId: req.user?.id || null,
+        type: isCall ? "business_call" : "business_whatsapp",
+        title: isCall ? "Someone tried to call your business" : "Someone opened WhatsApp for your business",
+        body: actorName + (isCall ? " tapped the call button for " : " tapped the WhatsApp button for ") + name + ".",
+        url: "/?open=discover&business=" + encodeURIComponent(req.params.username),
+        tag: "galaxy-business-" + type + "-" + (req.user?.id || "guest")
+      });
+    }
     res.status(204).end();
   } catch (error) { sendError(res, error, "Could not record that action"); }
 });
@@ -322,12 +347,28 @@ router.post("/u/:username/reviews", requireUser, async (req, res) => {
     const rating = Number(req.body?.rating);
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) return res.status(400).json({ error: "Choose 1 to 5 stars." });
     const content = String(req.body?.content ?? "").trim().slice(0, 600);
+    const prior = await pool.query(
+      "SELECT id FROM business_reviews WHERE business_id = $1 AND reviewer_id = $2",
+      [b.user_id, req.user.id]
+    );
     const result = await pool.query(
       `INSERT INTO business_reviews (business_id, reviewer_id, rating, content) VALUES ($1, $2, $3, $4)
        ON CONFLICT (business_id, reviewer_id) DO UPDATE SET rating = $3, content = $4, updated_at = NOW()
        RETURNING id, rating, content, created_at, updated_at`,
       [b.user_id, req.user.id, rating, content]
     );
+    if (!prior.rowCount && content) {
+      const { notifyUser } = require("./utils/activity-notifications");
+      const actorName = req.user.display_name || req.user.username || "Someone";
+      await notifyUser({
+        userId: b.user_id, actorId: req.user.id, type: "business_comment",
+        title: "New comment on your business",
+        body: actorName + " left a comment on " + (b.name || "your business") + ".",
+        url: "/?open=discover&business=" + encodeURIComponent(req.params.username),
+        tag: "galaxy-business-comment-" + req.user.id,
+        preference: "comments_enabled"
+      });
+    }
     res.status(201).json({ review: result.rows[0] });
   } catch (error) { sendError(res, error, "Could not save your review"); }
 });
