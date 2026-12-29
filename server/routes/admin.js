@@ -19,6 +19,7 @@ router.use(require("../admin/overview"));
 router.use(require("../admin/platform-health"));
 router.use(require("../admin/error-intelligence"));
 router.use(require("../admin/performance-trends"));
+router.use(require("../admin/performance-alerts"));
 router.use(require("../admin/users"));
 router.use(require("../admin/videos"));
 router.use(require("../admin/moderation"));
