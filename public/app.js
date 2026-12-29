@@ -650,6 +650,9 @@ async function enablePushNotifications() {
   }
 }
 
+// Expose the notification setup action for the separately loaded profile settings UI.
+window.enablePushNotifications = enablePushNotifications;
+
 async function loadChats() {
   showScreen("Galaxy Chats", `
     <div class="wa-chat-shell" id="waChatShell">

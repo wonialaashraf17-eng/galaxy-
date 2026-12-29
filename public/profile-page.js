@@ -400,7 +400,14 @@
     window.GalaxySettings.open({
       actions: {
         privacy: privacySheet,
-        notify: () => typeof enablePushNotifications === "function" && enablePushNotifications(),
+        notify: () => {
+          if (typeof window.enablePushNotifications !== "function") {
+            toast("Notification setup is unavailable. Refresh Galaxy and try again.");
+            return;
+          }
+          toast("Starting notification setup…");
+          void window.enablePushNotifications();
+        },
         watch: () => { window.location.href = "/watch-later.html"; },
         saved: () => window.GalaxyDiscover?.openSaved?.(),
         logout: logOut
