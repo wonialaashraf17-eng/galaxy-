@@ -7,6 +7,7 @@ const { v2: cloudinary } = require("cloudinary");
 const { Readable } = require("stream");
 const pool = require("./database/db");
 const privacy = require("./privacy");
+const notificationPreferences = require("./notification-preferences");
 
 const router = express.Router();
 const COOKIE_NAME = "galaxy_session";
@@ -89,7 +90,7 @@ const profileFields = `
   (SELECT COUNT(*)::int FROM profile_views pv WHERE pv.profile_id = u.id) AS viewer_count`;
 
 router.use(requireUser);
-router.use(async (_req, _res, next) => { await ready; await privacy.ready; next(); });
+router.use(async (_req, _res, next) => { await ready; await privacy.ready; await notificationPreferences.ready; next(); });
 
 router.get("/me", async (req, res) => {
   try {
