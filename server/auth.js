@@ -197,7 +197,6 @@ router.post("/logout", async (req, res) => {
 });
 
 router.get("/me", async (req, res) => {
-console.log(req.session);
 
   try {
     const token = readCookie(req, COOKIE_NAME);
