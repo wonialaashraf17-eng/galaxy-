@@ -51,7 +51,8 @@ async function ensureIncidentSchema() {
         )
       `);
       await db.query(`
-        ALTER TABLE admin_incident_actions DROP CONSTRAINT IF EXISTS admin_incident_actions_action_check
+        ALTER TABLE admin_incident_actions DROP CONSTRAINT IF EXISTS admin_incident_actions_action_check;
+        ALTER TABLE admin_incident_actions DROP CONSTRAINT IF EXISTS admin_incident_actions_action_allowed
       `);
       await db.query(`
         DO $incident$ BEGIN
