@@ -192,10 +192,18 @@ app.use(express.static(path.join(__dirname, "../public"), {
 app.get("/api/health", (_req, res) => res.json({ ok: true, status: "alive", message: "Galaxy server is running" }));
 app.get(["/api/health/ready", "/api/health/database"], async (_req, res) => {
   try {
-    await require("./database/db").query("SELECT 1");
-    res.json({ ok: true, status: "ready", database: "connected", uptimeSeconds: Math.round(process.uptime()) });
+    const databaseHealth = await require("./database/health").checkDatabase();
+    res.json({
+      ok: true,
+      status: "ready",
+      database: "connected",
+      uptimeSeconds: Math.round(process.uptime()),
+      latencyMs: databaseHealth.latencyMs,
+      pool: databaseHealth.pool
+    });
   } catch (error) {
-    console.error("Database health check failed:", error.message);
+    // Avoid returning driver details or connection information to public callers.
+    console.error("Database health check failed:", { code: error.code || "UNKNOWN" });
     reliability.recordError({ requestId: _req.requestId, method: "GET", route: "/api/health/ready", status: 503, message: "Database health check failed", stack: null, durationMs: 0, ip: _req.ip || null });
     res.status(503).json({ ok: false, status: "not_ready", database: "unavailable" });
   }
