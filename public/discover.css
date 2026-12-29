@@ -5,7 +5,7 @@
    ========================================================= */
 
 body.discover-mode .welcome,
-body.discover-mode .welcome:has(#backBtn) {
+body.discover-mode .welcome:has(.galaxy-screen-mark) {
   display: block; width: min(1080px, 94%); min-height: auto; margin: 0 auto;
   padding: 20px 0 64px; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; text-align: left;
 }

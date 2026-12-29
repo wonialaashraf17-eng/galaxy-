@@ -4,7 +4,7 @@
    ========================================================= */
 
 body.profile-mode .welcome,
-body.profile-mode .welcome:has(#backBtn) {
+body.profile-mode .welcome:has(.galaxy-screen-mark) {
   display: block; width: min(1080px, 94%); min-height: auto; margin: 0 auto;
   padding: 20px 0 64px; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; text-align: left;
 }
@@ -249,7 +249,7 @@ button.gp-stat.locked { cursor: default; }
 /* ---------- Phone ---------- */
 @media (max-width: 720px) {
   body.profile-mode .welcome,
-  body.profile-mode .welcome:has(#backBtn) { width: 100%; padding: 12px 12px 48px; margin: 0; }
+  body.profile-mode .welcome:has(.galaxy-screen-mark) { width: 100%; padding: 12px 12px 48px; margin: 0; }
   .gp { gap: 12px; }
   .gp-head { grid-template-columns: auto minmax(0, 1fr); gap: 14px 16px; padding: 18px 16px; }
   .gp-avatar-xl { width: 88px; height: 88px; font-size: 32px; }

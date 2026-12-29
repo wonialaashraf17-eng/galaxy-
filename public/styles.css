@@ -140,7 +140,7 @@ form button[type="submit"] { margin-top: 16px; }
   .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 24px; }.actions button { padding: 11px 8px; font-size: 11px; }
   .hero-preview { min-height: 285px; }.planet-main { width: 175px; }.orbit { width: 260px; }.orbit-two { width: 320px; }
   .preview-card { min-width: 195px; padding: 10px; }.preview-card-top { top: 8%; }.preview-card-bottom { bottom: 7%; }
-  .welcome:has(#backBtn) { width: 92%; margin: 18px auto; padding: 20px; border-radius: 20px; }
+  .welcome:has(.galaxy-screen-mark) { width: 92%; margin: 18px auto; padding: 20px; border-radius: 20px; }
   .profile-stats { gap: 7px; }.profile-stat { padding: 12px 9px; }.profile-stat strong { font-size: 19px; }.profile-stat span { font-size: 10px; }
   .conversation-button { align-items: flex-start; flex-direction: column; }.conversation-button span { max-width: 100%; }
   .welcome:has(#messageList) { width: 94%; margin: 12px auto; padding: 16px; }.welcome:has(#messageList) > #backBtn { margin-bottom: 14px; }

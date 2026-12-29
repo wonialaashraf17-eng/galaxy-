@@ -92,7 +92,7 @@ form textarea {
     width: min(94%, 640px);
   }
 
-  .welcome:has(#backBtn) {
+  .welcome:has(.galaxy-screen-mark) {
     width: min(94%, 780px);
     padding: clamp(16px, 5vw, 22px);
   }
