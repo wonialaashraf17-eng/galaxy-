@@ -75,7 +75,7 @@ router.get("/monitoring/request-traces", core.requirePermission("monitoring.read
        AND ($1 = '' OR request_id = $1 OR route ILIKE $2 OR message ILIKE $2)
      ORDER BY created_at DESC
      LIMIT $3`,
-    [query, `%${query.replace(/[\\%_]/g, "\\module.exports = router;")}%`, limit]
+    [query, `%${query}%`, limit]
   );
   res.set("Cache-Control", "no-store");
   return res.json({ window: "30 days", query, traces: result.rows });
