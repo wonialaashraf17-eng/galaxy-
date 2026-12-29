@@ -264,7 +264,7 @@ router.get("/u/:username", optionalUser, async (req, res) => {
     if (!business || ((!business.is_listed || business.status !== "active") && !own)) return res.status(404).json({ error: "This business is not on Discover." });
     if (!own && req.query.track !== "0") {
       const recorded = await recordEvent(business.id, req.user?.id, "view", 30).catch((e) => { console.error("Record business view failed:", e.message); return false; });
-      if (recorded) {
+      if (recorded && req.user?.id) {
         const { notifyUser } = require("./utils/activity-notifications");
         const viewerName = req.user?.display_name || req.user?.username || "Someone";
         await notifyUser({ userId: business.id, actorId: req.user?.id || null, type: "business_view", title: "Your business was viewed", body: viewerName + " viewed " + business.name + ".", url: "/?open=discover&business=" + encodeURIComponent(business.username || req.params.username), tag: "galaxy-business-view-" + (req.user?.id || "guest") });
@@ -285,7 +285,7 @@ router.post("/u/:username/events", optionalUser, async (req, res) => {
     if (!result.rows[0]) return res.status(404).json({ error: "This business is not on Discover." });
     const businessOwnerId = result.rows[0].user_id;
     const recorded = await recordEvent(businessOwnerId, req.user?.id, type, 1);
-    if (recorded && (type === "call" || type === "whatsapp")) {
+    if (recorded && req.user?.id && (type === "call" || type === "whatsapp")) {
       const { notifyUser } = require("./utils/activity-notifications");
       const actorName = req.user?.display_name || req.user?.username || "Someone";
       const businessName = await pool.query("SELECT name FROM business_profiles WHERE user_id = $1", [businessOwnerId]);
@@ -363,7 +363,7 @@ router.post("/u/:username/reviews", requireUser, async (req, res) => {
       await notifyUser({
         userId: b.user_id, actorId: req.user.id, type: "business_comment",
         title: "New comment on your business",
-        body: actorName + " commented on " + (b.name || "your business") + ": " + content.slice(0, 120),
+        body: actorName + " left a comment on " + (b.name || "your business") + ".",
         url: "/?open=discover&business=" + encodeURIComponent(req.params.username),
         tag: "galaxy-business-comment-" + req.user.id,
         preference: "comments_enabled"
