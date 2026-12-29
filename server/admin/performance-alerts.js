@@ -5,6 +5,67 @@ const router = express.Router();
 const { db } = core;
 
 const WINDOW_MINUTES = 15;
+let incidentSchemaReady = null;
+
+async function ensureIncidentSchema() {
+  if (!incidentSchemaReady) {
+    incidentSchemaReady = (async () => {
+      await core.ready;
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS admin_operational_incidents (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          alert_id VARCHAR(80) NOT NULL,
+          severity VARCHAR(20) NOT NULL CHECK (severity IN ('warning','critical')),
+          title VARCHAR(160) NOT NULL,
+          detail TEXT NOT NULL,
+          observed BIGINT,
+          threshold BIGINT,
+          unit VARCHAR(30),
+          status VARCHAR(20) NOT NULL DEFAULT 'open' CHECK (status IN ('open','resolved')),
+          occurrences INTEGER NOT NULL DEFAULT 1,
+          first_seen TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          resolved_at TIMESTAMPTZ
+        )
+      `);
+      await db.query(`
+        ALTER TABLE admin_operational_incidents
+          ADD COLUMN IF NOT EXISTS acknowledged_by UUID REFERENCES admin_accounts(id) ON DELETE SET NULL,
+          ADD COLUMN IF NOT EXISTS acknowledged_at TIMESTAMPTZ,
+          ADD COLUMN IF NOT EXISTS assigned_to UUID REFERENCES admin_accounts(id) ON DELETE SET NULL
+      `);
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS admin_incident_actions (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          incident_id UUID NOT NULL REFERENCES admin_operational_incidents(id) ON DELETE CASCADE,
+          admin_id UUID REFERENCES admin_accounts(id) ON DELETE SET NULL,
+          action VARCHAR(30) NOT NULL CHECK (action IN ('acknowledged','assigned','unassigned','note')),
+          note VARCHAR(2000),
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `);
+      await db.query(`CREATE INDEX IF NOT EXISTS idx_admin_incident_actions_timeline ON admin_incident_actions(incident_id, created_at DESC)`);
+      await db.query(`
+        INSERT INTO admin_permissions (name, description)
+        VALUES ('monitoring.respond', 'Acknowledge, assign and document operational incidents')
+        ON CONFLICT (name) DO NOTHING
+      `);
+      await db.query(`
+        INSERT INTO admin_role_permissions (role_id, permission_id)
+        SELECT r.id, p.id FROM admin_roles r CROSS JOIN admin_permissions p
+        WHERE r.name IN ('technical_admin','platform_admin','super_admin')
+          AND p.name = 'monitoring.respond'
+        ON CONFLICT DO NOTHING
+      `);
+    })().catch(error => {
+      incidentSchemaReady = null;
+      console.error("Incident response schema initialization failed:", error.message);
+      throw error;
+    });
+  }
+  return incidentSchemaReady;
+}
+
 const RULES = {
   serverErrors: 5,
   slowRequests: 3,
@@ -98,6 +159,7 @@ async function evaluateAlerts(queryable = db) {
 
 
 router.get("/monitoring/incidents", core.requirePermission("monitoring.read"), core.asyncRoute(async (req, res) => {
+  await ensureIncidentSchema();
   const status = ["open", "resolved"].includes(String(req.query.status || "")) ? String(req.query.status) : "";
   const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
   const params = [];
@@ -126,6 +188,7 @@ router.get("/monitoring/performance-alerts", core.requirePermission("monitoring.
 
 
 router.get("/monitoring/incidents/:incidentId/actions", core.requirePermission("monitoring.read"), core.asyncRoute(async (req, res) => {
+  await ensureIncidentSchema();
   if (!core.isUuid(req.params.incidentId)) throw core.fail(400, "Invalid incident ID.");
   const result = await db.query(
     `SELECT id, action, note, created_at, admin_id
@@ -138,6 +201,7 @@ router.get("/monitoring/incidents/:incidentId/actions", core.requirePermission("
 }));
 
 router.post("/monitoring/incidents/:incidentId/response", core.requirePermission("monitoring.respond"), core.asyncRoute(async (req, res) => {
+  await ensureIncidentSchema();
   const incidentId = req.params.incidentId;
   if (!core.isUuid(incidentId)) throw core.fail(400, "Invalid incident ID.");
   const action = String(req.body?.action || "");
