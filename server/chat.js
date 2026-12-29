@@ -68,6 +68,18 @@ async function isMember(conversationId, userId) {
 }
 
 router.use(requireUser);
+
+// Return only the public VAPID key. The private key remains server-side.
+// Keeping the browser key sourced from this endpoint prevents stale,
+// hard-coded keys from creating subscriptions the server cannot authorize.
+router.get("/push-config", (_req, res) => {
+  const publicKey = String(process.env.VAPID_PUBLIC_KEY || "").trim();
+  if (!publicKey || !/^[A-Za-z0-9_-]+$/.test(publicKey)) {
+    return res.status(503).json({ error: "Galaxy push notifications are not configured." });
+  }
+  res.set("Cache-Control", "no-store");
+  return res.json({ publicKey });
+});
 // Save this user's browser push-notification subscription.
 router.post("/push-subscription", async (req, res) => {
   const subscription = req.body;

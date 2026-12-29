@@ -276,7 +276,8 @@ window.addEventListener("offline", () => {
   console.log("Galaxy is now offline.");
 });
 
-const VAPID_PUBLIC_KEY = "BGusyu7zzlnOySixY4ZqFQLWE3vf2G9tTO0lDiP5tnaVKucwjgv-PsYrH08_yeO5nYkWsfs9rKlX3wncOWyzYpo";
+// The server supplies the active VAPID public key so browser subscriptions
+// always use the same key pair as push delivery.
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({
@@ -589,11 +590,11 @@ async function enablePushNotifications(onStatus) {
       new Promise((_, reject) => setTimeout(() => reject(new Error("Galaxy notification service did not become ready. Please refresh Galaxy and try again.")), 15000))
     ]);
 
-    if (
-      !VAPID_PUBLIC_KEY ||
-      /[^A-Za-z0-9_-]/.test(VAPID_PUBLIC_KEY)
-    ) {
-      throw new Error("Invalid Galaxy VAPID public key.");
+    status("Loading Galaxy push configuration…");
+    const pushConfig = await apiRequest("/api/chats/push-config");
+    const vapidPublicKey = String(pushConfig?.publicKey || "").trim();
+    if (!vapidPublicKey || /[^A-Za-z0-9_-]/.test(vapidPublicKey)) {
+      throw new Error("Galaxy push notifications are not configured correctly on the server.");
     }
 
     status("Checking notification permission…");
@@ -613,10 +614,25 @@ async function enablePushNotifications(onStatus) {
     status("Checking device subscription…");
 
     const applicationServerKey =
-      urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
+      urlBase64ToUint8Array(vapidPublicKey);
 
     let subscription =
       await registration.pushManager.getSubscription();
+
+    // A browser subscription is bound to the VAPID key used when it was
+    // created. Replace it if the server's active public key has changed.
+    if (subscription) {
+      const existingKey = subscription.options?.applicationServerKey;
+      const existingBytes = existingKey ? new Uint8Array(existingKey) : null;
+      const sameKey = existingBytes &&
+        existingBytes.length === applicationServerKey.length &&
+        existingBytes.every((value, index) => value === applicationServerKey[index]);
+      if (!sameKey) {
+        status("Refreshing this device's Galaxy push subscription…");
+        await subscription.unsubscribe();
+        subscription = null;
+      }
+    }
 
     if (!subscription) {
       status("Creating new device subscription…");
