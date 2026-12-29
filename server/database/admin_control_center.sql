@@ -277,3 +277,24 @@ CREATE TABLE IF NOT EXISTS admin_push_alert_state (
   last_observed BIGINT,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Persistent operational incident timeline. Each alert transition is retained.
+CREATE TABLE IF NOT EXISTS admin_operational_incidents (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  alert_id VARCHAR(80) NOT NULL,
+  severity VARCHAR(20) NOT NULL CHECK (severity IN ('warning','critical')),
+  title VARCHAR(160) NOT NULL,
+  detail TEXT NOT NULL,
+  observed BIGINT,
+  threshold BIGINT,
+  unit VARCHAR(30),
+  status VARCHAR(20) NOT NULL DEFAULT 'open' CHECK (status IN ('open','resolved')),
+  occurrences INTEGER NOT NULL DEFAULT 1,
+  first_seen TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  resolved_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_admin_operational_incidents_status
+  ON admin_operational_incidents(status, last_seen DESC);
+CREATE INDEX IF NOT EXISTS idx_admin_operational_incidents_history
+  ON admin_operational_incidents(first_seen DESC);
