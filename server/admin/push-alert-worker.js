@@ -17,6 +17,56 @@ async function tick() {
     if (!locked) return;
 
     const { alerts } = await evaluateAlerts(client);
+
+    // Escalate overdue critical incidents once, after five minutes without acknowledgement.
+    const escalated = [];
+    await client.query("BEGIN");
+    try {
+      const overdue = await client.query(`
+        SELECT id, alert_id, title, detail
+        FROM admin_operational_incidents
+        WHERE status='open' AND severity='critical'
+          AND acknowledged_at IS NULL AND escalated_at IS NULL
+          AND escalation_started_at <= NOW() - INTERVAL '5 minutes'
+        FOR UPDATE
+      `);
+      for (const incident of overdue.rows) {
+        await client.query(
+          "UPDATE admin_operational_incidents SET escalated_at=NOW() WHERE id=$1 AND escalated_at IS NULL",
+          [incident.id]
+        );
+        await client.query(
+          "INSERT INTO admin_incident_actions (incident_id, admin_id, action, note) VALUES ($1, NULL, 'escalated', $2)",
+          [incident.id, "Automatically escalated: critical incident remained unacknowledged for five minutes."]
+        );
+        escalated.push(incident);
+      }
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw error;
+    }
+    if (escalated.length && process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
+      const admins = await client.query(
+        "SELECT DISTINCT admin_id FROM admin_push_subscriptions WHERE notify_critical=TRUE"
+      );
+      for (const incident of escalated) {
+        for (const row of admins.rows) {
+          try {
+            await sendToAdmin(row.admin_id, {
+              title: "Galaxy · Incident escalated",
+              body: `${incident.title}: still unacknowledged after five minutes. Review Technical Monitoring.`,
+              url: "/dashboard.html#monitoring",
+              tag: `galaxy-incident-escalated-${incident.id}`,
+              severity: "critical"
+            });
+          } catch (error) {
+            console.error("Galaxy incident escalation push failed:", error.message);
+          }
+        }
+      }
+    }
+
     const ids = alerts.map(alert => alert.id);
     const resolved = await client.query("UPDATE admin_operational_incidents SET status='resolved', resolved_at=NOW() WHERE status='open' AND reopened_at IS NULL AND NOT (alert_id=ANY($1::text[])) RETURNING alert_id", [ids]);
     for (const row of resolved.rows) {

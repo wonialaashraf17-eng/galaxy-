@@ -36,7 +36,9 @@ async function ensureIncidentSchema() {
       `);
       await db.query(`
         ALTER TABLE admin_operational_incidents
-          ADD COLUMN IF NOT EXISTS reopened_at TIMESTAMPTZ
+          ADD COLUMN IF NOT EXISTS reopened_at TIMESTAMPTZ,
+          ADD COLUMN IF NOT EXISTS escalation_started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          ADD COLUMN IF NOT EXISTS escalated_at TIMESTAMPTZ
       `);
       await db.query(`
         CREATE TABLE IF NOT EXISTS admin_incident_actions (
@@ -49,13 +51,14 @@ async function ensureIncidentSchema() {
         )
       `);
       await db.query(`
-        ALTER TABLE admin_incident_actions DROP CONSTRAINT IF EXISTS admin_incident_actions_action_check
+        ALTER TABLE admin_incident_actions DROP CONSTRAINT IF EXISTS admin_incident_actions_action_check;
+        ALTER TABLE admin_incident_actions DROP CONSTRAINT IF EXISTS admin_incident_actions_action_allowed
       `);
       await db.query(`
         DO $incident$ BEGIN
           IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'admin_incident_actions_action_allowed') THEN
             ALTER TABLE admin_incident_actions ADD CONSTRAINT admin_incident_actions_action_allowed
-              CHECK (action IN ('acknowledged','assigned','unassigned','note','reopened'));
+              CHECK (action IN ('acknowledged','assigned','unassigned','note','reopened','escalated'));
           END IF;
         END $incident$;
       `);
@@ -182,7 +185,7 @@ router.get("/monitoring/incidents", core.requirePermission("monitoring.read"), c
   params.push(limit);
   const [rows, summary] = await Promise.all([
     db.query(`SELECT id, alert_id, severity, title, detail, observed, threshold, unit,
-      status, occurrences, first_seen, last_seen, resolved_at, acknowledged_by, acknowledged_at, assigned_to
+      status, occurrences, first_seen, last_seen, resolved_at, acknowledged_by, acknowledged_at, assigned_to, escalated_at
       FROM admin_operational_incidents ${where}
       ORDER BY CASE WHEN status='open' THEN 0 ELSE 1 END, last_seen DESC LIMIT $${params.length}`, params),
     db.query(`SELECT COUNT(*)::int AS total,
@@ -255,7 +258,7 @@ router.post("/monitoring/incidents/:incidentId/response", core.requirePermission
     } else if (action === "reopen") {
       if (incident.status !== "resolved") throw core.fail(409, "Only resolved incidents can be reopened.");
       await client.query(
-        "UPDATE admin_operational_incidents SET status = 'open', resolved_at = NULL, reopened_at = NOW(), acknowledged_by = NULL, acknowledged_at = NULL, assigned_to = NULL WHERE id = $1",
+        "UPDATE admin_operational_incidents SET status = 'open', resolved_at = NULL, reopened_at = NOW(), escalation_started_at = NOW(), escalated_at = NULL, acknowledged_by = NULL, acknowledged_at = NULL, assigned_to = NULL WHERE id = $1",
         [incidentId]
       );
       eventAction = "reopened";
