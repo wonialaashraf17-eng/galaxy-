@@ -62,6 +62,34 @@ function clearSessionCookie(res) {
   );
 }
 
+// Notify subscribed Control Center administrators after a real user login.
+async function notifyAdminsOfUserLogin(user) {
+  try {
+    const subscriptions = await pool.query(
+      "SELECT DISTINCT admin_id FROM admin_push_subscriptions"
+    );
+    if (!subscriptions.rows.length) return;
+
+    const { sendToAdmin } = require("./admin/push-notifications");
+    const username = String(user.username || "a Galaxy user").slice(0, 30);
+    const displayName = String(user.display_name || username).slice(0, 80);
+    const payload = {
+      title: "New user signed in to Galaxy",
+      body: displayName + " (@" + username + ") just signed in.",
+      url: "/dashboard.html#users",
+      tag: "galaxy-user-sign-in-" + Date.now(),
+      severity: "info"
+    };
+
+    await Promise.allSettled(
+      subscriptions.rows.map(({ admin_id }) => sendToAdmin(admin_id, payload))
+    );
+  } catch (error) {
+    // Push delivery must never prevent a valid user from signing in.
+    console.error("User sign-in push notification failed:", error.message);
+  }
+}
+
 async function createSession(userId, res) {
   const token = crypto.randomBytes(32).toString("hex");
   const tokenHash = hashToken(token);
@@ -170,6 +198,7 @@ router.post("/login", async (req, res) => {
     }
 
     await createSession(user.id, res);
+    void notifyAdminsOfUserLogin(user);
     return res.json({ user: safeUser(user) });
   } catch (error) {
     console.error("Login failed:", error.message);
