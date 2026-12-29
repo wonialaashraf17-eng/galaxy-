@@ -68,7 +68,7 @@ router.post("/chat/:id", async (req, res) => {
       const geminiBody = JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
         contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { maxOutputTokens: 700 }
+        generationConfig: { maxOutputTokens: 3072 }
       });
       let response;
       // Gemini can briefly return 503 during service overload. Retry only transient
@@ -120,7 +120,7 @@ router.post("/chat/:id", async (req, res) => {
         body: JSON.stringify({
           model,
           messages: [{ role: "system", content: SYSTEM_PROMPT }, { role: "user", content: prompt }],
-          max_completion_tokens: 700
+          max_completion_tokens: 3072
         }),
         signal: controllerSignal
       });
@@ -186,7 +186,7 @@ router.post("/chat/:id/stream", async (req, res) => {
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
           contents: [{ role: "user", parts: [{ text: prompt }] }],
-          generationConfig: { maxOutputTokens: 700 }
+          generationConfig: { maxOutputTokens: 3072 }
         }),
         signal
       });
@@ -200,7 +200,7 @@ router.post("/chat/:id/stream", async (req, res) => {
         body: JSON.stringify({
           model,
           messages: [{ role: "system", content: SYSTEM_PROMPT }, { role: "user", content: prompt }],
-          max_completion_tokens: 700,
+          max_completion_tokens: 3072,
           stream: true
         }),
         signal
