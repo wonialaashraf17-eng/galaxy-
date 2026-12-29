@@ -18,7 +18,7 @@ async function tick() {
 
     const { alerts } = await evaluateAlerts(client);
     const ids = alerts.map(alert => alert.id);
-    const resolved = await client.query("UPDATE admin_operational_incidents SET status='resolved', resolved_at=NOW() WHERE status='open' AND NOT (alert_id=ANY($1::text[])) RETURNING alert_id", [ids]);
+    const resolved = await client.query("UPDATE admin_operational_incidents SET status='resolved', resolved_at=NOW() WHERE status='open' AND reopened_at IS NULL AND NOT (alert_id=ANY($1::text[])) RETURNING alert_id", [ids]);
     for (const row of resolved.rows) {
       await client.query("UPDATE admin_push_alert_state SET is_active=FALSE, updated_at=NOW() WHERE alert_id=$1", [row.alert_id]);
     }
@@ -27,7 +27,7 @@ async function tick() {
       const state = await client.query("SELECT is_active FROM admin_push_alert_state WHERE alert_id=$1", [alert.id]);
       const wasActive = state.rows[0]?.is_active === true;
       const incidentUpdated = await client.query(`UPDATE admin_operational_incidents SET last_seen=NOW(), occurrences=occurrences+1,
-        detail=$2, observed=$3, threshold=$4 WHERE alert_id=$1 AND status='open'`,
+        detail=$2, observed=$3, threshold=$4, reopened_at=NULL WHERE alert_id=$1 AND status='open'`,
         [alert.id, alert.detail, alert.observed, alert.threshold]);
       if (!incidentUpdated.rowCount) {
         await client.query(`INSERT INTO admin_operational_incidents

@@ -325,3 +325,14 @@ SELECT r.id, p.id FROM admin_roles r CROSS JOIN admin_permissions p
 WHERE r.name IN ('technical_admin','platform_admin','super_admin')
   AND p.name = 'monitoring.respond'
 ON CONFLICT DO NOTHING;
+
+
+-- Reopen operational incidents without losing their original recovery history.
+ALTER TABLE admin_operational_incidents ADD COLUMN IF NOT EXISTS reopened_at TIMESTAMPTZ;
+ALTER TABLE admin_incident_actions DROP CONSTRAINT IF EXISTS admin_incident_actions_action_check;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'admin_incident_actions_action_allowed') THEN
+    ALTER TABLE admin_incident_actions ADD CONSTRAINT admin_incident_actions_action_allowed
+      CHECK (action IN ('acknowledged','assigned','unassigned','note','reopened'));
+  END IF;
+END $$;

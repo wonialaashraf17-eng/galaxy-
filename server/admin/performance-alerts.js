@@ -35,14 +35,29 @@ async function ensureIncidentSchema() {
           ADD COLUMN IF NOT EXISTS assigned_to UUID REFERENCES admin_accounts(id) ON DELETE SET NULL
       `);
       await db.query(`
+        ALTER TABLE admin_operational_incidents
+          ADD COLUMN IF NOT EXISTS reopened_at TIMESTAMPTZ
+      `);
+      await db.query(`
         CREATE TABLE IF NOT EXISTS admin_incident_actions (
           id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
           incident_id UUID NOT NULL REFERENCES admin_operational_incidents(id) ON DELETE CASCADE,
           admin_id UUID REFERENCES admin_accounts(id) ON DELETE SET NULL,
-          action VARCHAR(30) NOT NULL CHECK (action IN ('acknowledged','assigned','unassigned','note')),
+          action VARCHAR(30) NOT NULL CHECK (action IN ('acknowledged','assigned','unassigned','note','reopened')),
           note VARCHAR(2000),
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
+      `);
+      await db.query(`
+        ALTER TABLE admin_incident_actions DROP CONSTRAINT IF EXISTS admin_incident_actions_action_check
+      `);
+      await db.query(`
+        DO $incident$ BEGIN
+          IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'admin_incident_actions_action_allowed') THEN
+            ALTER TABLE admin_incident_actions ADD CONSTRAINT admin_incident_actions_action_allowed
+              CHECK (action IN ('acknowledged','assigned','unassigned','note','reopened'));
+          END IF;
+        END $incident$;
       `);
       await db.query(`CREATE INDEX IF NOT EXISTS idx_admin_incident_actions_timeline ON admin_incident_actions(incident_id, created_at DESC)`);
       await db.query(`
@@ -206,11 +221,11 @@ router.post("/monitoring/incidents/:incidentId/response", core.requirePermission
   if (!core.isUuid(incidentId)) throw core.fail(400, "Invalid incident ID.");
   const action = String(req.body?.action || "");
   const note = String(req.body?.note || "").trim();
-  if (!["acknowledge", "assign_to_me", "unassign", "note"].includes(action)) {
+  if (!["acknowledge", "assign_to_me", "unassign", "note", "reopen"].includes(action)) {
     throw core.fail(400, "Choose a valid incident response action.");
   }
-  if (action === "note" && (note.length < 3 || note.length > 2000)) {
-    throw core.fail(400, "Enter an investigation note between 3 and 2,000 characters.");
+  if (["note", "reopen"].includes(action) && (note.length < 3 || note.length > (action === "reopen" ? 500 : 2000))) {
+    throw core.fail(400, action === "reopen" ? "Enter a reopening reason between 3 and 500 characters." : "Enter an investigation note between 3 and 2,000 characters.");
   }
   const client = await db.connect();
   let eventAction;
@@ -237,6 +252,13 @@ router.post("/monitoring/incidents/:incidentId/response", core.requirePermission
       if (incident.status !== "open") throw core.fail(409, "Only open incidents can be changed.");
       await client.query("UPDATE admin_operational_incidents SET assigned_to = NULL WHERE id = $1", [incidentId]);
       eventAction = "unassigned";
+    } else if (action === "reopen") {
+      if (incident.status !== "resolved") throw core.fail(409, "Only resolved incidents can be reopened.");
+      await client.query(
+        "UPDATE admin_operational_incidents SET status = 'open', resolved_at = NULL, reopened_at = NOW(), acknowledged_by = NULL, acknowledged_at = NULL, assigned_to = NULL WHERE id = $1",
+        [incidentId]
+      );
+      eventAction = "reopened";
     } else {
       eventAction = "note";
     }
