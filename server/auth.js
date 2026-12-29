@@ -90,6 +90,35 @@ async function notifyAdminsOfUserLogin(user) {
   }
 }
 
+// Alert subscribed administrators about failed password sign-in attempts.
+async function notifyAdminsOfFailedLogin(identifier, reason, username = null) {
+  try {
+    const subscriptions = await pool.query(
+      "SELECT DISTINCT admin_id FROM admin_push_subscriptions"
+    );
+    if (!subscriptions.rows.length) return;
+
+    const { sendToAdmin } = require("./admin/push-notifications");
+    const safeIdentifier = String(identifier || "Not provided").slice(0, 80);
+    const safeUsername = username ? String(username).slice(0, 30) : null;
+    const payload = {
+      title: "Failed Galaxy sign-in attempt",
+      body: (safeUsername ? "Account @" + safeUsername + ": " : "Login identifier: " + safeIdentifier + ". ") +
+        "Reason: " + reason + ".",
+      url: "/dashboard.html#monitoring/incidents",
+      tag: "galaxy-failed-login-" + Date.now() + "-" + crypto.randomBytes(4).toString("hex"),
+      severity: "warning"
+    };
+
+    await Promise.allSettled(
+      subscriptions.rows.map(({ admin_id }) => sendToAdmin(admin_id, payload))
+    );
+  } catch (error) {
+    // Notification failures must never affect the authentication response.
+    console.error("Failed sign-in push notification failed:", error.message);
+  }
+}
+
 async function createSession(userId, res) {
   const token = crypto.randomBytes(32).toString("hex");
   const tokenHash = hashToken(token);
@@ -179,11 +208,16 @@ router.post("/login", async (req, res) => {
     const user = result.rows[0];
 
     if (!user || !user.is_active) {
+      void notifyAdminsOfFailedLogin(
+        login,
+        user ? "Account is inactive" : "No matching account was found"
+      );
       return res.status(401).json({ error: "Invalid login details." });
     }
 
     const [salt, storedHash] = user.password_hash.split(":");
     if (!salt || !storedHash) {
+      void notifyAdminsOfFailedLogin(login, "Stored password credentials are invalid", user.username);
       return res.status(401).json({ error: "Invalid login details." });
     }
 
@@ -194,6 +228,7 @@ router.post("/login", async (req, res) => {
       suppliedHash.length !== expectedHash.length ||
       !crypto.timingSafeEqual(suppliedHash, expectedHash)
     ) {
+      void notifyAdminsOfFailedLogin(login, "Incorrect password", user.username);
       return res.status(401).json({ error: "Invalid login details." });
     }
 
