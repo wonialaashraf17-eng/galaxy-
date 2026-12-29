@@ -64,16 +64,26 @@ router.post("/chat/:id", async (req, res) => {
         return res.status(503).json({ error: "Galaxy AI is set to Gemini, but GEMINI_API_KEY is missing. Add it to the Galaxy web service environment in Render." });
       }
       model = process.env.GALAXY_AI_MODEL || "gemini-3.8-flash";
-      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-        method: "POST",
-        headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
-          generationConfig: { maxOutputTokens: 700 }
-        }),
-        signal: controllerSignal
+      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+      const geminiBody = JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: { maxOutputTokens: 700 }
       });
+      let response;
+      // Gemini can briefly return 503 during service overload. Retry only transient
+      // server errors, with short backoff, while sharing the route's overall timeout.
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        response = await fetch(geminiUrl, {
+          method: "POST",
+          headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
+          body: geminiBody,
+          signal: controllerSignal
+        });
+        if (response.status < 500 || attempt === 2) break;
+        const retryDelayMs = 600 * (2 ** attempt);
+        await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+      }
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         const providerCode = String(data.error?.status || data.error?.code || "");
