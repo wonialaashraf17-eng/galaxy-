@@ -329,10 +329,12 @@ ON CONFLICT DO NOTHING;
 
 -- Reopen operational incidents without losing their original recovery history.
 ALTER TABLE admin_operational_incidents ADD COLUMN IF NOT EXISTS reopened_at TIMESTAMPTZ;
+ALTER TABLE admin_operational_incidents ADD COLUMN IF NOT EXISTS escalation_started_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE admin_operational_incidents ADD COLUMN IF NOT EXISTS escalated_at TIMESTAMPTZ;
 ALTER TABLE admin_incident_actions DROP CONSTRAINT IF EXISTS admin_incident_actions_action_check;
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'admin_incident_actions_action_allowed') THEN
     ALTER TABLE admin_incident_actions ADD CONSTRAINT admin_incident_actions_action_allowed
-      CHECK (action IN ('acknowledged','assigned','unassigned','note','reopened'));
+      CHECK (action IN ('acknowledged','assigned','unassigned','note','reopened','escalated'));
   END IF;
 END $$;
