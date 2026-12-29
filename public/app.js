@@ -547,8 +547,9 @@ function urlBase64ToUint8Array(base64String) {
 }
 
 
-async function enablePushNotifications() {
-  showMessage("Starting Galaxy notification setup…");
+async function enablePushNotifications(onStatus) {
+  const status = (message) => { showMessage(message); try { onStatus?.(message); } catch {} };
+  status("Starting Galaxy notification setup…");
 
   try {
     if (!("serviceWorker" in navigator)) {
@@ -563,13 +564,13 @@ async function enablePushNotifications() {
       throw new Error("Notification API is unavailable.");
     }
 
-    showMessage("Checking your Galaxy session…");
+    status("Checking your Galaxy session…");
 
     if (!currentUser) {
       throw new Error("Please log in to Galaxy first.");
     }
 
-    showMessage("Registering Galaxy service worker…");
+    status("Registering Galaxy service worker…");
 
     const registration =
       (await window.GalaxyPWA?.register?.()) ||
@@ -582,7 +583,11 @@ async function enablePushNotifications() {
       await registration.update();
     }
 
-    await navigator.serviceWorker.ready;
+    status("Waiting for Galaxy notification service…");
+    await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise((_, reject) => setTimeout(() => reject(new Error("Galaxy notification service did not become ready. Please refresh Galaxy and try again.")), 15000))
+    ]);
 
     if (
       !VAPID_PUBLIC_KEY ||
@@ -591,7 +596,7 @@ async function enablePushNotifications() {
       throw new Error("Invalid Galaxy VAPID public key.");
     }
 
-    showMessage("Checking notification permission…");
+    status("Checking notification permission…");
 
     let permission = Notification.permission;
 
@@ -605,7 +610,7 @@ async function enablePushNotifications() {
       );
     }
 
-    showMessage("Checking device subscription…");
+    status("Checking device subscription…");
 
     const applicationServerKey =
       urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
@@ -614,7 +619,7 @@ async function enablePushNotifications() {
       await registration.pushManager.getSubscription();
 
     if (!subscription) {
-      showMessage("Creating new device subscription…");
+      status("Creating new device subscription…");
 
       subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
@@ -622,7 +627,7 @@ async function enablePushNotifications() {
       });
     }
 
-    showMessage("Saving device subscription…");
+    status("Saving device subscription…");
 
     const result = await apiRequest(
       "/api/chats/push-subscription",
@@ -636,17 +641,14 @@ async function enablePushNotifications() {
       throw new Error("Galaxy could not confirm your subscription.");
     }
 
-    showMessage("Galaxy notifications enabled successfully!");
+    status("Galaxy notifications enabled successfully!");
 
     console.log("GALAXY PUSH SUBSCRIPTION SAVED.");
 
   } catch (error) {
     console.error("Enable notifications failed:", error);
 
-    showMessage(
-      "Notification setup failed: " +
-      (error.message || String(error))
-    );
+    status("Notification setup failed: " + (error.message || String(error)));
   }
 }
 
