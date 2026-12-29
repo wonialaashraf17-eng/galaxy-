@@ -1,4 +1,4 @@
-const CACHE_NAME = "galaxy-v40";
+const CACHE_NAME = "galaxy-v41";
 const RUNTIME_CACHE = "galaxy-runtime-v1";
 const MAX_RUNTIME_ENTRIES = 60;
 const OFFLINE_URL = "/offline.html";
@@ -22,7 +22,7 @@ const APP_FILES = [
   "/watch-later.html",
 
   // Stylesheets
-  "/styles.css?v=4",
+  "/styles.css?v=5",
   "/video-features.css",
   "/video-feed-tabs.css",
   "/creator-profiles.css",
@@ -53,8 +53,8 @@ const APP_FILES = [
   // Application scripts
   "/socket.io/socket.io.js",
   "/app.js?v=9",
-  "/drawer.js?v=5",
-  "/chat-stability.js?v=9",
+  "/drawer.js?v=6",
+  "/chat-stability.js?v=10",
   "/chat-features.js?v=2",
   "/chat-voice-notes.js?v=1",
   "/chat-calls.js?v=1",
