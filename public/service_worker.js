@@ -1,4 +1,4 @@
-const CACHE_NAME = "galaxy-v43";
+const CACHE_NAME = "galaxy-v44";
 const RUNTIME_CACHE = "galaxy-runtime-v1";
 const MAX_RUNTIME_ENTRIES = 60;
 const OFFLINE_URL = "/offline.html";
@@ -58,7 +58,7 @@ const APP_FILES = [
   "/chat-features.js?v=2",
   "/chat-voice-notes.js?v=1",
   "/chat-calls.js?v=1",
-  "/galaxy-settings.js?v=3",
+  "/galaxy-settings.js?v=4",
   "/media-delivery.js?v=4",
   "/video-personalization.js?v=15",
   "/videos.js?v=12",
