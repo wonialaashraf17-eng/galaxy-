@@ -84,6 +84,7 @@ app.use([
 ], csrfOriginProtection);
 app.use(reliability.requestContext);
 app.use("/api/auth/login", reliability.rateLimit({ scope: "user-login", windowSeconds: 900, max: 12 }));
+app.use("/api/internal/backup-status", reliability.rateLimit({ scope: "backup-status", windowSeconds: 60, max: 20 }), require("./routes/backup-status"));
 app.use("/api/auth/register", reliability.rateLimit({ scope: "user-register", windowSeconds: 3600, max: 5 }));
 // Galaxy Control Center administrator API
 // Also served under the versioned prefix from the Control Center spec.
