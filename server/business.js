@@ -164,16 +164,18 @@ const BUSINESS_COLUMNS = `b.user_id AS id, b.name, b.category, b.description, b.
 const SAVED_SQL = (viewer) => `COALESCE(EXISTS (SELECT 1 FROM business_saves s WHERE s.business_id = b.user_id AND s.user_id = ${viewer}), FALSE)`;
 
 async function recordEvent(businessId, viewerId, type, dedupeMinutes) {
-  await pool.query(
+  const result = await pool.query(
     `INSERT INTO business_events (business_id, viewer_id, boost_id, event_type)
      SELECT $1::uuid, $2::uuid, (SELECT bb.id FROM business_boosts bb WHERE bb.business_id = $1::uuid AND bb.status = 'active'
                      AND bb.starts_at <= NOW() AND bb.ends_at > NOW() ORDER BY bb.ends_at DESC LIMIT 1), $3::varchar
      WHERE ($2::uuid IS NULL OR $2::uuid <> $1::uuid)
        AND ($2::uuid IS NULL OR NOT EXISTS (
          SELECT 1 FROM business_events e WHERE e.business_id = $1::uuid AND e.viewer_id = $2::uuid AND e.event_type = $3::varchar
-           AND e.created_at > NOW() - ($4::int * INTERVAL '1 minute')))`,
+           AND e.created_at > NOW() - ($4::int * INTERVAL '1 minute')))
+     RETURNING id`,
     [businessId, viewerId || null, type, dedupeMinutes]
   );
+  return result.rowCount > 0;
 }
 
 // ---------- Public ----------
