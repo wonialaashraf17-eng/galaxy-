@@ -9,6 +9,7 @@ const { db } = core;
 const backupSchemaReady = core.ready.then(async () => {
   await db.query(fs.readFileSync(path.join(__dirname, "../database/migrations/003_galaxy_backup_artifact_verification.sql"), "utf8"));
   await db.query(fs.readFileSync(path.join(__dirname, "../database/migrations/004_galaxy_backup_retention.sql"), "utf8"));
+  await db.query(fs.readFileSync(path.join(__dirname, "../database/migrations/005_galaxy_imagekit_backup_monitoring.sql"), "utf8"));
 });
 
 function validSecret(req) {
@@ -43,6 +44,13 @@ router.post("/", core.asyncRoute(async (req, res) => {
       (artifactExpiresAt && Number.isNaN(artifactExpiresAt.getTime()))) {
     return res.status(400).json({ error: "Invalid artifact verification metadata." });
   }
+  const imagekitStatus = ["uploaded", "failed", "skipped"].includes(String(req.body.imagekit_status || "")) ? String(req.body.imagekit_status) : "skipped";
+  const imagekitFileId = typeof req.body.imagekit_file_id === "string" ? req.body.imagekit_file_id.slice(0, 255) : null;
+  const imagekitFilePath = typeof req.body.imagekit_file_path === "string" ? req.body.imagekit_file_path.slice(0, 500) : null;
+  const imagekitSizeBytes = req.body.imagekit_size_bytes == null ? null : Number(req.body.imagekit_size_bytes);
+  if (imagekitSizeBytes !== null && (!Number.isSafeInteger(imagekitSizeBytes) || imagekitSizeBytes < 0)) {
+    return res.status(400).json({ error: "Invalid ImageKit backup metadata." });
+  }
   const runUrl = typeof req.body.run_url === "string" && /^https:\/\/github\.com\//.test(req.body.run_url)
     ? req.body.run_url.slice(0, 500) : null;
   const startedAt = req.body.started_at ? new Date(req.body.started_at) : null;
@@ -62,8 +70,11 @@ router.post("/", core.asyncRoute(async (req, res) => {
        artifact_verified=EXCLUDED.artifact_verified, artifact_id=EXCLUDED.artifact_id,
        artifact_size_bytes=EXCLUDED.artifact_size_bytes,
        artifact_verified_at=CASE WHEN EXCLUDED.artifact_verified THEN NOW() ELSE NULL END,
-       artifact_expires_at=EXCLUDED.artifact_expires_at`,
-    [runId, runNumber, status, artifact, backupFile, runUrl, startedAt, completedAt, artifactVerified, artifactId, artifactSizeBytes, artifactExpiresAt]
+       artifact_expires_at=EXCLUDED.artifact_expires_at, imagekit_status=EXCLUDED.imagekit_status,
+       imagekit_file_id=EXCLUDED.imagekit_file_id, imagekit_file_path=EXCLUDED.imagekit_file_path,
+       imagekit_size_bytes=EXCLUDED.imagekit_size_bytes,
+       imagekit_uploaded_at=CASE WHEN EXCLUDED.imagekit_status = 'uploaded' THEN NOW() ELSE NULL END`,
+    [runId, runNumber, status, artifact, backupFile, runUrl, startedAt, completedAt, artifactVerified, artifactId, artifactSizeBytes, artifactExpiresAt, imagekitStatus, imagekitFileId, imagekitFilePath, imagekitSizeBytes]
   );
   res.status(202).json({ ok: true, recorded: true });
 }));
