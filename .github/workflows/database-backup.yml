@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: galaxy-database-backup
@@ -82,12 +83,38 @@ jobs:
           echo "BACKUP_FILE=backup/galaxy-${stamp}.dump.age" >> "$GITHUB_ENV"
 
       - name: Upload encrypted backup artifact
+        id: upload_backup
         uses: actions/upload-artifact@v4
         with:
           name: galaxy-database-backup-${{ github.run_id }}
           path: ${{ env.BACKUP_FILE }}
           if-no-files-found: error
           retention-days: 30
+
+      - name: Verify uploaded backup artifact exists
+        id: verify_backup
+        if: success()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const artifactId = Number('${{ steps.upload_backup.outputs.artifact-id }}');
+            if (!Number.isSafeInteger(artifactId) || artifactId <= 0) {
+              core.setFailed('Upload step did not return a valid artifact ID.');
+              return;
+            }
+            const { data: artifact } = await github.rest.actions.getArtifact({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              artifact_id: artifactId
+            });
+            if (artifact.expired || artifact.size_in_bytes <= 0) {
+              core.setFailed('GitHub artifact is expired or empty.');
+              return;
+            }
+            core.setOutput('artifact_verified', 'true');
+            core.setOutput('artifact_id', String(artifact.id));
+            core.setOutput('artifact_size_bytes', String(artifact.size_in_bytes));
+            core.info('Verified artifact ' + artifact.name + ' (ID ' + artifact.id + ', ' + artifact.size_in_bytes + ' bytes).');
 
       - name: Report backup run status to Galaxy
         if: always()
@@ -96,6 +123,9 @@ jobs:
           BACKUP_STATUS_WEBHOOK_SECRET: ${{ secrets.BACKUP_STATUS_WEBHOOK_SECRET }}
           JOB_STATUS: ${{ job.status }}
           BACKUP_FILE: ${{ env.BACKUP_FILE }}
+          ARTIFACT_VERIFIED: ${{ steps.verify_backup.outputs.artifact_verified }}
+          ARTIFACT_ID: ${{ steps.verify_backup.outputs.artifact_id }}
+          ARTIFACT_SIZE_BYTES: ${{ steps.verify_backup.outputs.artifact_size_bytes }}
         run: |
           set -u
           if [ -z "${BACKUP_STATUS_WEBHOOK_SECRET:-}" ]; then
@@ -114,9 +144,12 @@ jobs:
             --arg status "$JOB_STATUS" \
             --arg artifact_name "$artifact_name" \
             --arg backup_file "$backup_file" \
+            --arg artifact_verified "${ARTIFACT_VERIFIED:-false}" \
+            --arg artifact_id "${ARTIFACT_ID:-}" \
+            --arg artifact_size_bytes "${ARTIFACT_SIZE_BYTES:-}" \
             --arg run_url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             --arg completed_at "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" \
-            '{workflow_run_id:$workflow_run_id,run_number:$run_number,status:$status,artifact_name:$artifact_name,backup_file:$backup_file,run_url:$run_url,completed_at:$completed_at}')"
+            '{workflow_run_id:$workflow_run_id,run_number:$run_number,status:$status,artifact_name:$artifact_name,backup_file:$backup_file,artifact_verified:($artifact_verified=="true"),artifact_id:($artifact_id|if .=="" then null else tonumber end),artifact_size_bytes:($artifact_size_bytes|if .=="" then null else tonumber end),run_url:$run_url,completed_at:$completed_at}')"
           response_file="$(mktemp)"
           http_code="$(curl --silent --show-error --retry 3 --retry-delay 2 \
             -o "$response_file" -w "%{http_code}" \
