@@ -1,10 +1,16 @@
 // Read-only infrastructure analytics for Galaxy Control Center.
 const express = require("express");
+const fs = require("fs");
+const path = require("path");
 const core = require("./core");
 const router = express.Router();
 const { db } = core;
+const imagekitSchemaReady = core.ready.then(() => db.query(
+  fs.readFileSync(path.join(__dirname, "../database/migrations/005_galaxy_imagekit_backup_monitoring.sql"), "utf8")
+));
 
 router.get("/infrastructure/overview", core.requirePermission("monitoring.read"), core.asyncRoute(async (_req, res) => {
+  await imagekitSchemaReady;
   const [health, storage, backup] = await Promise.all([
     db.query(`SELECT date_trunc('hour', checked_at) AS bucket,
       ROUND(AVG(latency_ms))::int AS avg_latency_ms,
