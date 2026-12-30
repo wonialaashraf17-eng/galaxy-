@@ -5,3 +5,36 @@
 /* Preserve the full video frame instead of cropping/zooming it. */
 .social-post>video,.social-media-grid video,.social-preview video{object-fit:contain;background:#000;}
 .social-post>video{height:auto;max-height:430px;}
+
+
+/* Final full-screen Story media layout: edge-to-edge, square corners, no frame. */
+.story-viewer{
+  position:fixed!important;inset:0!important;
+  width:100vw!important;height:100vh!important;height:100dvh!important;
+  max-width:none!important;max-height:none!important;
+  margin:0!important;padding:0!important;
+  border:0!important;border-radius:0!important;box-shadow:none!important;
+  overflow:hidden!important;background:#000!important;
+}
+.story-viewer-content{
+  position:absolute!important;inset:0!important;
+  display:block!important;width:100%!important;height:100%!important;
+  max-width:none!important;max-height:none!important;
+  margin:0!important;padding:0!important;
+  border:0!important;border-radius:0!important;background:#000!important;
+}
+.story-viewer-content img,
+.story-viewer-content video{
+  position:absolute!important;inset:0!important;
+  display:block!important;width:100%!important;height:100%!important;
+  max-width:none!important;max-height:none!important;
+  margin:0!important;padding:0!important;
+  border:0!important;border-radius:0!important;
+  object-fit:cover!important;object-position:center!important;
+  background:#000!important;
+}
+.story-viewer-footer{
+  left:0!important;right:0!important;bottom:0!important;
+  width:auto!important;max-width:none!important;
+  border:0!important;border-radius:0!important;
+}
