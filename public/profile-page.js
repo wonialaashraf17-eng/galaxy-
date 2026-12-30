@@ -408,6 +408,15 @@
           toast("Starting notification setup…");
           void window.enablePushNotifications((message) => toast(message));
         },
+        testPush: async () => {
+          toast("Sending a test notification…");
+          try {
+            const result = await apiRequest("/api/chats/push-test", { method: "POST" });
+            toast(result?.delivery?.sent ? "Test notification sent. Check this device." : "Test notification was not delivered.");
+          } catch (error) {
+            toast(error.message || "Could not send the test notification.");
+          }
+        },
         watch: () => { window.location.href = "/watch-later.html"; },
         saved: () => window.GalaxyDiscover?.openSaved?.(),
         logout: logOut
