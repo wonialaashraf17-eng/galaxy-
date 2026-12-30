@@ -1,6 +1,7 @@
 (() => {
   const original=window.showSocialFeed;
   if(typeof original!=="function")return;
+  document.getElementById("storiesBtn")?.addEventListener("click",()=>window.showSocialFeed?.());
   const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   window.showSocialFeed=async function(){
     await original();
