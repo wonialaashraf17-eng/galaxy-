@@ -6,9 +6,10 @@ const path = require("path");
 const core = require("../admin/core");
 const router = express.Router();
 const { db } = core;
-const backupSchemaReady = core.ready.then(() => db.query(
-  fs.readFileSync(path.join(__dirname, "../database/migrations/003_galaxy_backup_artifact_verification.sql"), "utf8")
-));
+const backupSchemaReady = core.ready.then(async () => {
+  await db.query(fs.readFileSync(path.join(__dirname, "../database/migrations/003_galaxy_backup_artifact_verification.sql"), "utf8"));
+  await db.query(fs.readFileSync(path.join(__dirname, "../database/migrations/004_galaxy_backup_retention.sql"), "utf8"));
+});
 
 function validSecret(req) {
   const expected = process.env.BACKUP_STATUS_WEBHOOK_SECRET || "";
@@ -36,8 +37,10 @@ router.post("/", core.asyncRoute(async (req, res) => {
   const artifactVerified = req.body.artifact_verified === true;
   const artifactId = req.body.artifact_id == null ? null : Number(req.body.artifact_id);
   const artifactSizeBytes = req.body.artifact_size_bytes == null ? null : Number(req.body.artifact_size_bytes);
+  const artifactExpiresAt = req.body.artifact_expires_at ? new Date(req.body.artifact_expires_at) : null;
   if ((artifactId !== null && (!Number.isSafeInteger(artifactId) || artifactId <= 0)) ||
-      (artifactSizeBytes !== null && (!Number.isSafeInteger(artifactSizeBytes) || artifactSizeBytes < 0))) {
+      (artifactSizeBytes !== null && (!Number.isSafeInteger(artifactSizeBytes) || artifactSizeBytes < 0)) ||
+      (artifactExpiresAt && Number.isNaN(artifactExpiresAt.getTime()))) {
     return res.status(400).json({ error: "Invalid artifact verification metadata." });
   }
   const runUrl = typeof req.body.run_url === "string" && /^https:\/\/github\.com\//.test(req.body.run_url)
@@ -49,8 +52,8 @@ router.post("/", core.asyncRoute(async (req, res) => {
   }
   await db.query(
     `INSERT INTO galaxy_backup_runs
-      (workflow_run_id, run_number, status, artifact_name, backup_file, run_url, started_at, completed_at, reported_at, artifact_verified, artifact_id, artifact_size_bytes, artifact_verified_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW(),$9,$10,$11,CASE WHEN $9 THEN NOW() ELSE NULL END)
+      (workflow_run_id, run_number, status, artifact_name, backup_file, run_url, started_at, completed_at, reported_at, artifact_verified, artifact_id, artifact_size_bytes, artifact_verified_at, artifact_expires_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW(),$9,$10,$11,CASE WHEN $9 THEN NOW() ELSE NULL END,$12)
      ON CONFLICT (workflow_run_id) DO UPDATE SET
        run_number=EXCLUDED.run_number, status=EXCLUDED.status,
        artifact_name=EXCLUDED.artifact_name, backup_file=EXCLUDED.backup_file,
@@ -58,8 +61,9 @@ router.post("/", core.asyncRoute(async (req, res) => {
        completed_at=COALESCE(EXCLUDED.completed_at, galaxy_backup_runs.completed_at), reported_at=NOW(),
        artifact_verified=EXCLUDED.artifact_verified, artifact_id=EXCLUDED.artifact_id,
        artifact_size_bytes=EXCLUDED.artifact_size_bytes,
-       artifact_verified_at=CASE WHEN EXCLUDED.artifact_verified THEN NOW() ELSE NULL END`,
-    [runId, runNumber, status, artifact, backupFile, runUrl, startedAt, completedAt, artifactVerified, artifactId, artifactSizeBytes]
+       artifact_verified_at=CASE WHEN EXCLUDED.artifact_verified THEN NOW() ELSE NULL END,
+       artifact_expires_at=EXCLUDED.artifact_expires_at`,
+    [runId, runNumber, status, artifact, backupFile, runUrl, startedAt, completedAt, artifactVerified, artifactId, artifactSizeBytes, artifactExpiresAt]
   );
   res.status(202).json({ ok: true, recorded: true });
 }));
