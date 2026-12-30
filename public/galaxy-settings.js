@@ -211,7 +211,7 @@
       const fn = actions[act];
       // Notification settings may request browser permission; keep the Settings page
       // visible so the user can return to the other settings without reopening it.
-      if (act !== "privacy" && act !== "notify") close();
+      if (act !== "privacy" && act !== "notify" && act !== "testPush") close();
       fn?.();
     }));
     page.querySelector("[data-close]").addEventListener("click", close);
