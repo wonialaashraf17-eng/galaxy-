@@ -163,6 +163,7 @@
             ${linkRow("privacy", ICONS.shield, "Privacy", "Who can see your videos, lists and viewers")}
             <div class="gs-divider"></div>
             ${linkRow("notify", ICONS.bell, "Notifications", "Get alerts for messages and activity")}
+            <button type="button" class="gs-test-push" data-act="testPush">♢ <span>Trigger a test notification</span></button>
             <div class="gs-divider"></div>
             ${linkRow("watch", ICONS.bookmark, "Watch later", "")}
             <div class="gs-divider"></div>

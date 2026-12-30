@@ -116,3 +116,11 @@ html.feed-vertical body.video-mode #videoFeed .video-card {
   scroll-snap-align: start;
   scroll-snap-stop: always;
 }
+
+/* Temporary push-delivery self-test action. */
+.gs-test-push {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 54px; padding: 10px 16px 10px 64px;
+  border: 0; background: none; color: #cdb8ff; text-align: left; font: 600 14px var(--font, inherit); cursor: pointer;
+}
+.gs-test-push:active { background: rgba(255,255,255,.05); }
+.gs-test-push:focus-visible { outline: 2px solid #c7b1ff; outline-offset: -2px; }
