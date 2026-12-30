@@ -25,7 +25,18 @@
         row.querySelector("#retryStories").onclick=load;
       }
     }}
-    function view(story){viewer.querySelector(".story-viewer-content").innerHTML=story.media_type==="video"?'<video src="'+esc(story.media_url)+'" autoplay controls playsinline></video>':'<img src="'+esc(story.media_url)+'" alt="Story">';viewer.querySelector(".story-viewer-footer").innerHTML='<b>'+esc(story.display_name||story.username)+'</b><p>'+esc(story.caption||"")+'</p>'+(story.is_mine?'<button class="story-delete">Delete Story</button>':"");viewer.hidden=false;viewer.querySelector(".story-delete")?.addEventListener("click",async()=>{if(!confirm("Delete this Story?"))return;const response=await fetch("/api/social-feed/stories/"+story.id,{method:"DELETE",credentials:"include"});if(response.ok){viewer.hidden=true;await load();}});}
+    function view(story){
+      viewer.querySelector(".story-viewer-content").innerHTML=story.media_type==="video"?'<video src="'+esc(story.media_url)+'" autoplay controls playsinline></video>':'<img src="'+esc(story.media_url)+'" alt="Story">';
+      viewer.querySelector(".story-viewer-footer").innerHTML='<b>'+esc(story.display_name||story.username)+'</b><p>'+esc(story.caption||"")+'</p>'+
+        (story.is_mine?'<div class="story-owner-tools"><button class="story-activity">View activity</button><button class="story-delete">Delete Story</button></div>':
+        '<div class="story-interactions"><div class="story-reactions">'+["❤️","😂","😮","🔥","😢"].map(x=>'<button type="button" data-reaction="'+x+'">'+x+'</button>').join("")+'</div><form class="story-reply-form"><input name="body" maxlength="1000" placeholder="Reply to story…" required><button type="submit">Send</button></form><small class="story-feedback" aria-live="polite"></small></div>');
+      viewer.hidden=false;
+      if(window.galaxyCurrentUser)fetch("/api/social-feed/stories/"+story.id+"/view",{method:"POST",credentials:"include"}).catch(()=>{});
+      viewer.querySelectorAll("[data-reaction]").forEach(button=>button.onclick=async()=>{const response=await fetch("/api/social-feed/stories/"+story.id+"/reaction",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({reaction:button.dataset.reaction})});const data=await response.json();viewer.querySelector(".story-feedback").textContent=response.ok?"Reaction sent.":(data.error||"Could not react.");});
+      viewer.querySelector(".story-reply-form")?.addEventListener("submit",async e=>{e.preventDefault();const input=e.currentTarget.elements.body;const response=await fetch("/api/social-feed/stories/"+story.id+"/replies",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({body:input.value})});const data=await response.json();viewer.querySelector(".story-feedback").textContent=response.ok?"Reply sent.":(data.error||"Could not send reply.");if(response.ok)e.currentTarget.reset();});
+      viewer.querySelector(".story-activity")?.addEventListener("click",async()=>{const response=await fetch("/api/social-feed/stories/"+story.id+"/activity",{credentials:"include"});const data=await response.json();if(!response.ok)return alert(data.error||"Could not load activity.");alert("Views: "+data.viewers.length+"\\n"+data.viewers.map(x=>x.display_name||x.username).join("\\n"));});
+      viewer.querySelector(".story-delete")?.addEventListener("click",async()=>{if(!confirm("Delete this Story?"))return;const response=await fetch("/api/social-feed/stories/"+story.id,{method:"DELETE",credentials:"include"});if(response.ok){viewer.hidden=true;await load();}});
+    }
     await load();
   };
 })();
