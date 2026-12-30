@@ -1481,3 +1481,110 @@ body.wa-ai-open {
 .gai-overlay select {
   color-scheme: dark;
 }
+
+
+/* =====================================================================
+   Galaxy AI — true black / OLED dark finish
+   Scoped to the AI overlay only. Override all previous charcoal surfaces.
+   ===================================================================== */
+.gai-overlay {
+  --gai-sidebar-bg: #050505 !important;
+  --gai-main-bg: #000000 !important;
+  --gai-surface: #111111 !important;
+  --gai-surface-hover: #191919 !important;
+  --gai-border: rgba(255,255,255,.055) !important;
+  --gai-border-strong: rgba(255,255,255,.10) !important;
+  --gai-text: #f5f5f5 !important;
+  --gai-text-secondary: #b8b8b8 !important;
+  --gai-muted: #858585 !important;
+  background: #000 !important;
+  color: #f5f5f5 !important;
+}
+.gai-overlay .gai-main,
+.gai-overlay .gai-header,
+.gai-overlay .gai-scroll,
+.gai-overlay .gai-transcript,
+.gai-overlay .gai-composer-wrap {
+  background: #000 !important;
+}
+.gai-overlay .gai-sidebar {
+  background: #050505 !important;
+  border-color: rgba(255,255,255,.07) !important;
+}
+.gai-overlay .gai-composer,
+.gai-overlay .gai-user-bubble,
+.gai-overlay .gai-edit-box,
+.gai-overlay .gai-search-input,
+.gai-overlay .gai-thread-rename-input,
+.gai-overlay .gai-row-menu,
+.gai-overlay .gai-toast,
+.gai-overlay .gai-welcome-emblem,
+.gai-overlay .gai-assistant-avatar {
+  background: #111 !important;
+  color: #f5f5f5 !important;
+  border-color: rgba(255,255,255,.08) !important;
+}
+.gai-overlay .gai-thread-row.active,
+.gai-overlay .gai-thread-row:hover,
+.gai-overlay .gai-thread-row.active:hover {
+  background: #151515 !important;
+}
+.gai-overlay .gai-new-chat-btn,
+.gai-overlay .gai-suggestion {
+  background: #080808 !important;
+  color: #f5f5f5 !important;
+  border-color: rgba(255,255,255,.08) !important;
+}
+.gai-overlay .gai-new-chat-btn:hover,
+.gai-overlay .gai-suggestion:hover,
+.gai-overlay .gai-icon-btn:hover,
+.gai-overlay .gai-action-btn:hover,
+.gai-overlay .gai-row-menu button:hover {
+  background: #1b1b1b !important;
+}
+.gai-overlay .gai-answer,
+.gai-overlay .gai-answer strong,
+.gai-overlay .gai-answer h2,
+.gai-overlay .gai-answer h3,
+.gai-overlay .gai-answer h4,
+.gai-overlay .gai-answer h5,
+.gai-overlay .gai-welcome h2,
+.gai-overlay .gai-thread-btn,
+.gai-overlay .gai-sidebar-brand {
+  color: #f2f2f2 !important;
+}
+.gai-overlay .gai-answer p,
+.gai-overlay .gai-answer li { color: #dedede; }
+.gai-overlay .gai-answer a { color: #a8c7ff !important; }
+.gai-overlay .gai-code-block,
+.gai-overlay .gai-code-block pre { background: #080808 !important; }
+.gai-overlay .gai-code-head,
+.gai-overlay .gai-answer th { background: #151515 !important; }
+.gai-overlay .gai-table-wrap,
+.gai-overlay .gai-answer td,
+.gai-overlay .gai-answer th { border-color: rgba(255,255,255,.08) !important; }
+.gai-overlay .gai-send-btn,
+.gai-overlay .gai-btn-solid {
+  background: #f5f5f5 !important;
+  color: #050505 !important;
+}
+.gai-overlay .gai-send-btn:hover:not(:disabled),
+.gai-overlay .gai-btn-solid:hover { background: #dcdcdc !important; }
+.gai-overlay .gai-send-btn:disabled {
+  background: #3a3a3a !important;
+  color: #999 !important;
+}
+.gai-overlay .gai-btn-secondary {
+  background: #101010 !important;
+  color: #eee !important;
+  border-color: rgba(255,255,255,.10) !important;
+}
+.gai-overlay .gai-composer textarea,
+.gai-overlay .gai-edit-box textarea,
+.gai-overlay .gai-search-input {
+  color: #f5f5f5 !important;
+  caret-color: #f5f5f5;
+}
+.gai-overlay .gai-search-input::placeholder,
+.gai-overlay .gai-composer textarea::placeholder { color: #777 !important; }
+.gai-overlay .gai-scrim { background: rgba(0,0,0,.72) !important; }
