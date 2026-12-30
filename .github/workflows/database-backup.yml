@@ -117,6 +117,58 @@ jobs:
             core.setOutput('artifact_expires_at', artifact.expires_at || '');
             core.info('Verified artifact ' + artifact.name + ' (ID ' + artifact.id + ', ' + artifact.size_in_bytes + ' bytes).');
 
+      - name: Upload encrypted backup to ImageKit
+        id: imagekit_backup
+        if: success()
+        shell: bash
+        env:
+          IMAGEKIT_PRIVATE_KEY: ${{ secrets.IMAGEKIT_PRIVATE_KEY }}
+          IMAGEKIT_URL_ENDPOINT: ${{ secrets.IMAGEKIT_URL_ENDPOINT }}
+        run: |
+          set -euo pipefail
+          test -n "$IMAGEKIT_PRIVATE_KEY" || { echo "::error::IMAGEKIT_PRIVATE_KEY is missing."; exit 1; }
+          test -n "$IMAGEKIT_URL_ENDPOINT" || { echo "::error::IMAGEKIT_URL_ENDPOINT is missing."; exit 1; }
+          file="$BACKUP_FILE"
+          test -s "$file"
+          size="$(stat -c%s "$file")"
+          if [ "$size" -gt 26214400 ]; then
+            echo "::error::Encrypted backup exceeds ImageKit's 25 MB raw-file upload limit."
+            exit 1
+          fi
+          response="$(mktemp)"
+          http_code="$(curl --silent --show-error --retry 2 --retry-delay 2 \
+            -o "$response" -w "%{http_code}" \
+            -u "$IMAGEKIT_PRIVATE_KEY:" \
+            -X POST "https://upload.imagekit.io/api/v1/files/upload" \
+            -F "file=@$file" \
+            -F "fileName=$(basename "$file")" \
+            -F "folder=/galaxy-encrypted-backups" \
+            -F "useUniqueFileName=false" \
+            -F "isPrivateFile=true")" || {
+              rm -f "$response"
+              echo "::error::ImageKit upload request failed."
+              exit 1
+            }
+          if [ "$http_code" -lt 200 ] || [ "$http_code" -ge 300 ]; then
+            cat "$response"
+            rm -f "$response"
+            echo "::error::ImageKit rejected the encrypted backup upload (HTTP $http_code)."
+            exit 1
+          fi
+          file_id="$(jq -r '.fileId // empty' "$response")"
+          uploaded_size="$(jq -r '.size // 0' "$response")"
+          file_path="$(jq -r '.filePath // empty' "$response")"
+          rm -f "$response"
+          test -n "$file_id" || { echo "::error::ImageKit did not return a file ID."; exit 1; }
+          if [ "$uploaded_size" -ne "$size" ]; then
+            echo "::error::ImageKit uploaded file size does not match the encrypted backup."
+            exit 1
+          fi
+          echo "IMAGEKIT_FILE_ID=$file_id" >> "$GITHUB_ENV"
+          echo "IMAGEKIT_FILE_PATH=$file_path" >> "$GITHUB_ENV"
+          echo "IMAGEKIT_SIZE_BYTES=$uploaded_size" >> "$GITHUB_ENV"
+          echo "ImageKit accepted the private encrypted backup ($uploaded_size bytes)."
+
       - name: Report backup run status to Galaxy
         if: always()
         shell: bash
