@@ -13,11 +13,6 @@
     const form=section.querySelector("#storyForm"),viewer=section.querySelector("#storyViewer");
     // Keep the viewer directly under body so transformed app containers cannot constrain fixed positioning.
     document.body.appendChild(viewer);
-    const forceStyle=(element,styles)=>Object.entries(styles).forEach(([property,value])=>element.style.setProperty(property,value,"important"));
-    const viewportStyles={"position":"fixed","inset":"0","top":"0","right":"0","bottom":"0","left":"0","width":"100vw","height":"100vh","min-width":"100vw","min-height":"100vh","max-width":"none","max-height":"none","z-index":"2147483000","margin":"0","padding":"0","border":"0","border-radius":"0","box-shadow":"none","overflow":"hidden","background":"#000","transform":"none"};
-    forceStyle(viewer,viewportStyles);
-    forceStyle(viewer.querySelector(".story-viewer-content"),{"position":"absolute","inset":"0","width":"100%","height":"100%","max-width":"none","max-height":"none","margin":"0","padding":"0","border":"0","border-radius":"0","display":"block","background":"#000"});
-    const applyMediaStyle=()=>{const frame=viewer.querySelector(".story-viewer-content");if(!frame)return;forceStyle(frame,{"position":"absolute","inset":"0","width":"100%","height":"100%","max-width":"none","max-height":"none","margin":"0","padding":"0","border":"0","border-radius":"0","display":"block","background":"#000"});const media=frame.querySelector("img,video");if(media)forceStyle(media,{"position":"absolute","inset":"0","display":"block","width":"100%","height":"100%","min-width":"100%","min-height":"100%","max-width":"none","max-height":"none","margin":"0","padding":"0","border":"0","border-radius":"0","object-fit":"cover","object-position":"center","background":"#000"});};
     const add=()=>{if(!window.galaxyCurrentUser){showAccountForm("login");return;}form.hidden=false;};
     section.querySelector("#addStory").onclick=add;
     section.querySelector("#cancelStory").onclick=()=>{form.reset();form.hidden=true;};
@@ -34,7 +29,6 @@
     }}
     function view(story){
       viewer.querySelector(".story-viewer-content").innerHTML=story.media_type==="video"?'<video src="'+esc(story.media_url)+'" autoplay controls playsinline></video>':'<img src="'+esc(story.media_url)+'" alt="Story">';
-      applyMediaStyle();
       viewer.querySelector(".story-viewer-footer").innerHTML='<b>'+esc(story.display_name||story.username)+'</b><p>'+esc(story.caption||"")+'</p>'+
         (story.is_mine?'<div class="story-owner-tools"><button class="story-activity">View activity</button><button class="story-delete">Delete Story</button></div>':
         '<div class="story-interactions"><div class="story-reactions">'+["❤️","😂","😮","🔥","😢"].map(x=>'<button type="button" data-reaction="'+x+'">'+x+'</button>').join("")+'</div><form class="story-reply-form"><input name="body" maxlength="1000" placeholder="Reply to story…" required><button type="submit">Send</button></form><small class="story-feedback" aria-live="polite"></small></div>');
