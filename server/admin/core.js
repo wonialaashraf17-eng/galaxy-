@@ -17,6 +17,8 @@ const ready = (async () => {
   await controls.ready;
   try {
     await db.query(fs.readFileSync(path.join(__dirname, "../database/admin_control_center.sql"), "utf8"));
+    // Keep backup artifact metadata schema in sync on existing deployments.
+    await db.query(fs.readFileSync(path.join(__dirname, "../database/migrations/003_galaxy_backup_artifact_verification.sql"), "utf8"));
   } catch (error) {
     console.error("Control Center schema setup failed:", error.message);
   }
