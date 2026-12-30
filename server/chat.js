@@ -120,6 +120,28 @@ router.post("/push-subscription", async (req, res) => {
   }
 });
 
+// Temporary self-test endpoint: sends a real push to the signed-in user's saved devices.
+router.post("/push-test", async (req, res) => {
+  try {
+    const result = await sendPushNotification(req.user.id, {
+      title: "Galaxy test notification",
+      body: "Your Galaxy notifications are working on this device.",
+      url: "/profile.html",
+      tag: "galaxy-push-test"
+    });
+    if (!result.total) {
+      return res.status(409).json({ error: "No saved push subscription found. Enable notifications first." });
+    }
+    if (result.sent < 1) {
+      return res.status(502).json({ error: "Galaxy could not deliver the test notification. Check the server logs for the delivery error.", delivery: result });
+    }
+    return res.json({ ok: true, delivery: result });
+  } catch (error) {
+    console.error("Galaxy push self-test failed:", error.message);
+    return res.status(502).json({ error: "Could not send the test notification." });
+  }
+});
+
 // List the signed-in user's conversations.
 
 async function listConversations(userId, state = "inbox") {
