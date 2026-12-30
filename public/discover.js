@@ -278,6 +278,7 @@
               <p>See what businesses near you are selling.</p>
             </div>
             <div class="gd-head-actions">
+              <button type="button" class="secondary" id="gdCommunitiesBtn"><span aria-hidden="true">✦</span><span>Communities</span></button>
               ${me() ? `<button type="button" class="secondary" id="gdSavedBtn">${I.bookmark}<span>Saved</span></button>` : ""}
               <button type="button" class="secondary gd-mine" id="gdMine">${I.store}<span>${me() ? "Your business" : "List your business"}</span></button>
             </div>
@@ -314,6 +315,10 @@
         </div>
       </section>`);
 
+    document.getElementById("gdCommunitiesBtn").addEventListener("click", () => {
+      if (typeof window.showCommunity === "function") window.showCommunity();
+      else toast("Communities are loading. Please try again.");
+    });
     document.getElementById("gdMine").addEventListener("click", () => (me() ? openManage() : needLogin()));
     document.getElementById("gdSavedBtn")?.addEventListener("click", openSaved);
     let t;
