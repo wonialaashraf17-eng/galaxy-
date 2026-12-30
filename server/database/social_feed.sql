@@ -27,3 +27,24 @@ CREATE TABLE IF NOT EXISTS social_post_reposts (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (post_id, user_id)
 );
+
+-- Saved posts and account blocking are queried by the social feed and Stories.
+-- Keep these definitions here so fresh deployments initialize every dependency.
+CREATE TABLE IF NOT EXISTS social_post_bookmarks (
+  post_id UUID NOT NULL REFERENCES social_posts(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (post_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_social_post_bookmarks_user
+  ON social_post_bookmarks(user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS user_blocks (
+  blocker_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  blocked_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (blocker_id, blocked_id),
+  CHECK (blocker_id <> blocked_id)
+);
+CREATE INDEX IF NOT EXISTS idx_user_blocks_blocked
+  ON user_blocks(blocked_id, blocker_id);
