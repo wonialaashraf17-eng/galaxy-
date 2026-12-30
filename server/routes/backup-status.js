@@ -16,6 +16,8 @@ function validSecret(req) {
 
 router.post("/", core.asyncRoute(async (req, res) => {
   if (!validSecret(req)) return res.status(401).json({ error: "Unauthorized." });
+  // Ensure the idempotent schema migration has completed before writing metadata.
+  await core.ready;
   const runId = Number(req.body?.workflow_run_id);
   const runNumber = Number(req.body?.run_number);
   const status = String(req.body?.status || "");
