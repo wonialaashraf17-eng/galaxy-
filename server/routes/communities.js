@@ -59,7 +59,7 @@ router.get("/", requireUser, async (req, res) => {
         COALESCE(me.status,'none') AS my_status, me.role AS my_role
        FROM community_groups c
        LEFT JOIN community_members me ON me.community_id=c.id AND me.user_id=$1
-       WHERE (c.visibility='public' OR me.status='active' OR c.owner_id=$1)
+       WHERE (c.visibility='public' OR me.status IN ('active','pending') OR c.owner_id=$1)
          AND ($2='' OR c.name ILIKE '%'||$2||'%' OR c.description ILIKE '%'||$2||'%')
        ORDER BY CASE WHEN me.status='active' THEN 0 ELSE 1 END,c.created_at DESC
        LIMIT 60`,
