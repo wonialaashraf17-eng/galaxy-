@@ -124,6 +124,64 @@ router.post("/stories",auth,controls.requireUploadsOpen,controls.requireNotRestr
  if(files[0].mimetype.startsWith("video/")&&files[0].size>50*1024*1024)return res.status(400).json({error:"Story videos must be 50 MB or smaller."});
  try{const m=await uploadCloud(files[0]);const r=await pool.query("INSERT INTO social_stories(user_id,media_url,media_type,caption) VALUES($1,$2,$3,$4) RETURNING id,user_id,media_url,media_type,caption,created_at,expires_at",[req.user.id,m.url,m.type,caption]);res.status(201).json({story:{...r.rows[0],username:req.user.username,display_name:req.user.display_name,avatar_url:req.user.avatar_url,is_mine:true}});}catch(e){console.error("Story upload:",e.message);res.status(500).json({error:"Could not publish your Story."});}
 });
+
+router.post("/stories/:id/view",auth,async(req,res)=>{
+ if(!valid(req.params.id))return res.status(400).json({error:"Invalid Story."});
+ try{
+  const story=await pool.query("SELECT user_id FROM social_stories WHERE id=$1 AND expires_at>NOW()",[req.params.id]);
+  if(!story.rowCount)return res.status(404).json({error:"Story not found."});
+  if(story.rows[0].user_id===req.user.id)return res.json({recorded:false});
+  await pool.query("INSERT INTO social_story_views(story_id,viewer_id) VALUES($1,$2) ON CONFLICT(story_id,viewer_id) DO UPDATE SET viewed_at=NOW()",[req.params.id,req.user.id]);
+  res.json({recorded:true});
+ }catch(e){console.error("Story view:",e.message);res.status(500).json({error:"Could not record Story view."});}
+});
+router.get("/stories/:id/activity",auth,async(req,res)=>{
+ if(!valid(req.params.id))return res.status(400).json({error:"Invalid Story."});
+ try{
+  const own=await pool.query("SELECT id FROM social_stories WHERE id=$1 AND user_id=$2",[req.params.id,req.user.id]);
+  if(!own.rowCount)return res.status(404).json({error:"Story not found."});
+  const [views,reactions]=await Promise.all([
+   pool.query("SELECT u.id,u.username,u.display_name,u.avatar_url,v.viewed_at FROM social_story_views v JOIN users u ON u.id=v.viewer_id WHERE v.story_id=$1 ORDER BY v.viewed_at DESC LIMIT 200",[req.params.id]),
+   pool.query("SELECT r.reaction,COUNT(*)::int AS count FROM social_story_reactions r WHERE r.story_id=$1 GROUP BY r.reaction",[req.params.id])
+  ]);
+  res.json({viewers:views.rows,reactions:reactions.rows});
+ }catch(e){console.error("Story activity:",e.message);res.status(500).json({error:"Could not load Story activity."});}
+});
+router.post("/stories/:id/reaction",auth,async(req,res)=>{
+ if(!valid(req.params.id))return res.status(400).json({error:"Invalid Story."});
+ const reaction=String(req.body.reaction||"");
+ if(!["❤️","😂","😮","🔥","😢"].includes(reaction))return res.status(400).json({error:"Choose a supported reaction."});
+ try{
+  const story=await pool.query("SELECT user_id FROM social_stories WHERE id=$1 AND expires_at>NOW()",[req.params.id]);
+  if(!story.rowCount)return res.status(404).json({error:"Story not found."});
+  const ownerId=story.rows[0].user_id;
+  if(ownerId===req.user.id)return res.status(400).json({error:"You cannot react to your own Story."});
+  const r=await pool.query("INSERT INTO social_story_reactions(story_id,user_id,reaction) VALUES($1,$2,$3) ON CONFLICT(story_id,user_id) DO UPDATE SET reaction=EXCLUDED.reaction,created_at=NOW() RETURNING reaction",[req.params.id,req.user.id,reaction]);
+  const {notifyUser}=require("./utils/activity-notifications");
+  void notifyUser({userId:ownerId,actorId:req.user.id,type:"story_reaction",title:"New Story reaction",body:(req.user.display_name||req.user.username)+" reacted "+reaction+" to your Story.",url:"/stories",tag:"story-reaction-"+req.params.id,preference:"comments_enabled"});
+  res.json({reaction:r.rows[0].reaction});
+ }catch(e){console.error("Story reaction:",e.message);res.status(500).json({error:"Could not save your reaction."});}
+});
+router.delete("/stories/:id/reaction",auth,async(req,res)=>{
+ if(!valid(req.params.id))return res.status(400).json({error:"Invalid Story."});
+ try{await pool.query("DELETE FROM social_story_reactions WHERE story_id=$1 AND user_id=$2",[req.params.id,req.user.id]);res.json({removed:true});}
+ catch(e){res.status(500).json({error:"Could not remove your reaction."});}
+});
+router.post("/stories/:id/replies",auth,async(req,res)=>{
+ if(!valid(req.params.id))return res.status(400).json({error:"Invalid Story."});
+ const body=String(req.body.body||"").trim();
+ if(!body||body.length>1000)return res.status(400).json({error:"Reply must be between 1 and 1,000 characters."});
+ try{
+  const story=await pool.query("SELECT user_id FROM social_stories WHERE id=$1 AND expires_at>NOW()",[req.params.id]);
+  if(!story.rowCount)return res.status(404).json({error:"Story not found."});
+  const ownerId=story.rows[0].user_id;
+  if(ownerId===req.user.id)return res.status(400).json({error:"You cannot reply to your own Story."});
+  const r=await pool.query("INSERT INTO social_story_replies(story_id,sender_id,owner_id,body) VALUES($1,$2,$3,$4) RETURNING id,body,created_at",[req.params.id,req.user.id,ownerId,body]);
+  const {notifyUser}=require("./utils/activity-notifications");
+  void notifyUser({userId:ownerId,actorId:req.user.id,type:"story_reply",title:"New reply to your Story",body:(req.user.display_name||req.user.username)+" replied to your Story: "+body.slice(0,160),url:"/chats",tag:"story-reply-"+r.rows[0].id,preference:"comments_enabled"});
+  res.status(201).json({reply:r.rows[0]});
+ }catch(e){console.error("Story reply:",e.message);res.status(500).json({error:"Could not send your reply."});}
+});
 router.delete("/stories/:id",auth,async(req,res)=>{if(!valid(req.params.id))return res.status(400).json({error:"Invalid Story."});try{const r=await pool.query("DELETE FROM social_stories WHERE id=$1 AND user_id=$2 RETURNING id",[req.params.id,req.user.id]);if(!r.rowCount)return res.status(404).json({error:"Story not found."});res.json({deleted:true});}catch(e){res.status(500).json({error:"Could not delete Story."});}});
 router.post("/:id/like",auth,async(req,res)=>{
   if(!valid(req.params.id))return res.status(400).json({error:"Invalid post."});
