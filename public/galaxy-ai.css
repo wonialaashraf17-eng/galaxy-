@@ -1401,3 +1401,83 @@ body.wa-ai-open {
     transition: none !important;
   }
 }
+
+
+/* =====================================================================
+   Galaxy AI — enforced ChatGPT-inspired dark palette
+   Keep this scoped to the AI workspace so the rest of Galaxy is untouched.
+   ===================================================================== */
+.gai-overlay {
+  color-scheme: dark;
+  --gai-sidebar-bg: #171717;
+  --gai-main-bg: #212121;
+  --gai-surface: #303030;
+  --gai-surface-hover: #3a3a3a;
+  --gai-border: rgba(255, 255, 255, .08);
+  --gai-border-strong: rgba(255, 255, 255, .14);
+  --gai-text: #ececec;
+  --gai-text-secondary: #b4b4b4;
+  --gai-muted: #8e8e8e;
+  --gai-accent: #d1d5db;
+  background: var(--gai-main-bg) !important;
+  color: var(--gai-text) !important;
+}
+.gai-overlay .gai-main,
+.gai-overlay .gai-main-content,
+.gai-overlay .gai-chat-area {
+  background: var(--gai-main-bg);
+  color: var(--gai-text);
+}
+.gai-overlay .gai-sidebar { background: var(--gai-sidebar-bg); }
+.gai-overlay .gai-composer,
+.gai-overlay .gai-user-bubble,
+.gai-overlay .gai-edit-box {
+  background: #303030;
+  border-color: rgba(255,255,255,.10);
+}
+.gai-overlay .gai-composer textarea,
+.gai-overlay .gai-search-input,
+.gai-overlay .gai-thread-rename-input {
+  color: #ececec;
+  background-color: transparent;
+  caret-color: #ececec;
+}
+.gai-overlay .gai-search-input { background: rgba(255,255,255,.045); }
+.gai-overlay .gai-search-input:focus,
+.gai-overlay .gai-thread-rename-input:focus {
+  background: #262626;
+}
+.gai-overlay .gai-answer,
+.gai-overlay .gai-welcome h2,
+.gai-overlay .gai-answer strong,
+.gai-overlay .gai-answer h2,
+.gai-overlay .gai-answer h3,
+.gai-overlay .gai-answer h4,
+.gai-overlay .gai-answer h5 {
+  color: #ececec;
+}
+.gai-overlay .gai-answer a { color: #9ec5ff; }
+.gai-overlay .gai-suggestion {
+  background: transparent;
+  border-color: rgba(255,255,255,.10);
+}
+.gai-overlay .gai-suggestion:hover { background: #2b2b2b; }
+.gai-overlay .gai-btn-solid,
+.gai-overlay .gai-send-btn {
+  background: #f4f4f4;
+  color: #171717;
+}
+.gai-overlay .gai-btn-solid:hover,
+.gai-overlay .gai-send-btn:hover:not(:disabled) { background: #dedede; }
+.gai-overlay .gai-btn-secondary {
+  background: transparent;
+  color: #ececec;
+  border-color: rgba(255,255,255,.16);
+}
+.gai-overlay .gai-row-menu,
+.gai-overlay .gai-toast { background: #2b2b2b; color: #ececec; }
+.gai-overlay input,
+.gai-overlay textarea,
+.gai-overlay select {
+  color-scheme: dark;
+}
