@@ -180,6 +180,10 @@ jobs:
           ARTIFACT_ID: ${{ steps.verify_backup.outputs.artifact_id }}
           ARTIFACT_SIZE_BYTES: ${{ steps.verify_backup.outputs.artifact_size_bytes }}
           ARTIFACT_EXPIRES_AT: ${{ steps.verify_backup.outputs.artifact_expires_at }}
+          IMAGEKIT_STEP_OUTCOME: ${{ steps.imagekit_backup.outcome }}
+          IMAGEKIT_FILE_ID: ${{ env.IMAGEKIT_FILE_ID }}
+          IMAGEKIT_FILE_PATH: ${{ env.IMAGEKIT_FILE_PATH }}
+          IMAGEKIT_SIZE_BYTES: ${{ env.IMAGEKIT_SIZE_BYTES }}
         run: |
           set -u
           if [ -z "${BACKUP_STATUS_WEBHOOK_SECRET:-}" ]; then
@@ -202,9 +206,13 @@ jobs:
             --arg artifact_id "${ARTIFACT_ID:-}" \
             --arg artifact_size_bytes "${ARTIFACT_SIZE_BYTES:-}" \
             --arg artifact_expires_at "${ARTIFACT_EXPIRES_AT:-}" \
+            --arg imagekit_step_outcome "${IMAGEKIT_STEP_OUTCOME:-skipped}" \
+            --arg imagekit_file_id "${IMAGEKIT_FILE_ID:-}" \
+            --arg imagekit_file_path "${IMAGEKIT_FILE_PATH:-}" \
+            --arg imagekit_size_bytes "${IMAGEKIT_SIZE_BYTES:-}" \
             --arg run_url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             --arg completed_at "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" \
-            '{workflow_run_id:$workflow_run_id,run_number:$run_number,status:$status,artifact_name:$artifact_name,backup_file:$backup_file,artifact_verified:($artifact_verified=="true"),artifact_id:($artifact_id|if .=="" then null else tonumber end),artifact_size_bytes:($artifact_size_bytes|if .=="" then null else tonumber end),artifact_expires_at:($artifact_expires_at|if .=="" then null else . end),run_url:$run_url,completed_at:$completed_at}')"
+            '{workflow_run_id:$workflow_run_id,run_number:$run_number,status:$status,artifact_name:$artifact_name,backup_file:$backup_file,artifact_verified:($artifact_verified=="true"),artifact_id:($artifact_id|if .=="" then null else tonumber end),artifact_size_bytes:($artifact_size_bytes|if .=="" then null else tonumber end),artifact_expires_at:($artifact_expires_at|if .=="" then null else . end),imagekit_status:($imagekit_step_outcome|if .=="success" then "uploaded" elif .=="failure" then "failed" else "skipped" end),imagekit_file_id:($imagekit_file_id|if .=="" then null else . end),imagekit_file_path:($imagekit_file_path|if .=="" then null else . end),imagekit_size_bytes:($imagekit_size_bytes|if .=="" then null else tonumber end),run_url:$run_url,completed_at:$completed_at}')"
           response_file="$(mktemp)"
           http_code="$(curl --silent --show-error --retry 3 --retry-delay 2 \
             -o "$response_file" -w "%{http_code}" \
