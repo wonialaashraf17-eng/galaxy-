@@ -26,6 +26,13 @@ router.post("/", core.asyncRoute(async (req, res) => {
   }
   const artifact = typeof req.body.artifact_name === "string" ? req.body.artifact_name.slice(0, 255) : null;
   const backupFile = typeof req.body.backup_file === "string" ? req.body.backup_file.slice(0, 255) : null;
+  const artifactVerified = req.body.artifact_verified === true;
+  const artifactId = req.body.artifact_id == null ? null : Number(req.body.artifact_id);
+  const artifactSizeBytes = req.body.artifact_size_bytes == null ? null : Number(req.body.artifact_size_bytes);
+  if ((artifactId !== null && (!Number.isSafeInteger(artifactId) || artifactId <= 0)) ||
+      (artifactSizeBytes !== null && (!Number.isSafeInteger(artifactSizeBytes) || artifactSizeBytes < 0))) {
+    return res.status(400).json({ error: "Invalid artifact verification metadata." });
+  }
   const runUrl = typeof req.body.run_url === "string" && /^https:\/\/github\.com\//.test(req.body.run_url)
     ? req.body.run_url.slice(0, 500) : null;
   const startedAt = req.body.started_at ? new Date(req.body.started_at) : null;
@@ -35,14 +42,17 @@ router.post("/", core.asyncRoute(async (req, res) => {
   }
   await db.query(
     `INSERT INTO galaxy_backup_runs
-      (workflow_run_id, run_number, status, artifact_name, backup_file, run_url, started_at, completed_at, reported_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW())
+      (workflow_run_id, run_number, status, artifact_name, backup_file, run_url, started_at, completed_at, reported_at, artifact_verified, artifact_id, artifact_size_bytes, artifact_verified_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW(),$9,$10,$11,CASE WHEN $9 THEN NOW() ELSE NULL END)
      ON CONFLICT (workflow_run_id) DO UPDATE SET
        run_number=EXCLUDED.run_number, status=EXCLUDED.status,
        artifact_name=EXCLUDED.artifact_name, backup_file=EXCLUDED.backup_file,
        run_url=EXCLUDED.run_url, started_at=COALESCE(EXCLUDED.started_at, galaxy_backup_runs.started_at),
-       completed_at=COALESCE(EXCLUDED.completed_at, galaxy_backup_runs.completed_at), reported_at=NOW()`,
-    [runId, runNumber, status, artifact, backupFile, runUrl, startedAt, completedAt]
+       completed_at=COALESCE(EXCLUDED.completed_at, galaxy_backup_runs.completed_at), reported_at=NOW(),
+       artifact_verified=EXCLUDED.artifact_verified, artifact_id=EXCLUDED.artifact_id,
+       artifact_size_bytes=EXCLUDED.artifact_size_bytes,
+       artifact_verified_at=CASE WHEN EXCLUDED.artifact_verified THEN NOW() ELSE NULL END`,
+    [runId, runNumber, status, artifact, backupFile, runUrl, startedAt, completedAt, artifactVerified, artifactId, artifactSizeBytes]
   );
   res.status(202).json({ ok: true, recorded: true });
 }));
