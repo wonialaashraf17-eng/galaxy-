@@ -38,9 +38,16 @@
     await load();
   }
   window.mountGalaxyStories = mountGalaxyStories;
-  document.addEventListener("galaxy:feed-rendered", mountGalaxyStories);
-  document.getElementById("storiesBtn")?.addEventListener("click", async () => {
-    await window.showSocialFeed?.();
+  window.showGalaxyStoriesPage = async function(){
+    document.querySelectorAll("body > .story-viewer").forEach(node=>node.remove());
+    const root=document.querySelector(".welcome");
+    if(!root)return;
+    document.body.classList.remove("video-mode");
+    root.innerHTML='<section class="social-shell story-page-shell"><header class="social-heading"><div><small>YOUR MOMENTS, RIGHT NOW</small><h1>Galaxy <span>Stories</span></h1><p>Share a moment. See what your community is up to.</p></div><b>✦</b></header><div class="social-layout story-page-layout"><main></main></div></section>';
     await mountGalaxyStories();
+    window.scrollTo({top:0,behavior:"instant"});
+  };
+  document.getElementById("storiesBtn")?.addEventListener("click", () => {
+    window.showGalaxyStoriesPage?.();
   });
 })();
