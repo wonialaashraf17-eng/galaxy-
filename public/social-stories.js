@@ -11,6 +11,10 @@
     section.innerHTML='<div class="social-section-title"><b>Stories</b><small>Disappear after 24 hours</small></div><div class="social-story-row" id="socialStories"><button class="story-add" id="addStory">＋<small>Your Story</small></button></div><form id="storyForm" class="story-upload-form" hidden><input type="file" name="media" accept="image/*,video/mp4,video/webm,video/quicktime" required><input name="caption" maxlength="240" placeholder="Add a caption (optional)"><button type="submit">Share Story</button><button type="button" id="cancelStory">Cancel</button></form><div class="story-viewer" id="storyViewer" hidden><button class="story-close">×</button><div class="story-viewer-content"></div><div class="story-viewer-footer"></div></div>';
     main.prepend(section);
     const form=section.querySelector("#storyForm"),viewer=section.querySelector("#storyViewer");
+    // Keep the viewer directly under body so transformed app containers cannot constrain fixed positioning.
+    document.body.appendChild(viewer);
+    Object.assign(viewer.style,{position:"fixed",inset:"0",width:"100vw",height:"100vh",zIndex:"2147483000",margin:"0",padding:"0",border:"0",borderRadius:"0",overflow:"hidden",background:"#000"});
+    viewer.style.setProperty("height","100dvh","important");
     const add=()=>{if(!window.galaxyCurrentUser){showAccountForm("login");return;}form.hidden=false;};
     section.querySelector("#addStory").onclick=add;
     section.querySelector("#cancelStory").onclick=()=>{form.reset();form.hidden=true;};
@@ -27,6 +31,10 @@
     }}
     function view(story){
       viewer.querySelector(".story-viewer-content").innerHTML=story.media_type==="video"?'<video src="'+esc(story.media_url)+'" autoplay controls playsinline></video>':'<img src="'+esc(story.media_url)+'" alt="Story">';
+      const mediaFrame=viewer.querySelector(".story-viewer-content");
+      Object.assign(mediaFrame.style,{position:"absolute",inset:"0",width:"100%",height:"100%",margin:"0",padding:"0",border:"0",borderRadius:"0",background:"#000"});
+      const storyMedia=mediaFrame.querySelector("img,video");
+      Object.assign(storyMedia.style,{position:"absolute",inset:"0",display:"block",width:"100%",height:"100%",maxWidth:"none",maxHeight:"none",margin:"0",padding:"0",border:"0",borderRadius:"0",objectFit:"cover",objectPosition:"center",background:"#000"});
       viewer.querySelector(".story-viewer-footer").innerHTML='<b>'+esc(story.display_name||story.username)+'</b><p>'+esc(story.caption||"")+'</p>'+
         (story.is_mine?'<div class="story-owner-tools"><button class="story-activity">View activity</button><button class="story-delete">Delete Story</button></div>':
         '<div class="story-interactions"><div class="story-reactions">'+["❤️","😂","😮","🔥","😢"].map(x=>'<button type="button" data-reaction="'+x+'">'+x+'</button>').join("")+'</div><form class="story-reply-form"><input name="body" maxlength="1000" placeholder="Reply to story…" required><button type="submit">Send</button></form><small class="story-feedback" aria-live="polite"></small></div>');
