@@ -125,6 +125,28 @@ async function sendPushNotification(userId, payload) {
           : error.body && typeof error.body === "object"
             ? JSON.stringify(error.body).slice(0, 1000)
             : null;
+        // FCM explicitly identifies subscriptions created with another VAPID
+        // key. Remove only that stale endpoint so it cannot fail repeatedly;
+        // the browser can create and save a fresh subscription on next opt-in.
+        const responseText = typeof error.body === "string"
+          ? error.body
+          : providerResponse || "";
+        if (
+          error.statusCode === 403 &&
+          /VAPID credentials.*do not correspond to the credentials used to create the subscriptions/i.test(responseText)
+        ) {
+          await pool.query(
+            `DELETE FROM push_subscriptions
+             WHERE endpoint = $1 AND user_id = $2`,
+            [row.endpoint, userId]
+          );
+          console.warn("GALAXY STALE PUSH SUBSCRIPTION REMOVED:", {
+            userId,
+            providerHost
+          });
+          return "expired";
+        }
+
 
         console.error("GALAXY PUSH DELIVERY ERROR:", {
           statusCode: error.statusCode || null,
