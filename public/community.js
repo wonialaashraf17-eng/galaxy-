@@ -180,6 +180,8 @@
   }
 
   window.showCommunity = showCommunity;
+  // Remove any stale Community navigation item left by an older cached script.
+  document.getElementById("communityBtn")?.remove();
   // Community groups are accessed from Discover, not the primary navigation.
   const observer = new MutationObserver(() => updateProfileActions());
   observer.observe(document.querySelector(".welcome"), { childList: true, subtree: true });
