@@ -10,10 +10,20 @@ const pool = require("./database/db");
 const router = express.Router();
 
 // Ensure the media and Stories tables exist before any social-feed request runs.
-const socialMediaSchemaReady = pool.query(
-  fs.readFileSync(path.join(__dirname, "database/social_media_stories.sql"), "utf8")
-).catch((error) => {
-  console.error("Galaxy social media schema setup failed:", error.message);
+const socialMediaSchemaReady = (async () => {
+  // social_media_stories.sql has a foreign key to social_posts, so create
+  // the base social-feed tables first. Both scripts are idempotent.
+  await pool.query(
+    fs.readFileSync(path.join(__dirname, "database/social_feed.sql"), "utf8")
+  );
+  await pool.query(
+    fs.readFileSync(path.join(__dirname, "database/social_media_stories.sql"), "utf8")
+  );
+})().catch((error) => {
+  console.error("Galaxy social media schema setup failed:", {
+    code: error.code || "UNKNOWN",
+    message: error.message
+  });
   throw error;
 });
 router.use(async (_req, res, next) => {
