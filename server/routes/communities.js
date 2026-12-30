@@ -110,13 +110,15 @@ router.get("/:id", requireUser, async (req, res) => {
     );
     const community = result.rows[0];
     if (!community) return res.status(404).json({ error: "Community not found." });
-    if (community.visibility === "private" && community.my_status !== "active" && community.owner_id !== req.user.id)
+    if (community.visibility === "private" && !["active","pending"].includes(community.my_status) && community.owner_id !== req.user.id)
       return res.status(403).json({ error: "This is a private community. Request to join to see its discussions." });
-    const posts = await pool.query(
-      `SELECT p.id,p.body,p.created_at,u.id AS user_id,u.username,u.display_name,u.avatar_url
-       FROM community_posts p JOIN users u ON u.id=p.user_id
-       WHERE p.community_id=$1 ORDER BY p.created_at DESC LIMIT 50`, [req.params.id]
-    );
+    const posts = community.visibility === "private" && community.my_status !== "active" && community.owner_id !== req.user.id
+      ? { rows: [] }
+      : await pool.query(
+        `SELECT p.id,p.body,p.created_at,u.id AS user_id,u.username,u.display_name,u.avatar_url
+         FROM community_posts p JOIN users u ON u.id=p.user_id
+         WHERE p.community_id=$1 ORDER BY p.created_at DESC LIMIT 50`, [req.params.id]
+      );
     res.json({ community, posts: posts.rows });
   } catch (error) { console.error("Community detail:", error.message); res.status(500).json({ error: "Could not open this community." }); }
 });
