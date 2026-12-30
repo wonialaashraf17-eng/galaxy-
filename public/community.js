@@ -20,7 +20,7 @@
     if (!nav || document.getElementById("communityBtn")) return;
     const button = document.createElement("button");
     button.id = "communityBtn"; button.className = "galaxy-home-pill"; button.type = "button"; button.innerHTML = '<span aria-hidden="true">✦</span> Community';
-    button.addEventListener("click", async () => { await checkSession(); currentUser ? showCommunity() : showAccountForm("login", "community"); });
+    button.addEventListener("click", async () => { await checkSession(); currentUser ? window.showCommunity?.() : showAccountForm("login", "community"); });
     nav.insertBefore(button, document.getElementById("profileBtn"));
   }
 
@@ -30,7 +30,7 @@
     if (!document.getElementById("profileCommunityBtn")) {
       const community = document.createElement("button");
       community.id = "profileCommunityBtn"; community.className = "secondary"; community.type = "button"; community.textContent = "✦ Find people";
-      community.addEventListener("click", showCommunity); actions.append(community);
+      community.addEventListener("click", () => window.showCommunity?.()); actions.append(community);
       const edit = document.createElement("button");
       edit.id = "profileEditBtn"; edit.className = "secondary"; edit.type = "button"; edit.textContent = "Edit profile";
       edit.addEventListener("click", editProfile); actions.append(edit);
