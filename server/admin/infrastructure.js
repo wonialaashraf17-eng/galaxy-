@@ -1,10 +1,16 @@
 // Read-only infrastructure analytics for Galaxy Control Center.
 const express = require("express");
+const fs = require("fs");
+const path = require("path");
 const core = require("./core");
 const router = express.Router();
 const { db } = core;
+const imagekitSchemaReady = core.ready.then(() => db.query(
+  fs.readFileSync(path.join(__dirname, "../database/migrations/005_galaxy_imagekit_backup_monitoring.sql"), "utf8")
+));
 
 router.get("/infrastructure/overview", core.requirePermission("monitoring.read"), core.asyncRoute(async (_req, res) => {
+  await imagekitSchemaReady;
   const [health, storage, backup] = await Promise.all([
     db.query(`SELECT date_trunc('hour', checked_at) AS bucket,
       ROUND(AVG(latency_ms))::int AS avg_latency_ms,
@@ -23,7 +29,8 @@ router.get("/infrastructure/overview", core.requirePermission("monitoring.read")
     db.query("SELECT to_regclass('public.galaxy_backup_runs') AS table_name").then(async check => {
       if (!check.rows[0]?.table_name) return { rows: [], available: false };
       const result = await db.query(`SELECT workflow_run_id, run_number, status, artifact_name, backup_file, run_url,
-        started_at, completed_at, reported_at, artifact_verified, artifact_id, artifact_size_bytes, artifact_verified_at, artifact_expires_at
+        started_at, completed_at, reported_at, artifact_verified, artifact_id, artifact_size_bytes, artifact_verified_at, artifact_expires_at,
+        imagekit_status, imagekit_file_id, imagekit_file_path, imagekit_size_bytes, imagekit_uploaded_at
         FROM galaxy_backup_runs ORDER BY COALESCE(completed_at, reported_at) DESC LIMIT 30`);
       return { ...result, available: true };
     })
