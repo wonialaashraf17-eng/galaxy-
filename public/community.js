@@ -180,7 +180,7 @@
   }
 
   window.showCommunity = showCommunity;
-  addCommunityNavigation();
+  // Community groups are accessed from Discover, not the primary navigation.
   const observer = new MutationObserver(() => updateProfileActions());
   observer.observe(document.querySelector(".welcome"), { childList: true, subtree: true });
   window.addEventListener("load", checkSession);
