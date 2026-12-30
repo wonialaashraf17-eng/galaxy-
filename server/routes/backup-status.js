@@ -1,9 +1,14 @@
 // Receives minimal backup workflow metadata. No database dump or key is accepted.
 const express = require("express");
 const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
 const core = require("../admin/core");
 const router = express.Router();
 const { db } = core;
+const backupSchemaReady = core.ready.then(() => db.query(
+  fs.readFileSync(path.join(__dirname, "../database/migrations/003_galaxy_backup_artifact_verification.sql"), "utf8")
+));
 
 function validSecret(req) {
   const expected = process.env.BACKUP_STATUS_WEBHOOK_SECRET || "";
@@ -16,6 +21,8 @@ function validSecret(req) {
 
 router.post("/", core.asyncRoute(async (req, res) => {
   if (!validSecret(req)) return res.status(401).json({ error: "Unauthorized." });
+  // Ensure the idempotent schema migration has completed before writing metadata.
+  await backupSchemaReady;
   const runId = Number(req.body?.workflow_run_id);
   const runNumber = Number(req.body?.run_number);
   const status = String(req.body?.status || "");
