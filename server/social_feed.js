@@ -1,4 +1,6 @@
 const express = require("express");
+const fs = require("fs");
+const path = require("path");
 const multer = require("multer");
 const { v2: cloudinary } = require("cloudinary");
 const { Readable } = require("stream");
@@ -6,6 +8,23 @@ const controls = require("./platform-controls");
 const crypto = require("crypto");
 const pool = require("./database/db");
 const router = express.Router();
+
+// Ensure the media and Stories tables exist before any social-feed request runs.
+const socialMediaSchemaReady = pool.query(
+  fs.readFileSync(path.join(__dirname, "database/social_media_stories.sql"), "utf8")
+).catch((error) => {
+  console.error("Galaxy social media schema setup failed:", error.message);
+  throw error;
+});
+router.use(async (_req, res, next) => {
+  try {
+    await socialMediaSchemaReady;
+    next();
+  } catch {
+    res.status(503).json({ error: "Galaxy Stories are temporarily unavailable. Please try again shortly." });
+  }
+});
+
 cloudinary.config({cloud_name:process.env.CLOUDINARY_CLOUD_NAME,api_key:process.env.CLOUDINARY_API_KEY,api_secret:process.env.CLOUDINARY_API_SECRET,secure:true});
 const mediaUpload=multer({storage:multer.memoryStorage(),limits:{fileSize:100*1024*1024,files:5},fileFilter:(_r,f,cb)=>/^(image\/(jpeg|png|webp|gif|avif)|video\/(mp4|webm|quicktime))$/.test(f.mimetype)?cb(null,true):cb(new Error("Unsupported media type."))});
 function parseMedia(req,res,next){mediaUpload.array("media",5)(req,res,e=>e?res.status(400).json({error:e.code==="LIMIT_FILE_SIZE"?"File too large.":e.message}):next());}
@@ -86,7 +105,7 @@ router.post("/media",auth,controls.requireUploadsOpen,controls.requireNotRestric
   res.status(201).json({post:{...post.rows[0],user_id:req.user.id,username:req.user.username,display_name:req.user.display_name,avatar_url:req.user.avatar_url,like_count:0,comment_count:0,repost_count:0,liked_by_me:false,reposted_by_me:false,media}});
  }catch(e){console.error("Social media upload:",e.message);res.status(500).json({error:"Could not publish your media post."});}
 });
-router.get("/stories",async(req,res)=>{try{const me=await viewer(req);const r=await pool.query("SELECT s.id,s.user_id,s.media_url,s.media_type,s.caption,s.created_at,s.expires_at,u.username,u.display_name,u.avatar_url,(s.user_id=$1) AS is_mine FROM social_stories s JOIN users u ON u.id=s.user_id WHERE s.expires_at>NOW() AND u.is_active=TRUE ORDER BY (s.user_id=$1) DESC,s.created_at DESC LIMIT 80",[me?.id||null]);res.set("Cache-Control","no-store");res.json({stories:r.rows});}catch(e){res.status(500).json({error:"Could not load Stories."});}});
+router.get("/stories",async(req,res)=>{try{const me=await viewer(req);if(!me){res.set("Cache-Control","no-store");return res.json({stories:[],signed_in:false});}const r=await pool.query("SELECT s.id,s.user_id,s.media_url,s.media_type,s.caption,s.created_at,s.expires_at,u.username,u.display_name,u.avatar_url,(s.user_id=$1) AS is_mine FROM social_stories s JOIN users u ON u.id=s.user_id WHERE s.expires_at>NOW() AND u.is_active=TRUE AND (s.user_id=$1 OR EXISTS(SELECT 1 FROM user_follows f WHERE f.follower_id=$1 AND f.following_id=s.user_id)) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$1 AND b.blocked_id=s.user_id) OR (b.blocker_id=s.user_id AND b.blocked_id=$1)) ORDER BY (s.user_id=$1) DESC,s.created_at DESC LIMIT 80",[me.id]);res.set("Cache-Control","no-store");res.json({stories:r.rows,signed_in:true});}catch(e){console.error("Load Stories:",e.message);res.status(500).json({error:"Could not load Stories."});}});
 router.post("/stories",auth,controls.requireUploadsOpen,controls.requireNotRestricted,parseMedia,async(req,res)=>{
  const files=req.files||[],caption=String(req.body.caption||"").trim();
  if(files.length!==1)return res.status(400).json({error:"Choose one photo or video."});
