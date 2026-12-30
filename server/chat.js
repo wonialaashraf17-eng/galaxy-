@@ -126,7 +126,7 @@ router.post("/push-test", async (req, res) => {
     const result = await sendPushNotification(req.user.id, {
       title: "Galaxy test notification",
       body: "Your Galaxy notifications are working on this device.",
-      url: "/profile.html",
+      url: "/",
       tag: "galaxy-push-test"
     });
     if (!result.total) {
