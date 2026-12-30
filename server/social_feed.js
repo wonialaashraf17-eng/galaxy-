@@ -140,11 +140,12 @@ router.get("/stories/:id/activity",auth,async(req,res)=>{
  try{
   const own=await pool.query("SELECT id FROM social_stories WHERE id=$1 AND user_id=$2",[req.params.id,req.user.id]);
   if(!own.rowCount)return res.status(404).json({error:"Story not found."});
-  const [views,reactions]=await Promise.all([
+  const [views,reactions,replies]=await Promise.all([
    pool.query("SELECT u.id,u.username,u.display_name,u.avatar_url,v.viewed_at FROM social_story_views v JOIN users u ON u.id=v.viewer_id WHERE v.story_id=$1 ORDER BY v.viewed_at DESC LIMIT 200",[req.params.id]),
-   pool.query("SELECT r.reaction,COUNT(*)::int AS count FROM social_story_reactions r WHERE r.story_id=$1 GROUP BY r.reaction",[req.params.id])
+   pool.query("SELECT r.reaction,COUNT(*)::int AS count FROM social_story_reactions r WHERE r.story_id=$1 GROUP BY r.reaction",[req.params.id]),
+   pool.query("SELECT u.username,u.display_name,r.body,r.created_at FROM social_story_replies r JOIN users u ON u.id=r.sender_id WHERE r.story_id=$1 AND r.owner_id=$2 ORDER BY r.created_at DESC LIMIT 100",[req.params.id,req.user.id])
   ]);
-  res.json({viewers:views.rows,reactions:reactions.rows});
+  res.json({viewers:views.rows,reactions:reactions.rows,replies:replies.rows});
  }catch(e){console.error("Story activity:",e.message);res.status(500).json({error:"Could not load Story activity."});}
 });
 router.post("/stories/:id/reaction",auth,async(req,res)=>{
