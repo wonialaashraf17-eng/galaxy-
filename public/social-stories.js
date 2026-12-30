@@ -1,10 +1,6 @@
 (() => {
-  const original=window.showSocialFeed;
-  if(typeof original!=="function")return;
-  document.getElementById("storiesBtn")?.addEventListener("click",()=>window.showSocialFeed?.());
   const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  window.showSocialFeed=async function(){
-    await original();
+  async function mountGalaxyStories(){
     const root=document.querySelector(".welcome"),main=root&&root.querySelector(".social-layout main");
     if(!main||root.querySelector(".social-stories"))return;
     const section=document.createElement("section");section.className="social-stories";
@@ -40,5 +36,11 @@
       viewer.querySelector(".story-delete")?.addEventListener("click",async()=>{if(!confirm("Delete this Story?"))return;const response=await fetch("/api/social-feed/stories/"+story.id,{method:"DELETE",credentials:"include"});if(response.ok){viewer.hidden=true;await load();}});
     }
     await load();
-  };
+  }
+  window.mountGalaxyStories = mountGalaxyStories;
+  document.addEventListener("galaxy:feed-rendered", mountGalaxyStories);
+  document.getElementById("storiesBtn")?.addEventListener("click", async () => {
+    await window.showSocialFeed?.();
+    await mountGalaxyStories();
+  });
 })();

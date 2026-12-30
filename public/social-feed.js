@@ -45,5 +45,5 @@
     e.preventDefault();if(!window.galaxyCurrentUser){showAccountForm("login");return;}const f=e.currentTarget,b=f.querySelector("button");b.disabled=true;
     try{await apiRequest("/api/social-feed/"+card.dataset.id+"/comments",{method:"POST",body:JSON.stringify({body:f.elements.body.value.trim()})});f.reset();const p=posts.find(x=>x.id===card.dataset.id);if(p)p.comment_count++;await comments(card);const stat=card.querySelector(".social-stats");if(stat)stat.textContent=`${p.like_count} likes · ${p.comment_count} comments · ${p.repost_count} reposts`;}catch(e){alert(e.message);}finally{b.disabled=false;}
   }
-  window.showSocialFeed=async()=>{document.body.classList.remove("video-mode");if(!window.galaxyCurrentUser&&typeof restoreGalaxySession==="function"&&navigator.onLine)await restoreGalaxySession();window.galaxyCurrentUser=typeof currentUser!=="undefined"?currentUser:null;render();await load();};
+  window.showSocialFeed=async()=>{document.body.classList.remove("video-mode");if(!window.galaxyCurrentUser&&typeof restoreGalaxySession==="function"&&navigator.onLine)await restoreGalaxySession();window.galaxyCurrentUser=typeof currentUser!=="undefined"?currentUser:null;render();document.dispatchEvent(new Event("galaxy:feed-rendered"));await window.mountGalaxyStories?.();await load();};
 })();
