@@ -12,7 +12,7 @@
     if (document.body.classList.contains("video-mode")) return "exploreBtn";
     if (has(".wa-chat-shell")) return "chatBtn";
     if (document.body.classList.contains("discover-mode")) return "discoverBtn";
-    if (has(".community-panel, .creator-profile")) return "communityBtn";
+    if (has(".community-panel, .gc-shell, .gc-detail, .creator-profile")) return "discoverBtn";
     if (has("#accountForm")) return "accountBtn";
     if (has(".gp")) return "profileBtn";
     return "";
