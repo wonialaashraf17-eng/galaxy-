@@ -4,6 +4,10 @@ on:
   schedule:
     - cron: "17 2 * * *"
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/database-backup.yml"
 
 permissions:
   contents: read
@@ -113,8 +117,20 @@ jobs:
             --arg run_url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             --arg completed_at "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" \
             '{workflow_run_id:$workflow_run_id,run_number:$run_number,status:$status,artifact_name:$artifact_name,backup_file:$backup_file,run_url:$run_url,completed_at:$completed_at}')"
-          curl --fail --silent --show-error --retry 3 --retry-delay 2 \
+          response_file="$(mktemp)"
+          http_code="$(curl --silent --show-error --retry 3 --retry-delay 2 \
+            -o "$response_file" -w "%{http_code}" \
             -X POST "https://galaxy-i262.onrender.com/api/internal/backup-status" \
             -H "Authorization: Bearer $BACKUP_STATUS_WEBHOOK_SECRET" \
             -H "Content-Type: application/json" \
-            --data "$payload" || echo "::warning::Galaxy could not record this backup run. The backup artifact was not changed."
+            --data "$payload")" || {
+              echo "::warning::Galaxy status request failed; backup artifact remains available."
+              rm -f "$response_file"
+              exit 0
+            }
+          echo "Galaxy backup status HTTP: $http_code"
+          cat "$response_file"
+          rm -f "$response_file"
+          if [ "$http_code" -lt 200 ] || [ "$http_code" -ge 300 ]; then
+            echo "::warning::Galaxy did not accept the backup status report."
+          fi
