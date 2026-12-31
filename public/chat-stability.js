@@ -284,7 +284,7 @@
       : "";
     const pinnedMark = message.pinned_at ? '<span class="wa-message-pinned-mark" title="Pinned message">📌 Pinned</span>' : "";
     const forwardedMark = message.forwarded_from_name ? '<small class="wa-forwarded-label">↪ Forwarded from ' + escape(message.forwarded_from_name) + '</small>' : "";
-    const forwardControl = activeIsGroup && !message.is_deleted && !message._pending && !message._failed
+    const forwardControl = !message.is_deleted && !message._pending && !message._failed
       ? '<button type="button" class="wa-message-action" data-forward-message="' + escape(message.id) + '">Forward</button>' : "";
     const editedMark = message.edited_at && !message.is_deleted ? '<small class="wa-message-edited">Edited</small>' : "";
     const deleted = message.is_deleted === true;
