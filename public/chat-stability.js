@@ -1228,6 +1228,95 @@
     flushOutbox(conversationId);
   }
 
+  function bindGroupPolls() {
+    const toggle = document.getElementById("waPollsToggle");
+    const panel = document.getElementById("waPollsPanel");
+    if (!toggle || !panel) return;
+    toggle.addEventListener("click", () => {
+      groupPollsExpanded = !groupPollsExpanded;
+      panel.hidden = !groupPollsExpanded;
+      toggle.setAttribute("aria-expanded", String(groupPollsExpanded));
+      if (groupPollsExpanded) refreshGroupPolls();
+    });
+    document.getElementById("waPollCreateForm")?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const question = document.getElementById("waPollQuestion")?.value.trim() || "";
+      const options = [...form.querySelectorAll(".wa-poll-option-input")].map((input) => input.value.trim()).filter(Boolean);
+      const status = document.getElementById("waPollStatus");
+      const submit = form.querySelector('button[type="submit"]');
+      if (options.length < 2) { if (status) status.textContent = "Add at least two options."; return; }
+      submit.disabled = true;
+      if (status) status.textContent = "Creating poll…";
+      try {
+        await apiRequest(featureUrl(conversationId, "/polls"), { method: "POST", body: JSON.stringify({ question, options }) });
+        form.reset();
+        if (status) status.textContent = "Poll created.";
+        await refreshGroupPolls();
+      } catch (error) {
+        if (status) status.textContent = error.message || "Could not create poll.";
+      } finally { submit.disabled = false; }
+    });
+  }
+
+  function renderGroupPolls(polls) {
+    const list = document.getElementById("waPollList");
+    const count = document.getElementById("waPollsCount");
+    if (!list) return;
+    if (count) count.textContent = String(polls.length);
+    if (!polls.length) {
+      list.innerHTML = '<p class="wa-polls-empty">No polls yet. Create the first one.</p>';
+      return;
+    }
+    list.innerHTML = polls.map((poll) => {
+      const total = Number(poll.total_votes || 0);
+      const options = (poll.options || []).map((option) => {
+        const votes = Number(option.votes || 0);
+        const percent = total ? Math.round(votes * 100 / total) : 0;
+        const selected = String(poll.my_vote_option_id || "") === String(option.id);
+        return '<button type="button" class="wa-poll-option ' + (selected ? "selected" : "") +
+          '" data-poll-vote="' + escape(poll.id) + '" data-option-id="' + escape(option.id) + '" ' +
+          (poll.closed_at ? "disabled" : "") + '><span class="wa-poll-option-line"><strong>' +
+          escape(option.text) + '</strong><small>' + votes + " · " + percent + "%" +
+          (selected ? " · Your vote" : "") + '</small></span><span class="wa-poll-bar"><i style="width:' +
+          percent + '%"></i></span></button>';
+      }).join("");
+      return '<article class="wa-poll-card" data-poll-id="' + escape(poll.id) +
+        '"><strong class="wa-poll-question">' + escape(poll.question) +
+        '</strong><small class="wa-poll-meta">By ' + escape(poll.creator_name || "Group member") +
+        " · " + total + " vote" + (total === 1 ? "" : "s") +
+        '</small><div class="wa-poll-options">' + options +
+        '</div><small class="wa-poll-hint">' +
+        (poll.closed_at ? "Poll closed" : poll.my_vote_option_id ? "Tap another option to change your vote" : "Choose an option to vote") +
+        '</small></article>';
+    }).join("");
+    list.querySelectorAll("[data-poll-vote]").forEach((button) => button.addEventListener("click", async () => {
+      if (button.disabled) return;
+      button.disabled = true;
+      try {
+        await apiRequest(featureUrl(conversationId, "/polls/" + encodeURIComponent(button.dataset.pollVote) + "/vote"), {
+          method: "POST", body: JSON.stringify({ option_id: button.dataset.optionId })
+        });
+        await refreshGroupPolls();
+      } catch (error) { setStatus(error.message || "Could not record your vote.", "error"); }
+      finally { button.disabled = false; }
+    }));
+  }
+
+  async function refreshGroupPolls() {
+    if (!conversationId || !activeIsGroup) return;
+    const activeId = String(conversationId);
+    try {
+      const data = await apiRequest(featureUrl(activeId, "/polls"));
+      if (String(conversationId) !== activeId) return;
+      lastGroupPolls = Array.isArray(data.polls) ? data.polls : [];
+      renderGroupPolls(lastGroupPolls);
+    } catch (error) {
+      const list = document.getElementById("waPollList");
+      if (list && groupPollsExpanded) list.innerHTML = '<p class="wa-polls-empty">Polls could not be loaded. Try again.</p>';
+    }
+  }
+
   // Poll while the chat is on screen; pause in the background to save battery and data.
   function startRefresh() {
     if (refreshTimer) clearInterval(refreshTimer);
