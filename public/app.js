@@ -683,6 +683,7 @@ async function loadChats() {
             <strong>Galaxy Chats</strong>
           </div>
           <span>Messages</span>
+          <button type="button" class="wa-group-create-trigger wa-group-create-sidebar-trigger" id="waOpenGroupCreationFromList">＋ Create group</button>
         </header>
 
         <form class="wa-new-chat" id="newChatForm">
@@ -746,6 +747,20 @@ async function loadChats() {
   const search = document.getElementById("chatSearch");
   const status = document.getElementById("offlineStatus");
   const newChatForm = document.getElementById("newChatForm");
+
+  function showGroupCreation() {
+    const shell = document.getElementById("waChatShell");
+    const threadPanel = document.getElementById("waThreadPanel");
+    shell?.classList.remove("has-conversation");
+    if (threadPanel) {
+      threadPanel.innerHTML = '<div class="wa-welcome"><div class="wa-welcome-icon">👥</div><h2>Create a group chat</h2><p>Choose a group name and add at least two Galaxy members in the form on the left.</p></div>';
+    }
+    const form = document.getElementById("newGroupChatForm");
+    form?.scrollIntoView({ behavior: "smooth", block: "center" });
+    document.getElementById("groupChatTitle")?.focus({ preventScroll: true });
+  }
+
+  document.getElementById("waOpenGroupCreationFromList")?.addEventListener("click", showGroupCreation);
 
   if (!navigator.onLine) {
     status.textContent =
@@ -1369,12 +1384,7 @@ async function openConversation(conversation) {
     `;
   });
 
-  document.getElementById("waOpenGroupCreation").addEventListener("click", () => {
-    shell.classList.remove("has-conversation");
-    threadPanel.innerHTML = '<div class="wa-welcome"><div class="wa-welcome-icon">👥</div><h2>Create a group chat</h2><p>Choose a group name and add at least two Galaxy members from the panel.</p></div>';
-    document.getElementById("newGroupChatForm")?.scrollIntoView({ behavior: "smooth", block: "center" });
-    document.getElementById("groupChatTitle")?.focus({ preventScroll: true });
-  });
+  document.getElementById("waOpenGroupCreation").addEventListener("click", showGroupCreation);
 
   let serverMessages = [];
 
