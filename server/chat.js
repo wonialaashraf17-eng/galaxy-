@@ -796,6 +796,7 @@ router.post("/:id/transfer-ownership", async (req, res) => {
 // Load the latest 100 messages in a conversation.
 router.get("/:id/messages", async (req, res) => {
   try {
+    await groupSchemaReady;
     const member = await isMember(req.params.id, req.user.id);
 
     if (!member) {
