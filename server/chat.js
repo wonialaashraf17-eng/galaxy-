@@ -1060,6 +1060,23 @@ router.post("/:id/invites",async(req,res)=>{
   return res.status(201).json({invite:{...r.rows[0],url:`${base}/?group_invite=${encodeURIComponent(token)}`}});
  }catch(e){console.error("Create group invitation failed:",e.message);return res.status(500).json({error:"Could not create an invitation link."});}
 });
+router.get("/:id/invites",async(req,res)=>{
+ if(!UUID_RE.test(String(req.params.id||"")))return res.status(404).json({error:"Group not found."});
+ try{
+  if(!await requireGroupManager(req.params.id,req.user.id))return res.status(403).json({error:"Only group owners and admins can view invitations."});
+  const r=await pool.query("SELECT id,created_at,expires_at,use_count,max_uses,revoked_at FROM chat_group_invites WHERE conversation_id=$1 ORDER BY created_at DESC LIMIT 20",[req.params.id]);
+  return res.json({invites:r.rows});
+ }catch(e){console.error("List invitations failed:",e.message);return res.status(500).json({error:"Could not load invitation links."});}
+});
+router.delete("/:id/invites/:inviteId",async(req,res)=>{
+ if(!UUID_RE.test(String(req.params.id||""))||!UUID_RE.test(String(req.params.inviteId||"")))return res.status(404).json({error:"Invitation not found."});
+ try{
+  if(!await requireGroupManager(req.params.id,req.user.id))return res.status(403).json({error:"Only group owners and admins can revoke invitations."});
+  const r=await pool.query("UPDATE chat_group_invites SET revoked_at=NOW() WHERE id=$1 AND conversation_id=$2 AND revoked_at IS NULL RETURNING id",[req.params.inviteId,req.params.id]);
+  if(!r.rowCount)return res.status(404).json({error:"Active invitation not found."});
+  return res.json({ok:true,revoked:true});
+ }catch(e){console.error("Revoke invitation failed:",e.message);return res.status(500).json({error:"Could not revoke this invitation."});}
+});
 router.get("/:id/join-requests",async(req,res)=>{
  if(!UUID_RE.test(String(req.params.id||"")))return res.status(404).json({error:"Group not found."});
  try{
