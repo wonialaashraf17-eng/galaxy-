@@ -73,3 +73,6 @@ CREATE TABLE IF NOT EXISTS chat_group_announcements (
   archived_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS idx_chat_group_announcements_active ON chat_group_announcements(conversation_id, created_at DESC) WHERE archived_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS chat_message_replies (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), conversation_id UUID NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, message_id UUID NOT NULL REFERENCES messages(id) ON DELETE CASCADE, user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE, body VARCHAR(2000) NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+CREATE INDEX IF NOT EXISTS idx_chat_message_replies_thread ON chat_message_replies(message_id, created_at ASC);
