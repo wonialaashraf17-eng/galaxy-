@@ -888,7 +888,9 @@ async function loadChats() {
         conversation.last_message?.content ||
         "No messages yet";
 
-      const initial = conversation.is_group ? "👥" : escapeHtml(name.charAt(0).toUpperCase());
+      const initial = conversation.is_group
+        ? (conversation.avatar_url ? `<img src="${escapeHtml(conversation.avatar_url)}" alt="" loading="lazy">` : "👥")
+        : escapeHtml(name.charAt(0).toUpperCase());
 
       const time = conversation.last_message?.created_at
         ? new Date(
