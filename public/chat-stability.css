@@ -494,3 +494,21 @@
 .wa-thread:has(.wa-announcements-area):has(.wa-polls-area) { grid-template-rows: 66px auto auto auto minmax(0,1fr) 68px; }
 .wa-thread:has(.wa-announcements-area):has(.wa-polls-area):has(.wa-group-management) { grid-template-rows: 66px auto auto auto auto minmax(0,1fr) 68px; }
 @media(max-width:700px) { .wa-announcements-area { padding: 8px 10px; } .wa-announcements-list { max-height: 22vh; } }
+
+/* Group message reply threads */
+.wa-message-thread-reply { display: inline-flex; align-self: flex-start; min-height: 25px; margin: 3px 0 1px; padding: 3px 8px; border: 1px solid #49345d; border-radius: 7px; background: #171020; color: #cda8e8; font-size: 10px; font-weight: 650; }
+.wa-thread-replies-overlay { position: absolute; z-index: 8; inset: 66px 0 68px; display: flex; flex-direction: column; min-height: 0; background: #0c0912; border-top: 1px solid #49345d; }
+.wa-thread-replies-overlay[hidden] { display: none !important; }
+.wa-thread-replies-overlay > header { display: flex; align-items: center; gap: 10px; min-height: 45px; padding: 5px 12px; border-bottom: 1px solid #30233d; color: #f0dcff; font-size: 13px; }
+.wa-thread-replies-overlay > header button { width: 32px; height: 32px; border: 0; border-radius: 8px; background: #21152d; color: #f0dcff; font-size: 22px; }
+.wa-thread-parent { padding: 12px; border-bottom: 1px solid #30233d; background: #171020; }
+.wa-thread-parent strong, .wa-thread-reply strong { color: #dfc1f5; font-size: 11px; }
+.wa-thread-parent p, .wa-thread-reply p { margin: 4px 0; color: #f2eaf8; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
+.wa-thread-replies-list { display: flex; flex: 1; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto; padding: 12px; }
+.wa-thread-reply { align-self: flex-start; max-width: 90%; padding: 9px 11px; border: 1px solid #3a2a49; border-radius: 10px; background: #191222; }
+.wa-thread-reply time { color: #a998b8; font-size: 9px; }
+.wa-thread-replies-empty { margin: 0; padding: 10px; color: #a998b8; font-size: 11px; }
+.wa-thread-reply-form { display: flex; align-items: end; gap: 8px; padding: 9px 10px; border-top: 1px solid #30233d; background: #100c17; }
+.wa-thread-reply-form textarea { flex: 1; min-width: 0; resize: none; padding: 9px 10px; border: 1px solid #49345d; border-radius: 10px; background: #09070d; color: #fff; font: inherit; font-size: 12px; }
+.wa-thread-reply-form button { min-height: 38px; padding: 0 13px; border: 0; border-radius: 9px; background: #8748bd; color: #fff; font-size: 12px; font-weight: 750; }
+.wa-thread-reply-form button:disabled { opacity: .55; }
