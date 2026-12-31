@@ -815,6 +815,8 @@ router.get("/:id/messages", async (req, res) => {
          m.content,
          m.media_url,
          m.created_at,
+         m.pinned_at,
+         m.pinned_by,
          (m.sender_id = $2) AS is_own
        FROM messages m
        JOIN users u ON u.id = m.sender_id
