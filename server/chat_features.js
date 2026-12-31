@@ -174,6 +174,7 @@ router.put("/:id/messages/:messageId/pin", requireMember, async (req, res) => {
     if (!["owner", "admin"].includes(permission.role)) return res.status(403).json({ error: "Only group owners and admins can pin messages." });
     client = await pool.connect();
     await client.query("BEGIN");
+    await client.query("SELECT id FROM conversations WHERE id = $1 FOR UPDATE", [req.params.id]);
     const target = await client.query(
       "SELECT id FROM messages WHERE id = $1 AND conversation_id = $2 AND deleted_at IS NULL FOR UPDATE",
       [req.params.messageId, req.params.id]
