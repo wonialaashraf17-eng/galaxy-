@@ -219,7 +219,7 @@
     catch { cleanupCall(); showChatStatus("Allow microphone and camera access to join."); return; }
     groupCall = { id: call.callId, conversationId: call.conversationId, mode: call.mode, groupName: call.groupName || "Group call", host: false };
     overlayEl.classList.add("is-group");
-    socket.emit("group-call:join", { callId: call.callId }, (res) => {
+    socket.emit("group-call:join", { callId: call.callId }, async (res) => {
       if (!res?.ok) { setStatus(res?.error || "Could not join."); cleanupAfterDelay(1200); return; }
       setStatus("Connected · " + (res.peers.length + 1) + " participants");
       startDurationTimer();
