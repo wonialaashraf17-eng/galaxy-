@@ -22,6 +22,7 @@
   let pendingAttachments = []; // [{ file, previewUrl, kind }] waiting in the composer
   const uploadJobs = new Map(); // client_message_id -> { xhr, file, caption, conversationId, attempts }
   let lastPeerRead = null;
+  let lastReadReceipts = [];
   let lastReactions = [];
   let activeIsGroup = false;
   let activeGroupRole = "member";
@@ -370,7 +371,7 @@
 
   // Group messages: a member's back-to-back messages sit together under one name and photo,
   // and the actions live in a tidy row behind ⋯ instead of on every bubble.
-  function groupMessageMarkup(message, reactionRows, prev) {
+  function groupMessageMarkup(message, reactionRows, prev, readReceipts = lastReadReceipts) {
     const own = message.is_own === true || (currentUser && String(message.sender_id) === String(currentUser.id));
     const deleted = message.is_deleted === true;
     const settled = !message._pending && !message._failed;
@@ -379,6 +380,12 @@
     const media = deleted ? "" : mediaMarkup(message);
     const stateClass = message._pending ? " pending" : message._failed ? " failed" : "";
     const reactions = settled ? reactionRows.filter((item) => String(item.message_id) === String(message.id)) : [];
+    const readers = own && settled
+      ? readReceipts.filter((item) => item.read_at && new Date(item.read_at) >= new Date(message.created_at))
+      : [];
+    const seenMarkup = readers.length
+      ? `<button type="button" class="wa-gm-seen" data-read-details="${escape(message.id)}" aria-label="Seen by ${readers.length} group members">✓✓ Seen by ${readers.length}</button>`
+      : "";
     const name = message.sender_display_name || message.sender_username || "Member";
     const color = senderColor(message.sender_id);
     const canManage = ["owner", "admin"].includes(activeGroupRole);
@@ -422,7 +429,7 @@
         ${media}
         ${deleted ? '<p class="wa-deleted-message-text">This message was deleted</p>' : captionHtml}
         <footer><time datetime="${escape(message.created_at)}">${escape(time(message.created_at))}</time>${message.edited_at && !deleted ? '<small class="wa-message-edited">Edited</small>' : ""}${statusIcon}${actions.length ? `<button type="button" class="wa-gm-more" data-message-menu="${escape(message.id)}" aria-label="Message actions" aria-expanded="${isOpen ? "true" : "false"}">⋯</button>` : ""}</footer>
-        ${reactionHtml}${repliesChip}
+        ${reactionHtml}${repliesChip}${seenMarkup}
         ${actions.length ? `<div class="wa-gm-actions" role="group" aria-label="Message actions">${actions.join("")}</div>` : ""}
       </article>
     </div>`;
@@ -446,7 +453,7 @@
             const newDivider = unreadState?.ready && unreadState.firstNewId && String(message.id) === unreadState.firstNewId
               ? `<div class="wa-new-divider" id="waNewDivider" role="separator" aria-label="Unread messages"><span>${unreadState.count} new ${unreadState.count === 1 ? "message" : "messages"}</span></div>` : "";
             const divider = dayDivider + newDivider;
-            return divider + messageMarkup(message, peerRead, reactionRows, divider ? null : prev);
+            return divider + (activeIsGroup ? groupMessageMarkup(message, reactionRows, divider ? null : prev, lastReadReceipts) : messageMarkup(message, peerRead, reactionRows, divider ? null : prev));
           }).join("")
         : combined.map((message) => messageMarkup(message, peerRead, reactionRows)).join("");
 
@@ -678,6 +685,22 @@
         sendReaction(button.dataset.reactionPicker, choice.dataset.pick);
       }));
     }));
+    list.querySelectorAll("[data-read-details]").forEach((button) => button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const article = button.closest(".wa-message");
+      if (!article) return;
+      article.querySelector(".wa-read-details")?.remove();
+      const message = getCachedMessages(conversationId).find((item) => String(item.id) === String(button.dataset.readDetails));
+      const createdAt = message?.created_at ? new Date(message.created_at) : null;
+      const readers = lastReadReceipts.filter((item) => item.read_at && createdAt && new Date(item.read_at) >= createdAt);
+      const panel = document.createElement("div");
+      panel.className = "wa-reaction-details wa-read-details";
+      panel.innerHTML = '<strong>Seen by</strong>' +
+        (readers.length ? readers.map((item) => '<div class="wa-reaction-person"><span>' + escape(item.display_name || item.username || "Galaxy member") + '</span><small>@' + escape(item.username || "member") + '</small></div>').join("") : '<p>No members have read this message yet.</p>') +
+        '<button type="button" class="wa-reaction-details-close" aria-label="Close read details">×</button>';
+      article.append(panel);
+      panel.querySelector(".wa-reaction-details-close")?.addEventListener("click", () => panel.remove());
+    }));
     list.querySelectorAll("[data-reaction-details]").forEach((button) => button.addEventListener("click", async (event) => {
       event.stopPropagation();
       const article = button.closest(".wa-message");
@@ -818,6 +841,7 @@
 
       const messages = Array.isArray(data.messages) ? data.messages : [];
       lastPeerRead = readData.receipt || null;
+      lastReadReceipts = Array.isArray(readData.readers) ? readData.readers : (readData.receipt ? [readData.receipt] : []);
 
       // Clear any optimistic messages that the server has confirmed.
       const serverClientIds = new Set(messages.map((m) => m.client_message_id).filter(Boolean));
@@ -1563,6 +1587,7 @@
     lastGroupPolls = [];
     groupPollsExpanded = false;
     lastPeerRead = null;
+    lastReadReceipts = [];
     lastReactions = [];
     unreadState = activeIsGroup
       ? { id: String(conversation.id), ready: false, pendingJump: true, firstNewId: null, count: 0, newIds: new Set(), knownIds: new Set() }
