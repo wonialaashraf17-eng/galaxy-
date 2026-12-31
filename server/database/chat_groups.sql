@@ -80,3 +80,10 @@ CREATE INDEX IF NOT EXISTS idx_chat_message_replies_thread ON chat_message_repli
 
 -- Track when a group text message was last edited.
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ;
+
+
+-- Preserve the original sender when a message is forwarded to another chat.
+ALTER TABLE messages
+  ADD COLUMN IF NOT EXISTS forwarded_from_name VARCHAR(160),
+  ADD COLUMN IF NOT EXISTS forwarded_from_username VARCHAR(80),
+  ADD COLUMN IF NOT EXISTS forwarded_from_message_id UUID;

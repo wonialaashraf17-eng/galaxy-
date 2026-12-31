@@ -283,6 +283,9 @@
       ? `<button type="button" class="wa-pin-message" data-pin-message="${escape(message.id)}">${message.pinned_at ? "Unpin" : "Pin"}</button>`
       : "";
     const pinnedMark = message.pinned_at ? '<span class="wa-message-pinned-mark" title="Pinned message">📌 Pinned</span>' : "";
+    const forwardedMark = message.forwarded_from_name ? '<small class="wa-forwarded-label">↪ Forwarded from ' + escape(message.forwarded_from_name) + '</small>' : "";
+    const forwardControl = activeIsGroup && !message.is_deleted && !message._pending && !message._failed
+      ? '<button type="button" class="wa-message-action" data-forward-message="' + escape(message.id) + '">Forward</button>' : "";
     const editedMark = message.edited_at && !message.is_deleted ? '<small class="wa-message-edited">Edited</small>' : "";
     const deleted = message.is_deleted === true;
     const controls = activeIsGroup && !deleted && !message._pending && !message._failed
@@ -293,8 +296,9 @@
     return `<article class="wa-message ${own ? "own" : "received"} ${stateClass}${message._upload ? " uploading" : ""}${message.pinned_at ? " is-pinned" : ""}${deleted ? " wa-message-deleted" : ""}" data-message-id="${escape(message.id)}">
       ${!own ? `<strong class="wa-sender">${escape(message.sender_display_name || message.sender_username || "User")}</strong>` : ""}${deleted ? "" : media}
       ${pinnedMark}
+      ${forwardedMark}
       ${deleted ? '<p class="wa-deleted-message-text">This message was deleted</p>' : captionHtml}
-      <footer><time datetime="${escape(message.created_at)}">${escape(time(message.created_at))}</time>${editedMark}${statusIcon}${pinControl}${controls}</footer>
+      <footer><time datetime="${escape(message.created_at)}">${escape(time(message.created_at))}</time>${editedMark}${statusIcon}${pinControl}${controls}${forwardControl}</footer>
       ${activeIsGroup && !message._pending && !message._failed ? '<button type="button" class="wa-message-thread-reply" data-open-thread="' + escape(message.id) + '">↩ Reply' + (Number(message.reply_count || 0) ? ' · ' + Number(message.reply_count) + (Number(message.reply_count) === 1 ? " reply" : " replies") : "") + '</button>' : ""}
       ${deleted ? "" : reactionHtml}
     </article>`;
@@ -480,6 +484,7 @@
       } catch (error) { setStatus(error.message || "Could not delete message.", "error"); }
       finally { button.disabled = false; }
     }));
+    list.querySelectorAll("[data-forward-message]").forEach((button) => button.addEventListener("click", () => openForwardPicker(button.dataset.forwardMessage)));
     list.querySelectorAll("[data-retry]").forEach((button) => button.addEventListener("click", () => retryMessage(button.dataset.retry)));
     list.querySelectorAll("[data-cancel-upload]").forEach((button) => button.addEventListener("click", () => cancelUpload(button.dataset.cancelUpload)));
     list.querySelectorAll("[data-discard]").forEach((button) => button.addEventListener("click", () => {
@@ -487,6 +492,33 @@
       if (job) { job.cancelled = true; job.xhr?.abort(); uploadJobs.delete(button.dataset.discard); }
       removePending(conversationId, button.dataset.discard);
       renderMessageList(conversationId, getCachedMessages(conversationId));
+    }));
+  }
+
+  function openForwardPicker(messageId) {
+    const available = chats.filter((chat) => String(chat.id) !== String(conversationId));
+    if (!available.length) { setStatus("Start another chat before forwarding.", "warn"); return; }
+    document.getElementById("waForwardPicker")?.remove();
+    const overlay = document.createElement("div");
+    overlay.id = "waForwardPicker";
+    overlay.className = "wa-forward-picker";
+    overlay.innerHTML = '<section><header><strong>Forward message</strong><button type="button" data-forward-close aria-label="Close">✕</button></header><p>Select a conversation</p><div class="wa-forward-destinations">' +
+      available.map((chat) => '<button type="button" data-forward-destination="' + escape(chat.id) + '"><strong>' + escape(chat.title || chat.other_user?.display_name || chat.other_user?.username || "Conversation") + '</strong><small>' + (chat.is_group ? "Group chat" : "Private chat") + '</small></button>').join("") +
+      '</div></section>';
+    document.body.append(overlay);
+    overlay.querySelector("[data-forward-close]")?.addEventListener("click", () => overlay.remove());
+    overlay.querySelectorAll("[data-forward-destination]").forEach((choice) => choice.addEventListener("click", async () => {
+      choice.disabled = true;
+      try {
+        await apiRequest(featureUrl(conversationId, "/messages/" + encodeURIComponent(messageId) + "/forward"), {
+          method: "POST", body: JSON.stringify({ destination_id: choice.dataset.forwardDestination })
+        });
+        overlay.remove();
+        setStatus("Message forwarded.", "success");
+      } catch (error) {
+        setStatus(error.message || "Could not forward message.", "error");
+        choice.disabled = false;
+      }
     }));
   }
 
