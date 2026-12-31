@@ -330,6 +330,48 @@ router.delete('/:id/messages/:messageId', requireMember, async (req, res) => {
   } finally { client.release(); }
 });
 
+// Forward a message to another conversation the sender belongs to.
+router.post('/:id/messages/:messageId/forward', requireMember, async (req, res) => {
+  const destinationId = String(req.body?.destination_id || '');
+  if (!validId(req.params.messageId) || !validId(destinationId)) return res.status(400).json({ error: 'Choose a valid message and destination chat.' });
+  try {
+    const source = await pool.query(
+      \`SELECT m.id, m.content, m.message_type, m.media_url, m.deleted_at,
+              u.username AS original_username, u.display_name AS original_display_name
+       FROM messages m JOIN users u ON u.id = m.sender_id
+       WHERE m.id = $1 AND m.conversation_id = $2\`,
+      [req.params.messageId, req.params.id]
+    );
+    const message = source.rows[0];
+    if (!message || message.deleted_at) return res.status(404).json({ error: 'Message not found or deleted.' });
+    if (String(destinationId) === String(req.params.id)) return res.status(400).json({ error: 'Choose a different conversation.' });
+    const destination = await pool.query(
+      'SELECT 1 FROM conversation_members WHERE conversation_id = $1 AND user_id = $2',
+      [destinationId, req.user.id]
+    );
+    if (!destination.rowCount) return res.status(404).json({ error: 'Destination chat not found.' });
+    const inserted = await pool.query(
+      \`INSERT INTO messages
+         (conversation_id, sender_id, message_type, content, media_url, client_message_id,
+          forwarded_from_name, forwarded_from_username, forwarded_from_message_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       RETURNING id, conversation_id, message_type, content, media_url, created_at\`,
+      [destinationId, req.user.id, message.message_type, message.content, message.media_url,
+       crypto.randomUUID(), message.original_display_name || message.original_username || 'Galaxy member',
+       message.original_username, message.id]
+    );
+    await pool.query(
+      \`UPDATE conversation_user_settings SET archived_at = NULL, trashed_at = NULL, updated_at = NOW()
+       WHERE conversation_id = $1 AND user_id <> $2\`,
+      [destinationId, req.user.id]
+    ).catch(() => {});
+    return res.status(201).json({ ok: true, message: inserted.rows[0] });
+  } catch (error) {
+    console.error('Forward chat message failed:', error.message);
+    return res.status(500).json({ error: 'Could not forward this message.' });
+  }
+});
+
 // Group message threads: replies stay attached to their parent message.
 router.get('/:id/messages/:messageId/thread', requireMember, async (req, res) => {
   if (!validId(req.params.messageId)) return res.status(400).json({ error: 'Invalid message.' });
