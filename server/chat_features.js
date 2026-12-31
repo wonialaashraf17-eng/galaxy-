@@ -334,7 +334,7 @@ router.delete('/:id/messages/:messageId', requireMember, async (req, res) => {
 router.get('/:id/messages/:messageId/thread', requireMember, async (req, res) => {
   if (!validId(req.params.messageId)) return res.status(400).json({ error: 'Invalid message.' });
   try {
-    const parent = await pool.query(`SELECT m.id, m.content, m.message_type, m.created_at, u.display_name AS sender_name, u.username AS sender_username FROM messages m JOIN conversations c ON c.id = m.conversation_id AND c.is_group = TRUE JOIN users u ON u.id = m.sender_id WHERE m.id = $1 AND m.conversation_id = $2 AND m.deleted_at IS NULL`, [req.params.messageId, req.params.id]);
+    const parent = await pool.query(`SELECT m.id, CASE WHEN m.deleted_at IS NOT NULL THEN 'This message was deleted' ELSE m.content END AS content, m.message_type, m.created_at, (m.deleted_at IS NOT NULL) AS is_deleted, u.display_name AS sender_name, u.username AS sender_username FROM messages m JOIN conversations c ON c.id = m.conversation_id AND c.is_group = TRUE JOIN users u ON u.id = m.sender_id WHERE m.id = $1 AND m.conversation_id = $2`, [req.params.messageId, req.params.id]);
     if (!parent.rowCount) return res.status(404).json({ error: 'Group message not found.' });
     const replies = await pool.query(`SELECT r.id, r.body, r.created_at, r.user_id, u.display_name AS sender_name, u.username AS sender_username FROM chat_message_replies r JOIN users u ON u.id = r.user_id WHERE r.message_id = $1 AND r.conversation_id = $2 ORDER BY r.created_at ASC LIMIT 200`, [req.params.messageId, req.params.id]);
     return res.json({ parent: parent.rows[0], replies: replies.rows });
