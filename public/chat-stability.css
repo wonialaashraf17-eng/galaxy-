@@ -471,3 +471,26 @@
 
 .wa-thread:has(.wa-polls-area) { grid-template-rows: 66px auto auto minmax(0,1fr) 68px; }
 .wa-thread:has(.wa-polls-area):has(.wa-group-management) { grid-template-rows: 66px auto auto auto minmax(0,1fr) 68px; }
+
+
+/* Group announcements */
+.wa-announcements-area { display: grid; gap: 7px; min-width: 0; padding: 9px 12px; border-bottom: 1px solid #4a3062; background: #171020; }
+.wa-announcements-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #f2d9ff; font-size: 12px; font-weight: 800; }
+.wa-announcements-heading span { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #4b2867; color: #f8eaff; font-size: 10px; }
+.wa-announcements-list { display: grid; gap: 7px; max-height: 25vh; overflow-y: auto; }
+.wa-announcements-empty { margin: 0; color: #a998b8; font-size: 11px; }
+.wa-announcement-card { display: grid; gap: 5px; padding: 10px 11px; border: 1px solid #754b91; border-left: 3px solid #c084fc; border-radius: 10px; background: #21132f; }
+.wa-announcement-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #f4ddff; font-size: 12px; }
+.wa-announcement-card-top strong { overflow-wrap: anywhere; }
+.wa-announcement-card-top button { flex: 0 0 auto; min-height: 27px; padding: 3px 8px; border: 1px solid #624276; border-radius: 7px; background: #2b1a3a; color: #d9b8ef; font-size: 10px; }
+.wa-announcement-card p { margin: 0; color: #eee3f7; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.wa-announcement-card small { color: #aa98ba; font-size: 10px; }
+.wa-announcement-create { display: grid; gap: 6px; }
+.wa-announcement-create[hidden] { display: none !important; }
+.wa-announcement-create input, .wa-announcement-create textarea { width: 100%; min-width: 0; box-sizing: border-box; padding: 9px 10px; border: 1px solid #48315f; border-radius: 8px; background: #0b0812; color: #fff; font: inherit; font-size: 12px; }
+.wa-announcement-create textarea { resize: vertical; }
+.wa-announcement-create button { min-height: 35px; border: 0; border-radius: 8px; background: #8748bd; color: #fff; font-size: 12px; font-weight: 750; }
+.wa-announcement-create p { min-height: 12px; margin: 0; color: #c9a3e8; font-size: 10px; }
+.wa-thread:has(.wa-announcements-area):has(.wa-polls-area) { grid-template-rows: 66px auto auto auto minmax(0,1fr) 68px; }
+.wa-thread:has(.wa-announcements-area):has(.wa-polls-area):has(.wa-group-management) { grid-template-rows: 66px auto auto auto auto minmax(0,1fr) 68px; }
+@media(max-width:700px) { .wa-announcements-area { padding: 8px 10px; } .wa-announcements-list { max-height: 22vh; } }
