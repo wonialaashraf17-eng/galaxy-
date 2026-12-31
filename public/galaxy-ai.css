@@ -1325,8 +1325,15 @@ body.wa-ai-open {
     transform: translateX(0);
   }
 
-  .gai-overlay.is-mobile-drawer-open .gai-scrim {
+  .gai-overlay.is-mobile-drawer-open .gai-scrim,
+  .gai-overlay.is-drawer-dragging .gai-scrim {
     display: block;
+  }
+
+  /* While a finger is dragging Recent chats in or out, keep the page still. */
+  .gai-overlay.is-drawer-dragging {
+    user-select: none;
+    -webkit-user-select: none;
   }
 
   .gai-overlay.is-sidebar-collapsed .gai-sidebar {

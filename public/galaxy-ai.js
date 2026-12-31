@@ -938,6 +938,120 @@
     });
 
     scrim.addEventListener("click", () => overlay.classList.remove("is-mobile-drawer-open"));
+
+    // Swipe right anywhere to view Recent chats, swipe left to put them away (like ChatGPT).
+    // On phones the panel follows the finger; on wider touch screens a swipe toggles it.
+    const sidebarEl = overlay.querySelector("#gaiSidebar");
+    const swipe = { tracking: false, dragging: false, startOpen: false, x0: 0, y0: 0, width: 290, mobile: true, lastX: 0, lastT: 0, speed: 0 };
+
+    const isRecentChatsOpen = () => (isMobile()
+      ? overlay.classList.contains("is-mobile-drawer-open")
+      : !overlay.classList.contains("is-sidebar-collapsed"));
+
+    function setRecentChatsOpen(open) {
+      if (isMobile()) {
+        overlay.classList.toggle("is-mobile-drawer-open", open);
+        if (open) { closeRowMenu(); promptInput.blur(); }
+      } else if (open !== isRecentChatsOpen()) {
+        (open ? sidebarOpenBtn : sidebarCollapseBtn).click();
+      }
+    }
+
+    function canStartSwipe(target, clientX) {
+      if (!(target instanceof Element)) return false;
+      // A swipe from the left edge always counts.
+      if (clientX <= 24) return true;
+      // Leave typing, text selection and sideways-scrolling code or tables alone.
+      if (target.closest("input, textarea, select, [contenteditable='true'], .gai-row-menu")) return false;
+      const selection = window.getSelection ? window.getSelection() : null;
+      if (selection && !selection.isCollapsed) return false;
+      for (let node = target; node && node !== overlay; node = node.parentElement) {
+        if (node.scrollWidth > node.clientWidth + 1) {
+          const overflowX = getComputedStyle(node).overflowX;
+          if (overflowX === "auto" || overflowX === "scroll") return false;
+        }
+      }
+      return true;
+    }
+
+    function resetSwipeStyles() {
+      overlay.classList.remove("is-drawer-dragging");
+      sidebarEl.style.transition = "";
+      sidebarEl.style.transform = "";
+      scrim.style.opacity = "";
+    }
+
+    overlay.addEventListener("touchstart", (event) => {
+      // Keep Galaxy's main navigation drawer from also reacting underneath the assistant.
+      event.stopPropagation();
+      swipe.tracking = false;
+      swipe.dragging = false;
+      if (overlay.hidden || event.touches.length !== 1) return;
+      const touch = event.touches[0];
+      if (!canStartSwipe(event.target, touch.clientX)) return;
+      swipe.tracking = true;
+      swipe.mobile = isMobile();
+      swipe.startOpen = isRecentChatsOpen();
+      swipe.width = sidebarEl.getBoundingClientRect().width || 290;
+      swipe.x0 = swipe.lastX = touch.clientX;
+      swipe.y0 = touch.clientY;
+      swipe.lastT = event.timeStamp;
+      swipe.speed = 0;
+    }, { passive: true });
+
+    overlay.addEventListener("touchmove", (event) => {
+      if (!swipe.tracking) return;
+      if (event.touches.length !== 1) { swipe.tracking = false; swipe.dragging = false; resetSwipeStyles(); return; }
+      const touch = event.touches[0];
+      const dx = touch.clientX - swipe.x0;
+      const dy = touch.clientY - swipe.y0;
+
+      if (!swipe.dragging) {
+        // Mostly up-and-down movement is ordinary scrolling.
+        if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { swipe.tracking = false; return; }
+        if (Math.abs(dx) < 12) return;
+        // Only right opens and only left closes.
+        if (swipe.startOpen ? dx > 0 : dx < 0) { swipe.tracking = false; return; }
+        swipe.dragging = true;
+        if (swipe.mobile) {
+          overlay.classList.add("is-drawer-dragging");
+          sidebarEl.style.transition = "none";
+        }
+      }
+
+      if (event.cancelable) event.preventDefault();
+      const elapsed = event.timeStamp - swipe.lastT;
+      if (elapsed > 0) swipe.speed = (touch.clientX - swipe.lastX) / elapsed;
+      swipe.lastX = touch.clientX;
+      swipe.lastT = event.timeStamp;
+
+      if (swipe.mobile) {
+        const base = swipe.startOpen ? 0 : -swipe.width;
+        const x = Math.max(-swipe.width, Math.min(0, base + dx));
+        sidebarEl.style.transform = `translateX(${x}px)`;
+        scrim.style.opacity = String((x + swipe.width) / swipe.width);
+      }
+    }, { passive: false });
+
+    function finishSwipe(event, cancelled) {
+      if (!swipe.tracking) return;
+      swipe.tracking = false;
+      if (!swipe.dragging) return;
+      swipe.dragging = false;
+      const touch = event.changedTouches && event.changedTouches[0];
+      const dx = touch ? touch.clientX - swipe.x0 : 0;
+      let open = swipe.startOpen;
+      if (!cancelled) {
+        const flick = Math.abs(swipe.speed) > 0.4;
+        if (!swipe.startOpen && (dx > swipe.width * 0.35 || (flick && swipe.speed > 0 && dx > 24))) open = true;
+        if (swipe.startOpen && (dx < -swipe.width * 0.35 || (flick && swipe.speed < 0 && dx < -24))) open = false;
+      }
+      resetSwipeStyles();
+      setRecentChatsOpen(open);
+    }
+
+    overlay.addEventListener("touchend", (event) => finishSwipe(event, false), { passive: true });
+    overlay.addEventListener("touchcancel", (event) => finishSwipe(event, true), { passive: true });
     window.addEventListener("resize", () => {
       if (!overlay.hidden) {
         if (!isMobile()) overlay.classList.remove("is-mobile-drawer-open");
