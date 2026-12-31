@@ -378,6 +378,17 @@ function attachSocketServer(io) {
         return;
       }
 
+      for (const [callId, call] of activeGroupCalls.entries()) {
+        if (!call.participants.has(user.id)) continue;
+        call.participants.delete(user.id);
+        for (const participant of call.participants.values()) io.to("user:" + participant.id).emit("group-call:peer-left", { callId, userId: user.id });
+        if (!call.participants.size) activeGroupCalls.delete(callId);
+        else if (call.hostId === user.id) {
+          call.hostId = call.participants.keys().next().value;
+          io.to("user:" + call.hostId).emit("group-call:host-transferred", { callId });
+        }
+      }
+
       for (const [callId, call] of activeCalls.entries()) {
         if (call.callerId === user.id || call.calleeId === user.id) {
           clearCall(callId);
