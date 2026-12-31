@@ -258,15 +258,6 @@ router.get('/:id/messages/search', requireMember, async (req, res) => {
   }
 });
 
-// Group message threads: replies stay attached to their parent message.') + '%', req.user.id]
-    );
-    return res.json({ messages: result.rows });
-  } catch (error) {
-    console.error('Search group messages failed:', error.message);
-    return res.status(500).json({ error: 'Could not search this group.' });
-  }
-});
-
 // Group message threads: replies stay attached to their parent message.
 router.get('/:id/messages/:messageId/thread', requireMember, async (req, res) => {
   if (!validId(req.params.messageId)) return res.status(400).json({ error: 'Invalid message.' });
