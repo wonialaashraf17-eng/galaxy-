@@ -412,3 +412,11 @@
 .wa-group-selected-chip button { width: 25px; min-width: 25px; height: 25px; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.1); color: white; font-size: 18px; }
 .wa-group-picker-empty { margin: 0; padding: 9px; color: #a99bb9; font-size: 12px; }
 .wa-group-create-status { min-height: 15px; margin: 0; color: #f0b9ff; font-size: 12px; }
+
+
+/* Group creation: choose people already present in the user's chat list. */
+.wa-group-chat-option { width: 100%; text-align: left; display: flex; align-items: center; gap: 10px; }
+.wa-group-chat-option.selected { border-color: var(--accent, #8b5cf6); background: rgba(139,92,246,.12); }
+.wa-group-chat-option .wa-avatar { flex: 0 0 38px; }
+.wa-group-chat-option .wa-group-user-option-copy { min-width: 0; flex: 1; }
+.wa-group-chat-option .wa-group-user-add-mark { margin-left: auto; }
