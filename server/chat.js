@@ -164,6 +164,8 @@ async function listConversations(userId, state = "inbox") {
        c.id,
        c.title,
        c.is_group,
+       c.description,
+       c.avatar_url,
        c.created_at,
        s.archived_at,
        s.trashed_at,
@@ -189,7 +191,7 @@ async function listConversations(userId, state = "inbox") {
          WHERE gm.conversation_id = c.id
        ) AS member_count,
        CASE WHEN c.is_group = TRUE THEN (
-         SELECT json_agg(json_build_object('id', gu.id, 'username', gu.username, 'display_name', gu.display_name) ORDER BY gm.joined_at)
+         SELECT json_agg(json_build_object('id', gu.id, 'username', gu.username, 'display_name', gu.display_name, 'role', gm.role) ORDER BY gm.joined_at)
          FROM conversation_members gm
          JOIN users gu ON gu.id = gm.user_id
          WHERE gm.conversation_id = c.id
@@ -468,9 +470,10 @@ router.post("/groups", async (req, res) => {
     const conversation = created.rows[0];
     const memberIds = [req.user.id, ...usersResult.rows.map((user) => user.id)];
     await client.query(
-      `INSERT INTO conversation_members (conversation_id, user_id)
-       SELECT $1, member_id FROM unnest($2::uuid[]) AS member_id`,
-      [conversation.id, memberIds]
+      `INSERT INTO conversation_members (conversation_id, user_id, role)
+       SELECT $1, member_id, CASE WHEN member_id=$3 THEN 'owner' ELSE 'member' END
+       FROM unnest($2::uuid[]) AS member_id`,
+      [conversation.id, memberIds, req.user.id]
     );
     await client.query("COMMIT");
     return res.status(201).json({
