@@ -77,7 +77,7 @@ const csrfOriginProtection = require("./csrf-origin");
 // Protect cookie-authenticated state changes against cross-site request forgery.
 // Provider webhooks are mounted above this middleware and remain exempt.
 app.use([
-  "/api/auth", "/api/admin", "/api/v1/admin", "/api/notifications", "/api/ai-images",
+  "/api/auth", "/api/admin", "/api/v1/admin", "/api/notifications",
   "/api/chats", "/api/presence", "/api/chat-features", "/api/ai",
   "/api/profiles", "/api/social-feed", "/api/videos", "/api/business",
   "/api/safety", "/api/search", "/api/calls"
@@ -98,7 +98,6 @@ app.use("/api/chats", require("./chat"));
 app.use("/api/presence", require("./presence").router);
 app.use("/api/chat-features", require("./chat_features"));
 app.use("/api/ai", reliability.rateLimit({ scope: "galaxy-ai", windowSeconds: 60, max: 10 }), require("./routes/ai-assistant"));
-app.use("/api/ai-images", reliability.rateLimit({ scope: "galaxy-ai-images", windowSeconds: 60, max: 3 }), require("./routes/ai-images"));
 app.use("/api/profiles", require("./profiles"));
 app.use("/api/communities", require("./routes/communities"));
 app.use("/api/social-feed", require("./social_feed"));
