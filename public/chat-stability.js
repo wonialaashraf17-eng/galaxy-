@@ -26,6 +26,7 @@
   let activeIsGroup = false;
   let activeGroupRole = "member";
   let lastPinnedMessage = null;
+  let currentThreadMessageId = null;
   let lastGroupPolls = [];
   let groupPollsExpanded = false;
   let uploadInFlight = false;
@@ -288,6 +289,7 @@
       ${pinnedMark}
       ${captionHtml}
       <footer><time datetime="${escape(message.created_at)}">${escape(time(message.created_at))}</time>${statusIcon}${pinControl}</footer>
+      ${activeIsGroup && !message._pending && !message._failed ? '<button type="button" class="wa-message-thread-reply" data-open-thread="' + escape(message.id) + '">↩ Reply' + (Number(message.reply_count || 0) ? ' · ' + Number(message.reply_count) + (Number(message.reply_count) === 1 ? " reply" : " replies") : "") + '</button>' : ""}
       ${reactionHtml}
     </article>`;
   }
@@ -318,7 +320,66 @@
     }
   }
 
+  function bindMessageThreads() {
+    document.getElementById("waThreadRepliesClose")?.addEventListener("click", closeMessageThread);
+    document.getElementById("waThreadReplyForm")?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!currentThreadMessageId) return;
+      const input = document.getElementById("waThreadReplyInput");
+      const button = event.currentTarget.querySelector('button[type="submit"]');
+      const body = input?.value.trim() || "";
+      if (!body) return;
+      button.disabled = true;
+      try {
+        await apiRequest(featureUrl(conversationId, "/messages/" + encodeURIComponent(currentThreadMessageId) + "/thread"), { method: "POST", body: JSON.stringify({ body }) });
+        input.value = "";
+        await refreshMessageThread();
+        refreshMessages(false);
+      } catch (error) { setStatus(error.message || "Could not send thread reply.", "error"); }
+      finally { button.disabled = false; input?.focus(); }
+    });
+  }
+
+  async function openMessageThread(messageId) {
+    if (!activeIsGroup || !messageId) return;
+    currentThreadMessageId = String(messageId);
+    const overlay = document.getElementById("waThreadRepliesOverlay");
+    if (!overlay) return;
+    overlay.hidden = false;
+    const list = document.getElementById("waThreadRepliesList");
+    if (list) list.innerHTML = '<p class="wa-thread-replies-empty">Loading replies…</p>';
+    await refreshMessageThread();
+    document.getElementById("waThreadReplyInput")?.focus();
+  }
+
+  function closeMessageThread() {
+    currentThreadMessageId = null;
+    const overlay = document.getElementById("waThreadRepliesOverlay");
+    if (overlay) overlay.hidden = true;
+  }
+
+  async function refreshMessageThread() {
+    if (!currentThreadMessageId || !activeIsGroup) return;
+    const messageId = currentThreadMessageId;
+    try {
+      const data = await apiRequest(featureUrl(conversationId, "/messages/" + encodeURIComponent(messageId) + "/thread"));
+      if (currentThreadMessageId !== messageId) return;
+      const parent = document.getElementById("waThreadParent");
+      const list = document.getElementById("waThreadRepliesList");
+      if (parent) parent.innerHTML = '<strong>' + escape(data.parent.sender_name || data.parent.sender_username || "Group member") + '</strong><p>' + escape(data.parent.content || ("Shared " + data.parent.message_type)) + '</p>';
+      if (list) {
+        const replies = Array.isArray(data.replies) ? data.replies : [];
+        list.innerHTML = replies.length ? replies.map((reply) => '<article class="wa-thread-reply"><strong>' + escape(reply.sender_name || reply.sender_username || "Group member") + '</strong><p>' + escape(reply.body) + '</p><time>' + escape(time(reply.created_at)) + '</time></article>').join("") : '<p class="wa-thread-replies-empty">No replies yet. Start the discussion.</p>';
+        list.scrollTop = list.scrollHeight;
+      }
+    } catch (error) {
+      const list = document.getElementById("waThreadRepliesList");
+      if (list) list.innerHTML = '<p class="wa-thread-replies-empty">Could not load this thread.</p>';
+    }
+  }
+
   function bindReactions(list) {
+    list.querySelectorAll("[data-open-thread]").forEach((button) => button.addEventListener("click", () => openMessageThread(button.dataset.openThread)));
     list.querySelectorAll("[data-reaction-picker]").forEach((button) => button.addEventListener("click", (event) => {
       event.stopPropagation();
       document.querySelector(".wa-reaction-picker")?.remove();
@@ -360,6 +421,7 @@
   async function refreshPinnedMessage() {
     if (!conversationId || !activeIsGroup) {
       lastPinnedMessage = null;
+    currentThreadMessageId = null;
       const banner = document.getElementById("waPinnedMessageBanner");
       if (banner) banner.hidden = true;
       return;
@@ -1170,6 +1232,7 @@
       </button>
       ${activeIsGroup ? '<section class="wa-announcements-area" id="waAnnouncementsArea"><div class="wa-announcements-heading"><strong>📢 Group announcements</strong><span id="waAnnouncementsCount">0</span></div><div class="wa-announcements-list" id="waAnnouncementsList"><p class="wa-announcements-empty">Loading announcements…</p></div><form class="wa-announcement-create" id="waAnnouncementCreateForm" hidden><input id="waAnnouncementTitle" maxlength="120" placeholder="Announcement title" aria-label="Announcement title" required><textarea id="waAnnouncementBody" maxlength="2000" rows="3" placeholder="Write an important notice…" aria-label="Announcement" required></textarea><button type="submit">Publish announcement</button><p id="waAnnouncementStatus" role="status"></p></form></section><section class="wa-polls-area"><button type="button" class="wa-polls-toggle" id="waPollsToggle" aria-expanded="false">📊 Group polls <span id="waPollsCount">0</span></button><div class="wa-polls-panel" id="waPollsPanel" hidden><form class="wa-poll-create" id="waPollCreateForm"><strong>Create a poll</strong><input id="waPollQuestion" maxlength="300" placeholder="Ask a question…" required aria-label="Poll question"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 1" required aria-label="Poll option 1"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 2" required aria-label="Poll option 2"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 3 (optional)" aria-label="Poll option 3"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 4 (optional)" aria-label="Poll option 4"><button type="submit">Create poll</button><p class="wa-poll-status" id="waPollStatus" role="status"></p></form><div class="wa-poll-list" id="waPollList"><p class="wa-polls-empty">Loading polls…</p></div></div></section>' : ''}
       <div class="wa-message-list" id="waMessageList" aria-live="polite"></div>
+      ${activeIsGroup ? '<section class="wa-thread-replies-overlay" id="waThreadRepliesOverlay" hidden><header><button type="button" id="waThreadRepliesClose" aria-label="Close thread">‹</button><strong>Message thread</strong></header><div class="wa-thread-parent" id="waThreadParent"></div><div class="wa-thread-replies-list" id="waThreadRepliesList"></div><form id="waThreadReplyForm" class="wa-thread-reply-form"><textarea id="waThreadReplyInput" rows="2" maxlength="2000" placeholder="Reply in thread…" aria-label="Reply in thread" required></textarea><button type="submit">Send</button></form></section>' : ''}
       <div class="wa-composer-dock">
         <div id="waUploadProgress" class="wa-upload-progress" hidden>
           <div class="wa-upload-progress-track"><div id="waUploadProgressFill" class="wa-upload-progress-fill"></div></div>
@@ -1201,6 +1264,7 @@
     bindComposer();
     bindGroupPolls();
     bindGroupAnnouncements();
+    bindMessageThreads();
     document.getElementById("waPinnedMessageBanner")?.addEventListener("click", () => {
       if (!lastPinnedMessage?.id) return;
       const target = document.querySelector(`#waMessageList [data-message-id="${CSS.escape(String(lastPinnedMessage.id))}"]`);
@@ -1387,7 +1451,7 @@
       if (document.visibilityState !== "visible") return;
       refreshMessages(false);
       refreshPinnedMessage();
-      if (activeIsGroup) { refreshGroupAnnouncements(); if (groupPollsExpanded) refreshGroupPolls(); }
+      if (activeIsGroup) { refreshGroupAnnouncements(); if (groupPollsExpanded) refreshGroupPolls(); if (currentThreadMessageId) refreshMessageThread(); }
       refreshIndicators();
     }, 3000);
   }
