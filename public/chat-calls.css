@@ -230,3 +230,14 @@
 @media (prefers-reduced-motion: reduce) {
   .gc-incoming, .gc-avatar-ring { animation: none; }
 }
+
+/* Group call participant media tiles */
+.gc-overlay.is-group .gc-avatar-stage { display: block; padding: 88px 12px 112px; overflow-y: auto; }
+.gc-overlay.is-group .gc-avatar-ring { display: none; }
+.gc-group-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; }
+.gc-group-tile { position: relative; min-height: 150px; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 16px; background: #17132b; border: 1px solid rgba(255,255,255,.16); }
+.gc-group-tile video { width: 100%; height: 100%; object-fit: cover; }
+.gc-group-tile video[hidden] { display: none; }
+.gc-group-tile audio { display: none; }
+.gc-group-tile span { position: absolute; left: 8px; bottom: 8px; padding: 4px 8px; border-radius: 8px; background: rgba(0,0,0,.62); color: white; font-size: 12px; }
+@media (max-width: 420px) { .gc-group-grid { grid-template-columns: 1fr 1fr; gap: 6px; } .gc-group-tile { min-height: 112px; } }
