@@ -24,7 +24,7 @@
     dialog.id = "galaxyAIImageStudio";
     dialog.className = "galaxy-ai-image-dialog";
     dialog.innerHTML = `
-      <form method="dialog" class="galaxy-ai-image-head"><div><small>CREATE WITH GALAXY AI</small><h2>AI Image Studio</h2></div><button class="galaxy-ai-image-close" aria-label="Close">×</button></form>
+      <form method="dialog" class="galaxy-ai-image-head"><div><small>CREATE WITH GALAXY STUDIO</small><h2>AI Image Studio</h2></div><button class="galaxy-ai-image-close" aria-label="Close">×</button></form>
       <div class="galaxy-ai-image-body">
         <label class="galaxy-ai-image-label" for="galaxyAIImagePurpose">Create for</label>
         <select id="galaxyAIImagePurpose"><option value="story">Story image · 9:16</option><option value="profile">Profile picture · 1:1</option></select>
@@ -33,7 +33,7 @@
         <button type="button" id="galaxyAIImageGenerate" class="galaxy-ai-image-generate">✦ Generate image</button>
         <p id="galaxyAIImageStatus" role="status" aria-live="polite"></p>
         <div id="galaxyAIImagePreview" class="galaxy-ai-image-preview" hidden><img alt="Your generated image preview"><div class="galaxy-ai-image-actions"><button type="button" id="galaxyAIImageRegenerate">Regenerate</button><button type="button" id="galaxyAIImageUse" class="galaxy-ai-image-use">Use this image</button></div></div>
-        <small class="galaxy-ai-image-footnote">Generated images use your Galaxy Gemini quota. Limit: 20 images per day per account.</small>
+        <small class="galaxy-ai-image-footnote">Image creation runs separately from Galaxy AI chat, using fal.ai. Limit: 20 successful images per day per account.</small>
       </div>`;
     document.body.appendChild(dialog);
     dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
@@ -86,7 +86,7 @@
     document.getElementById("galaxyAIImageRegenerate").disabled = true;
     document.getElementById("galaxyAIImageUse").disabled = true;
     preview.hidden = true;
-    setStatus("Galaxy AI is creating your image. This can take a little while…");
+    setStatus("Galaxy Image Studio is creating your image. This can take a little while…");
     try {
       const response = await fetch("/api/ai-images/generate", {
         method: "POST", credentials: "include",
@@ -100,7 +100,7 @@
       preview.querySelector("img").src = imageUrl;
       preview.hidden = false;
       document.getElementById("galaxyAIImageUse").disabled = false;
-      setStatus("Image ready. " + data.remainingToday + " generations left today.");
+      setStatus("Image ready. " + data.remainingToday + " successful generations left today.");
     } catch (error) {
       setStatus(error.message, true);
     } finally {
@@ -138,7 +138,7 @@
         setStatus("Profile picture updated successfully.");
       } else {
         body.append("media", file);
-        body.append("caption", "Created with Galaxy AI");
+        body.append("caption", "Created with Galaxy AI Image Studio");
         const response = await fetch("/api/social-feed/stories", { method: "POST", credentials: "include", body });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Could not publish your Story.");
