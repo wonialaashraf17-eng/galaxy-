@@ -61,3 +61,15 @@ CREATE TABLE IF NOT EXISTS chat_poll_votes (
 CREATE INDEX IF NOT EXISTS idx_chat_polls_conversation_created ON chat_polls(conversation_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_chat_poll_votes_option ON chat_poll_votes(option_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_one_group_pin ON messages(conversation_id) WHERE pinned_at IS NOT NULL;
+
+-- Group announcements published by owners and admins.
+CREATE TABLE IF NOT EXISTS chat_group_announcements (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  conversation_id UUID NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  created_by UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title VARCHAR(120) NOT NULL,
+  body VARCHAR(2000) NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  archived_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_chat_group_announcements_active ON chat_group_announcements(conversation_id, created_at DESC) WHERE archived_at IS NULL;
