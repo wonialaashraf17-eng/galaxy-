@@ -525,7 +525,7 @@
   }
 
   function toggleMute() {
-    if (!activeCall || !localStream) return;
+    if ((!activeCall && !groupCall) || !localStream) return;
     activeCall.muted = !activeCall.muted;
     localStream.getAudioTracks().forEach((track) => { track.enabled = !activeCall.muted; });
     const btn = overlayEl?.querySelector("#gcMuteBtn");
@@ -537,7 +537,7 @@
   }
 
   function toggleCamera() {
-    if (!activeCall || !localStream || activeCall.mode !== "video") return;
+    if ((!activeCall && !groupCall) || !localStream || (activeCall || groupCall).mode !== "video") return;
     activeCall.camOff = !activeCall.camOff;
     localStream.getVideoTracks().forEach((track) => { track.enabled = !activeCall.camOff; });
     const btn = overlayEl?.querySelector("#gcCamBtn");
