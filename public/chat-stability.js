@@ -1197,12 +1197,18 @@
     document.getElementById("waPinnedMessageBanner")?.addEventListener("click", () => {
       if (!lastPinnedMessage?.id) return;
       const target = document.querySelector(`#waMessageList [data-message-id="${CSS.escape(String(lastPinnedMessage.id))}"]`);
-      if (target) {
-        target.scrollIntoView({ behavior: "smooth", block: "center" });
-        target.classList.add("wa-message-pin-highlight");
-        setTimeout(() => target.classList.remove("wa-message-pin-highlight"), 1800);
-      } else {
-        setStatus("Pinned message is older than the messages currently loaded.", "info");
+      if (!target && lastPinnedMessage) {
+        const list = document.getElementById("waMessageList");
+        if (list) {
+          list.insertAdjacentHTML("afterbegin", messageMarkup(lastPinnedMessage, lastPeerRead, lastReactions));
+          bindReactions(list);
+        }
+      }
+      const pinnedTarget = document.querySelector(`#waMessageList [data-message-id="${CSS.escape(String(lastPinnedMessage.id))}"]`);
+      if (pinnedTarget) {
+        pinnedTarget.scrollIntoView({ behavior: "smooth", block: "center" });
+        pinnedTarget.classList.add("wa-message-pin-highlight");
+        setTimeout(() => pinnedTarget.classList.remove("wa-message-pin-highlight"), 1800);
       }
     });
 
