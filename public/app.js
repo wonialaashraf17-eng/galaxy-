@@ -697,14 +697,17 @@ async function loadChats() {
           <button type="submit">New chat</button>
         </form>
 
-        <details class="wa-group-create">
-          <summary>＋ Create a group chat</summary>
+        <section class="wa-group-create" aria-labelledby="waCreateGroupHeading">
+          <div class="wa-group-create-heading">
+            <strong id="waCreateGroupHeading">Create a group chat</strong>
+            <span>Chat with multiple people</span>
+          </div>
           <form id="newGroupChatForm" class="wa-new-chat wa-group-form">
-            <input id="groupChatTitle" name="title" placeholder="Group name" maxlength="80" required>
-            <textarea id="groupChatUsernames" name="usernames" rows="2" placeholder="Add usernames separated by commas (at least 2)" required></textarea>
-            <button type="submit">Create group</button>
+            <input id="groupChatTitle" name="title" placeholder="Group name" maxlength="80" aria-label="Group name" required>
+            <textarea id="groupChatUsernames" name="usernames" rows="2" placeholder="Enter at least 2 usernames, separated by commas" aria-label="Group member usernames" required></textarea>
+            <button type="submit">＋ Create group</button>
           </form>
-        </details>
+        </section>
 
         <p id="formMessage" class="status-message"></p>
         <p id="offlineStatus" class="status-message"></p>
