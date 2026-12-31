@@ -356,7 +356,10 @@ function attachSocketServer(io) {
       call.participants.delete(user.id);
       for (const p of call.participants.values()) io.to("user:" + p.id).emit("group-call:peer-left", { callId, userId: user.id });
       if (!call.participants.size) activeGroupCalls.delete(callId);
-      else if (call.hostId === user.id) call.hostId = call.participants.keys().next().value;
+      else if (call.hostId === user.id) {
+        call.hostId = call.participants.keys().next().value;
+        io.to("user:" + call.hostId).emit("group-call:host-transferred", { callId });
+      }
     });
     socket.on("group-call:end", (payload) => {
       if (!user) return;
