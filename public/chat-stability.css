@@ -288,6 +288,7 @@
 }
 .wa-group-details-form button { justify-self: start; }
 .wa-group-add form { display: flex; gap: 8px; }
+.wa-group-add form[hidden] { display: none; }
 .wa-group-add form input { flex: 1; }
 .wa-group-member-heading { display: flex; justify-content: space-between; align-items: center; }
 .wa-group-members { display: grid; gap: 7px; }
