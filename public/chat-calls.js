@@ -334,7 +334,7 @@
       });
       socket.on("call:incoming", (payload) => {
         if (!payload?.callId) return;
-        if (activeCall || incomingCall) {
+        if (activeCall || incomingCall || groupCall) {
           socket.emit("call:reject", { callId: payload.callId, reason: "busy" });
           return;
         }
@@ -616,7 +616,7 @@
     if (btn) {
       btn.setAttribute("aria-pressed", String(callState.muted));
       btn.setAttribute("aria-label", callState.muted ? "Unmute microphone" : "Mute microphone");
-      btn.innerHTML = activeCall.muted ? ICONS.micOff : ICONS.mic;
+      btn.innerHTML = callState.muted ? ICONS.micOff : ICONS.mic;
     }
   }
 
@@ -629,7 +629,7 @@
     if (btn) {
       btn.setAttribute("aria-pressed", String(callState.camOff));
       btn.setAttribute("aria-label", callState.camOff ? "Turn camera on" : "Turn camera off");
-      btn.innerHTML = activeCall.camOff ? ICONS.videoOff : ICONS.video;
+      btn.innerHTML = callState.camOff ? ICONS.videoOff : ICONS.video;
     }
   }
 
