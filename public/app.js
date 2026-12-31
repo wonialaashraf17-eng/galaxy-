@@ -1090,11 +1090,9 @@ async function syncGalaxyOutbox() {
 async function openConversation(conversation) {
   const person = conversation.other_user;
 
-  const name =
-    person?.display_name ||
-    person?.username ||
-    conversation.title ||
-    "Conversation";
+  const name = conversation.is_group
+    ? (conversation.title || "Group conversation")
+    : (person?.display_name || person?.username || conversation.title || "Conversation");
 
   const shell = document.getElementById("waChatShell");
   const threadPanel = document.getElementById("waThreadPanel");
@@ -1107,7 +1105,8 @@ async function openConversation(conversation) {
   shell.classList.add("has-conversation");
 
   const safeName = escapeHtml(name);
-  const initial = escapeHtml(name.charAt(0).toUpperCase());
+  const initial = conversation.is_group ? "👥" : escapeHtml(name.charAt(0).toUpperCase());
+  const groupAvatar = conversation.avatar_url ? `<img src="${escapeHtml(conversation.avatar_url)}" alt="" loading="lazy">` : initial;
 
   threadPanel.innerHTML = `
     <section class="wa-thread">
@@ -1119,13 +1118,32 @@ async function openConversation(conversation) {
           aria-label="Back to conversations"
         >‹</button>
 
-        <span class="wa-avatar">${initial}</span>
+        <span class="wa-avatar">${groupAvatar}</span>
 
         <div class="wa-thread-name">
-          <strong>${safeName}</strong>
-          <small>${conversation.is_group ? `Group · ${conversation.member_count || conversation.group_members?.length || "Several"} members` : "Galaxy conversation"}</small>
+          <strong id="waThreadTitle">${safeName}</strong>
+          <small id="waThreadSubtitle">${conversation.is_group ? `Group · ${conversation.member_count || conversation.group_members?.length || "Several"} members` : "Galaxy conversation"}</small>
         </div>
+        ${conversation.is_group ? '<button type="button" class="wa-group-manage-trigger" id="waManageGroup">Group info</button>' : ""}
       </header>
+
+      ${conversation.is_group ? `
+      <section class="wa-group-management" id="waGroupManagement" hidden>
+        <form id="waGroupDetailsForm" class="wa-group-details-form">
+          <label>Group name<input id="waGroupTitle" maxlength="80" required></label>
+          <label>Description<textarea id="waGroupDescription" maxlength="500" rows="2" placeholder="What is this group about?"></textarea></label>
+          <label>Group picture URL<input id="waGroupAvatarUrl" type="url" placeholder="https://…" inputmode="url"></label>
+          <button type="submit" id="waSaveGroupDetails">Save group details</button>
+        </form>
+        <div class="wa-group-add">
+          <strong>Add a member</strong>
+          <form id="waAddGroupMemberForm"><input id="waAddGroupUsername" maxlength="30" placeholder="Galaxy username" required><button type="submit">Add</button></form>
+        </div>
+        <div class="wa-group-member-heading"><strong>Members</strong><span id="waGroupMemberCount"></span></div>
+        <div id="waGroupMembers" class="wa-group-members" aria-live="polite"></div>
+        <p id="waGroupManagementStatus" role="status"></p>
+      </section>
+      ` : ""}
 
       <div class="wa-message-list" id="waMessageList">
         <p class="wa-empty-thread">Loading messages…</p>
@@ -1209,6 +1227,127 @@ async function openConversation(conversation) {
       aiTranscript.scrollTop = aiTranscript.scrollHeight;
     }
   });
+
+  if (conversation.is_group) {
+    const manageButton = document.getElementById("waManageGroup");
+    const management = document.getElementById("waGroupManagement");
+    const groupStatus = document.getElementById("waGroupManagementStatus");
+    const groupMembers = document.getElementById("waGroupMembers");
+    let groupInfo = null;
+
+    async function loadGroupInfo() {
+      const result = await apiRequest(`/api/chats/${encodeURIComponent(conversation.id)}/group-info`);
+      groupInfo = result.group;
+      const ownerOrAdmin = ["owner", "admin"].includes(groupInfo.my_role);
+      const isOwner = groupInfo.my_role === "owner";
+      document.getElementById("waGroupTitle").value = groupInfo.title || "";
+      document.getElementById("waGroupDescription").value = groupInfo.description || "";
+      document.getElementById("waGroupAvatarUrl").value = groupInfo.avatar_url || "";
+      document.getElementById("waGroupTitle").disabled = !ownerOrAdmin;
+      document.getElementById("waGroupDescription").disabled = !ownerOrAdmin;
+      document.getElementById("waGroupAvatarUrl").disabled = !ownerOrAdmin;
+      document.getElementById("waSaveGroupDetails").hidden = !ownerOrAdmin;
+      document.getElementById("waAddGroupMemberForm").hidden = !ownerOrAdmin;
+      document.getElementById("waGroupMemberCount").textContent = `${groupInfo.member_count} members`;
+      document.getElementById("waThreadTitle").textContent = groupInfo.title;
+      document.getElementById("waThreadSubtitle").textContent = `Group · ${groupInfo.member_count} members · ${groupInfo.my_role}`;
+      const avatar = threadPanel.querySelector(".wa-thread-header .wa-avatar");
+      avatar.innerHTML = groupInfo.avatar_url ? `<img src="${escapeHtml(groupInfo.avatar_url)}" alt="" loading="lazy">` : "👥";
+      groupMembers.innerHTML = groupInfo.members.map((member) => {
+        const isMe = String(member.id) === String(currentUser?.id);
+        const canRemove = !isMe && (isOwner || (groupInfo.my_role === "admin" && member.role === "member"));
+        const canChangeRole = isOwner && member.role !== "owner";
+        const canTransfer = isOwner && !isMe;
+        return `
+          <article class="wa-group-member">
+            <span class="wa-avatar">${escapeHtml((member.display_name || member.username || "G").charAt(0).toUpperCase())}</span>
+            <div><strong>${escapeHtml(member.display_name || member.username)}</strong><small>@${escapeHtml(member.username)} · ${escapeHtml(member.role)}</small></div>
+            <div class="wa-group-member-actions">
+              ${canChangeRole ? `<button type="button" data-group-role="${escapeHtml(member.id)}" data-next-role="${member.role === "admin" ? "member" : "admin"}">${member.role === "admin" ? "Remove admin" : "Make admin"}</button>` : ""}
+              ${canTransfer ? `<button type="button" data-group-transfer="${escapeHtml(member.id)}">Make owner</button>` : ""}
+              ${canRemove ? `<button type="button" data-group-remove="${escapeHtml(member.id)}">Remove</button>` : ""}
+              ${isMe && !isOwner ? `<button type="button" data-group-remove="${escapeHtml(member.id)}">Leave group</button>` : ""}
+            </div>
+          </article>`;
+      }).join("");
+    }
+
+    manageButton.addEventListener("click", async () => {
+      management.hidden = !management.hidden;
+      if (!management.hidden) {
+        groupStatus.textContent = "Loading group details…";
+        try { await loadGroupInfo(); groupStatus.textContent = ""; }
+        catch (error) { groupStatus.textContent = error.message || "Could not load group details."; }
+      }
+    });
+
+    document.getElementById("waGroupDetailsForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const button = document.getElementById("waSaveGroupDetails");
+      button.disabled = true;
+      groupStatus.textContent = "Saving…";
+      try {
+        const result = await apiRequest(`/api/chats/${encodeURIComponent(conversation.id)}/group-info`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            title: document.getElementById("waGroupTitle").value.trim(),
+            description: document.getElementById("waGroupDescription").value.trim(),
+            avatar_url: document.getElementById("waGroupAvatarUrl").value.trim()
+          })
+        });
+        conversation.title = result.group.title;
+        conversation.description = result.group.description;
+        conversation.avatar_url = result.group.avatar_url;
+        await loadGroupInfo();
+        groupStatus.textContent = "Group details saved.";
+      } catch (error) { groupStatus.textContent = error.message || "Could not save group details."; }
+      finally { button.disabled = false; }
+    });
+
+    document.getElementById("waAddGroupMemberForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const button = event.currentTarget.querySelector("button");
+      button.disabled = true;
+      groupStatus.textContent = "Adding member…";
+      try {
+        await apiRequest(`/api/chats/${encodeURIComponent(conversation.id)}/group-members`, {
+          method: "POST",
+          body: JSON.stringify({ username: document.getElementById("waAddGroupUsername").value.trim() })
+        });
+        document.getElementById("waAddGroupUsername").value = "";
+        await loadGroupInfo();
+        groupStatus.textContent = "Member added.";
+      } catch (error) { groupStatus.textContent = error.message || "Could not add member."; }
+      finally { button.disabled = false; }
+    });
+
+    groupMembers.addEventListener("click", async (event) => {
+      const roleButton = event.target.closest("[data-group-role]");
+      const removeButton = event.target.closest("[data-group-remove]");
+      const transferButton = event.target.closest("[data-group-transfer]");
+      try {
+        if (roleButton) {
+          await apiRequest(`/api/chats/${encodeURIComponent(conversation.id)}/group-members/${encodeURIComponent(roleButton.dataset.groupRole)}/role`, {
+            method: "PATCH", body: JSON.stringify({ role: roleButton.dataset.nextRole })
+          });
+          groupStatus.textContent = "Member role updated.";
+        } else if (removeButton) {
+          const isSelf = removeButton.dataset.groupRemove === String(currentUser?.id);
+          if (!confirm(isSelf ? "Leave this group?" : "Remove this member from the group?")) return;
+          await apiRequest(`/api/chats/${encodeURIComponent(conversation.id)}/group-members/${encodeURIComponent(removeButton.dataset.groupRemove)}`, { method: "DELETE" });
+          if (isSelf) { shell.classList.remove("has-conversation"); threadPanel.innerHTML = ""; return; }
+          groupStatus.textContent = "Member removed.";
+        } else if (transferButton) {
+          if (!confirm("Transfer group ownership to this member? You will become an administrator.")) return;
+          await apiRequest(`/api/chats/${encodeURIComponent(conversation.id)}/transfer-ownership`, {
+            method: "POST", body: JSON.stringify({ user_id: transferButton.dataset.groupTransfer })
+          });
+          groupStatus.textContent = "Group ownership transferred.";
+        } else return;
+        await loadGroupInfo();
+      } catch (error) { groupStatus.textContent = error.message || "Group action failed."; }
+    });
+  }
 
   const sendButton = composer.querySelector(".wa-send");
 
