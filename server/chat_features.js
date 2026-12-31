@@ -246,6 +246,90 @@ router.get('/:id/messages/search', requireMember, async (req, res) => {
   }
 });
 
+// Edit or soft-delete group messages with server-enforced role and ownership checks.
+router.patch('/:id/messages/:messageId', requireMember, async (req, res) => {
+  if (!validId(req.params.messageId)) return res.status(400).json({ error: 'Invalid message.' });
+  const content = String(req.body?.content || '').trim();
+  if (!content || content.length > 4000) return res.status(400).json({ error: 'Message must be between 1 and 4,000 characters.' });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const target = await client.query(
+      `SELECT m.id, m.sender_id, m.created_at, m.message_type, m.deleted_at, c.is_group, cm.role
+       FROM messages m JOIN conversations c ON c.id = m.conversation_id
+       JOIN conversation_members cm ON cm.conversation_id = c.id AND cm.user_id = $3
+       WHERE m.id = $1 AND m.conversation_id = $2 FOR UPDATE OF m`,
+      [req.params.messageId, req.params.id, req.user.id]
+    );
+    const message = target.rows[0];
+    if (!message || !message.is_group || message.deleted_at) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Group message not found.' });
+    }
+    if (message.sender_id !== req.user.id) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'You can only edit your own messages.' });
+    }
+    if (message.message_type !== 'text') {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Only text messages can be edited.' });
+    }
+    if (Date.now() - new Date(message.created_at).getTime() > 15 * 60 * 1000) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'Messages can only be edited within 15 minutes.' });
+    }
+    const updated = await client.query(
+      'UPDATE messages SET content = $3, edited_at = NOW() WHERE id = $1 AND conversation_id = $2 RETURNING id, content, edited_at',
+      [req.params.messageId, req.params.id, content]
+    );
+    await client.query('COMMIT');
+    return res.json({ ok: true, message: updated.rows[0] });
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('Edit group message failed:', error.message);
+    return res.status(500).json({ error: 'Could not edit this message.' });
+  } finally { client.release(); }
+});
+
+router.delete('/:id/messages/:messageId', requireMember, async (req, res) => {
+  if (!validId(req.params.messageId)) return res.status(400).json({ error: 'Invalid message.' });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const target = await client.query(
+      `SELECT m.id, m.sender_id, m.deleted_at, c.is_group, cm.role
+       FROM messages m JOIN conversations c ON c.id = m.conversation_id
+       JOIN conversation_members cm ON cm.conversation_id = c.id AND cm.user_id = $3
+       WHERE m.id = $1 AND m.conversation_id = $2 FOR UPDATE OF m`,
+      [req.params.messageId, req.params.id, req.user.id]
+    );
+    const message = target.rows[0];
+    if (!message || !message.is_group) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Group message not found.' });
+    }
+    const privileged = ['owner', 'admin'].includes(message.role);
+    if (message.sender_id !== req.user.id && !privileged) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'Only the sender or a group admin can delete this message.' });
+    }
+    if (message.deleted_at) {
+      await client.query('COMMIT');
+      return res.json({ ok: true, deleted: true });
+    }
+    await client.query(
+      "UPDATE messages SET deleted_at = NOW(), content = NULL, media_url = NULL, message_type = 'text', pinned_at = NULL, pinned_by = NULL WHERE id = $1 AND conversation_id = $2",
+      [req.params.messageId, req.params.id]
+    );
+    await client.query('COMMIT');
+    return res.json({ ok: true, deleted: true });
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('Delete group message failed:', error.message);
+    return res.status(500).json({ error: 'Could not delete this message.' });
+  } finally { client.release(); }
+});
+
 // Group message threads: replies stay attached to their parent message.
 router.get('/:id/messages/:messageId/thread', requireMember, async (req, res) => {
   if (!validId(req.params.messageId)) return res.status(400).json({ error: 'Invalid message.' });
