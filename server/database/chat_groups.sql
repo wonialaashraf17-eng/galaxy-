@@ -30,6 +30,6 @@ ALTER TABLE messages
   ADD COLUMN IF NOT EXISTS pinned_at TIMESTAMPTZ,
   ADD COLUMN IF NOT EXISTS pinned_by UUID REFERENCES users(id) ON DELETE SET NULL;
 
-CREATE INDEX IF NOT EXISTS idx_messages_group_pin
+CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_group_pin
   ON messages(conversation_id, pinned_at DESC)
   WHERE pinned_at IS NOT NULL;
