@@ -812,18 +812,21 @@ router.get("/:id/messages", async (req, res) => {
          m.client_message_id,
          u.username AS sender_username,
          u.display_name AS sender_display_name,
-         m.message_type,
-         m.content,
-         m.media_url,
+         CASE WHEN m.deleted_at IS NOT NULL AND c.is_group THEN 'text' ELSE m.message_type END AS message_type,
+         CASE WHEN m.deleted_at IS NOT NULL AND c.is_group THEN 'This message was deleted' ELSE m.content END AS content,
+         CASE WHEN m.deleted_at IS NOT NULL AND c.is_group THEN NULL ELSE m.media_url END AS media_url,
          m.created_at,
+         m.edited_at,
+         m.deleted_at IS NOT NULL AS is_deleted,
          m.pinned_at,
          m.pinned_by,
          (SELECT COUNT(*)::int FROM chat_message_replies r WHERE r.message_id = m.id) AS reply_count,
          (m.sender_id = $2) AS is_own
        FROM messages m
        JOIN users u ON u.id = m.sender_id
+       JOIN conversations c ON c.id = m.conversation_id
        WHERE m.conversation_id = $1
-         AND m.deleted_at IS NULL
+         AND (m.deleted_at IS NULL OR c.is_group = TRUE)
        ORDER BY m.created_at DESC
        LIMIT 100`,
       [req.params.id, req.user.id]
