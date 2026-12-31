@@ -26,6 +26,8 @@
   let activeIsGroup = false;
   let activeGroupRole = "member";
   let lastPinnedMessage = null;
+  let lastGroupPolls = [];
+  let groupPollsExpanded = false;
   let uploadInFlight = false;
 
   const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -1164,6 +1166,7 @@
         <span><strong>Pinned message</strong><small id="waPinnedMessagePreview"></small></span>
         <span class="wa-pinned-open" aria-hidden="true">›</span>
       </button>
+      ${activeIsGroup ? '<section class="wa-polls-area"><button type="button" class="wa-polls-toggle" id="waPollsToggle" aria-expanded="false">📊 Group polls <span id="waPollsCount">0</span></button><div class="wa-polls-panel" id="waPollsPanel" hidden><form class="wa-poll-create" id="waPollCreateForm"><strong>Create a poll</strong><input id="waPollQuestion" maxlength="300" placeholder="Ask a question…" required aria-label="Poll question"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 1" required aria-label="Poll option 1"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 2" required aria-label="Poll option 2"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 3 (optional)" aria-label="Poll option 3"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 4 (optional)" aria-label="Poll option 4"><button type="submit">Create poll</button><p class="wa-poll-status" id="waPollStatus" role="status"></p></form><div class="wa-poll-list" id="waPollList"><p class="wa-polls-empty">Loading polls…</p></div></div></section>' : ''}
       <div class="wa-message-list" id="waMessageList" aria-live="polite"></div>
       <div class="wa-composer-dock">
         <div id="waUploadProgress" class="wa-upload-progress" hidden>
@@ -1194,6 +1197,7 @@
     renderChatList();
     syncDrawer();
     bindComposer();
+    bindGroupPolls();
     document.getElementById("waPinnedMessageBanner")?.addEventListener("click", () => {
       if (!lastPinnedMessage?.id) return;
       const target = document.querySelector(`#waMessageList [data-message-id="${CSS.escape(String(lastPinnedMessage.id))}"]`);
@@ -1218,6 +1222,7 @@
 
     refreshMessages(true);
     refreshPinnedMessage();
+    if (activeIsGroup) refreshGroupPolls();
     refreshIndicators();
     startRefresh();
     flushOutbox(conversationId);
@@ -1230,6 +1235,7 @@
       if (document.visibilityState !== "visible") return;
       refreshMessages(false);
       refreshPinnedMessage();
+      if (activeIsGroup && groupPollsExpanded) refreshGroupPolls();
       refreshIndicators();
     }, 3000);
   }
