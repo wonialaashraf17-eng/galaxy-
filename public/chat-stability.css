@@ -204,3 +204,13 @@
 .galaxy-ai-panel button:disabled { opacity:.55; }
 .galaxy-ai-status { min-height:14px; margin:0; }
 @media(max-width:700px){.galaxy-ai-panel{max-height:42vh;margin:0 8px 8px;padding:10px}.galaxy-ai-transcript{max-height:130px}.chat-feature-tools .chat-ai-trigger span{display:inline}}
+
+
+/* Group chat creation */
+.wa-group-create { margin: 8px 0 12px; border: 1px solid var(--line, rgba(255,255,255,.12)); border-radius: 12px; background: rgba(255,255,255,.025); }
+.wa-group-create > summary { padding: 10px 12px; cursor: pointer; color: var(--text, #fff); font-size: 13px; font-weight: 650; list-style-position: inside; }
+.wa-group-form { display: grid; gap: 8px; padding: 0 10px 10px; }
+.wa-group-form textarea { width: 100%; min-height: 62px; resize: vertical; padding: 10px 12px; border: 1px solid var(--line, rgba(255,255,255,.14)); border-radius: 10px; background: rgba(0,0,0,.18); color: var(--text, #fff); font: inherit; }
+.wa-group-form input { width: 100%; min-width: 0; }
+.wa-group-form button { justify-self: start; }
+.wa-thread-header[data-is-group="true"] .wa-call-actions { display: none !important; }
