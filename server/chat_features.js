@@ -6,6 +6,7 @@ const path = require("path");
 const multer = require("multer");
 const { v2: cloudinary } = require("cloudinary");
 const pool = require("./database/db");
+const groupSchemaReady = require("./chat").groupSchemaReady;
 const { sendPushNotification } = require("./push");
 const presence = require("./presence");
 
@@ -104,6 +105,7 @@ function validId(id) { return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][
 
 async function requireUser(req, res, next) {
   try {
+    await groupSchemaReady;
     const token = getCookie(req);
     if (!token) return res.status(401).json({ error: "Please log in first." });
     const result = await pool.query(
