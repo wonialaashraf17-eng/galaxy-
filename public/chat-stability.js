@@ -362,11 +362,10 @@
     if (overlay) overlay.hidden = true;
     let target = list.querySelector('[data-message-id="' + CSS.escape(String(message.id)) + '"]');
     if (!target) {
-      const existing = Array.from(list.querySelectorAll("[data-message-id]"));
       const html = messageMarkup(message, lastPeerRead, lastReactions);
       list.insertAdjacentHTML("beforeend", html);
       target = list.querySelector('[data-message-id="' + CSS.escape(String(message.id)) + '"]');
-      if (target) bindReactions(target.parentElement);
+      if (target) bindReactions(target);
     }
     if (target) {
       target.scrollIntoView({ behavior: "smooth", block: "center" });
