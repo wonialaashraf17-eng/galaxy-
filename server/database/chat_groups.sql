@@ -33,3 +33,31 @@ ALTER TABLE messages
 CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_group_pin
   ON messages(conversation_id, pinned_at DESC)
   WHERE pinned_at IS NOT NULL;
+
+-- Group polls: one selectable option per member per poll.
+CREATE TABLE IF NOT EXISTS chat_polls (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  conversation_id UUID NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  created_by UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  question VARCHAR(300) NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  closed_at TIMESTAMPTZ
+);
+CREATE TABLE IF NOT EXISTS chat_poll_options (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  poll_id UUID NOT NULL REFERENCES chat_polls(id) ON DELETE CASCADE,
+  option_text VARCHAR(160) NOT NULL,
+  position SMALLINT NOT NULL DEFAULT 0,
+  UNIQUE (poll_id, position)
+);
+CREATE TABLE IF NOT EXISTS chat_poll_votes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  poll_id UUID NOT NULL REFERENCES chat_polls(id) ON DELETE CASCADE,
+  option_id UUID NOT NULL REFERENCES chat_poll_options(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (poll_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_chat_polls_conversation_created ON chat_polls(conversation_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_chat_poll_votes_option ON chat_poll_votes(option_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_one_group_pin ON messages(conversation_id) WHERE pinned_at IS NOT NULL;
