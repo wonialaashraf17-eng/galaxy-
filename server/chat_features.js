@@ -518,9 +518,18 @@ router.post("/:id/read", requireMember, async (req, res) => {
 });
 router.get("/:id/read", requireMember, async (req, res) => {
   try {
-    const result = await pool.query(`SELECT u.username, r.read_at FROM chat_reads r JOIN users u ON u.id = r.user_id WHERE r.conversation_id = $1 AND r.user_id <> $2 LIMIT 1`, [req.params.id, req.user.id]);
-    res.json({ receipt: result.rows[0] || null });
-  } catch (error) { console.error("Load read receipt failed:", error.message); res.status(500).json({ error: "Could not load read receipt." }); }
+    const result = await pool.query(
+      `SELECT u.id AS user_id, u.username, u.display_name, r.read_at
+       FROM conversation_members cm
+       JOIN users u ON u.id = cm.user_id
+       JOIN chat_reads r ON r.conversation_id = cm.conversation_id AND r.user_id = cm.user_id
+       WHERE cm.conversation_id = $1 AND cm.user_id <> $2
+       ORDER BY r.read_at DESC`,
+      [req.params.id, req.user.id]
+    );
+    const readers = result.rows;
+    res.json({ readers, receipt: readers[0] || null });
+  } catch (error) { console.error("Load read receipts failed:", error.message); res.status(500).json({ error: "Could not load read receipts." }); }
 });
 
 router.get("/:id/reactions", requireMember, async (req, res) => {
