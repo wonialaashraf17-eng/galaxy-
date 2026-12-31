@@ -87,3 +87,11 @@ ALTER TABLE messages
   ADD COLUMN IF NOT EXISTS forwarded_from_name VARCHAR(160),
   ADD COLUMN IF NOT EXISTS forwarded_from_username VARCHAR(80),
   ADD COLUMN IF NOT EXISTS forwarded_from_message_id UUID;
+
+-- Read positions power unread counts and the "new messages" divider in group chats.
+CREATE TABLE IF NOT EXISTS chat_reads (
+  conversation_id UUID NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  read_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (conversation_id, user_id)
+);

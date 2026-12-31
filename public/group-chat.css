@@ -16,7 +16,7 @@
 .wa-group-avatar.is-stack img { width: 100%; height: 100%; object-fit: cover; }
 .wa-chat-row.is-group .wa-group-avatar.is-stack i { border-color: #0b0a22; }
 .wa-group-row-badge {
-  display: inline-grid; place-items: center; min-width: 18px; height: 16px; margin-left: 6px; padding: 0 5px;
+  display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 16px; margin-left: 6px; padding: 0 5px;
   border-radius: 8px; background: rgba(124, 77, 255, .24); color: #d8ccff; font-size: 9px; font-weight: 700; vertical-align: 1px; white-space: nowrap; line-height: 16px;
 }
 .wa-group-row-badge::before { content: "👥"; margin-right: 3px; font-size: 8px; }
@@ -199,3 +199,42 @@
 @media (prefers-reduced-motion: reduce) {
   .wa-group-sheet, .wa-group-sheet-backdrop, .wa-gm.actions-open .wa-gm-actions { animation: none; }
 }
+
+/* ---------- Unread: badge in the chat list, "new messages" line, new-message glow, jump button ---------- */
+.wa-row-meta { display: flex; flex: 0 0 auto; flex-direction: column; align-items: flex-end; align-self: flex-start; gap: 5px; margin: 4px 0 0 auto; }
+.wa-row-meta time { margin: 0 !important; }
+.wa-chat-row.has-unread time { color: var(--nebula-cyan) !important; font-weight: 700; }
+.wa-chat-row.has-unread .wa-chat-copy strong { color: #fff; }
+.wa-chat-row.has-unread .wa-chat-copy small { color: #e4e2ff; font-weight: 600; }
+.wa-unread-badge {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px;
+  background: linear-gradient(135deg, var(--nebula-violet), var(--nebula-magenta)); color: #fff;
+  font-size: 11px; font-weight: 800; line-height: 1; box-shadow: 0 0 12px rgba(224, 71, 158, .45);
+}
+
+.wa-new-divider { display: flex; flex: 0 0 auto; align-items: center; gap: 10px; margin: 14px 0 8px; color: var(--star-gold); }
+.wa-new-divider::before, .wa-new-divider::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, rgba(255, 213, 154, .55)); }
+.wa-new-divider::after { background: linear-gradient(90deg, rgba(255, 213, 154, .55), transparent); }
+.wa-new-divider span {
+  padding: 4px 12px; border: 1px solid rgba(255, 213, 154, .4); border-radius: 999px;
+  background: rgba(40, 26, 6, .72); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  font-size: 11px; font-weight: 800; letter-spacing: .3px; white-space: nowrap;
+}
+.wa-day-divider + .wa-new-divider { margin-top: 4px; }
+
+.wa-thread.is-group .wa-gm.is-new footer::before {
+  content: ""; flex: 0 0 auto; width: 7px; height: 7px; margin-right: 1px; border-radius: 50%;
+  background: var(--star-gold); box-shadow: 0 0 8px rgba(255, 213, 154, .9);
+}
+.wa-thread.is-group .wa-gm.is-new footer time { color: var(--star-gold); font-weight: 700; }
+
+.wa-new-pill {
+  position: absolute; z-index: 6; bottom: 86px; left: 50%; display: inline-flex; align-items: center; gap: 7px;
+  min-height: 36px; padding: 6px 14px 6px 10px; border: 1px solid rgba(255, 255, 255, .18); border-radius: 999px;
+  background: linear-gradient(135deg, var(--nebula-violet), var(--nebula-magenta)); color: #fff;
+  font-size: 12.5px; font-weight: 750; box-shadow: 0 8px 24px rgba(124, 77, 255, .45); transform: translateX(-50%);
+  cursor: pointer; animation: wa-gm-rise .2s ease-out;
+}
+.wa-new-pill[hidden] { display: none !important; }
+.wa-new-pill b { display: grid; width: 22px; height: 22px; place-items: center; border-radius: 50%; background: rgba(255, 255, 255, .2); font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { .wa-new-pill { animation: none; } }
