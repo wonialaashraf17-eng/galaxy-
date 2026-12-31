@@ -48,7 +48,13 @@
     return typeof currentUser !== "undefined" ? currentUser : null;
   }
 
-  function open() {
+  async function open() {
+    // Galaxy restores its cookie-backed session asynchronously on DOMContentLoaded.
+    // Wait for that check so an early tap cannot mistake a signed-in user for a guest.
+    const sessionReady = window.galaxySessionReady;
+    if (sessionReady && typeof sessionReady.then === "function") {
+      await sessionReady;
+    }
     if (!getCurrentUser()) {
       if (typeof window.showAccountForm === "function") window.showAccountForm("login");
       else document.getElementById("accountBtn")?.click();
