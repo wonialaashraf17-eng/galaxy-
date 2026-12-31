@@ -794,7 +794,7 @@ async function loadChats() {
     }
     const title = document.getElementById("groupChatTitle").value.trim();
     const usernames = document.getElementById("groupChatUsernames").value
-      .split(/[,,\\n]/).map((name) => name.trim()).filter(Boolean);
+      .split(/[,\n]/).map((name) => name.trim()).filter(Boolean);
     const submit = newGroupChatForm.querySelector("button[type=submit]");
     submit.disabled = true;
     try {
@@ -1111,7 +1111,7 @@ async function openConversation(conversation) {
 
   threadPanel.innerHTML = `
     <section class="wa-thread">
-      <header class="wa-thread-header">
+      <header class="wa-thread-header" data-is-group="${conversation.is_group ? "true" : "false"}">
         <button
           class="wa-back-to-list"
           id="waBackToList"
