@@ -970,7 +970,7 @@
       event.preventDefault();
       const data = new FormData(groupForm);
       const title = String(data.get("title") || "").trim();
-      const usernames = String(data.get("usernames") || "").split(/[ ,\\n]+/).map((value) => value.trim().toLowerCase()).filter(Boolean);
+      const usernames = String(data.get("usernames") || "").split(/[,\\s]+/).map((value) => value.trim().toLowerCase()).filter(Boolean);
       const submit = groupForm.querySelector('button[type="submit"]');
       submit.disabled = true;
       try {
