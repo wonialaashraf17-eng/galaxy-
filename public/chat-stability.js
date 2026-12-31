@@ -283,14 +283,20 @@
       ? `<button type="button" class="wa-pin-message" data-pin-message="${escape(message.id)}">${message.pinned_at ? "Unpin" : "Pin"}</button>`
       : "";
     const pinnedMark = message.pinned_at ? '<span class="wa-message-pinned-mark" title="Pinned message">📌 Pinned</span>' : "";
+    const editedMark = message.edited_at && !message.is_deleted ? '<small class="wa-message-edited">Edited</small>' : "";
+    const deleted = message.is_deleted === true;
+    const controls = activeIsGroup && !deleted && !message._pending && !message._failed
+      ? (own ? (message.message_type === "text" && Date.now() - new Date(message.created_at).getTime() <= 15 * 60 * 1000 ? '<button type="button" class="wa-message-action" data-edit-message="' + escape(message.id) + '">Edit</button>' : '') : '') +
+        ((own || ["owner", "admin"].includes(activeGroupRole)) ? '<button type="button" class="wa-message-action danger" data-delete-message="' + escape(message.id) + '">Delete</button>' : '')
+      : "";
 
-    return `<article class="wa-message ${own ? "own" : "received"} ${stateClass}${message._upload ? " uploading" : ""}${message.pinned_at ? " is-pinned" : ""}" data-message-id="${escape(message.id)}">
-      ${!own ? `<strong class="wa-sender">${escape(message.sender_display_name || message.sender_username || "User")}</strong>` : ""}${media}
+    return `<article class="wa-message ${own ? "own" : "received"} ${stateClass}${message._upload ? " uploading" : ""}${message.pinned_at ? " is-pinned" : ""}${deleted ? " wa-message-deleted" : ""}" data-message-id="${escape(message.id)}">
+      ${!own ? `<strong class="wa-sender">${escape(message.sender_display_name || message.sender_username || "User")}</strong>` : ""}${deleted ? "" : media}
       ${pinnedMark}
-      ${captionHtml}
-      <footer><time datetime="${escape(message.created_at)}">${escape(time(message.created_at))}</time>${statusIcon}${pinControl}</footer>
+      ${deleted ? '<p class="wa-deleted-message-text">This message was deleted</p>' : captionHtml}
+      <footer><time datetime="${escape(message.created_at)}">${escape(time(message.created_at))}</time>${editedMark}${statusIcon}${pinControl}${controls}</footer>
       ${activeIsGroup && !message._pending && !message._failed ? '<button type="button" class="wa-message-thread-reply" data-open-thread="' + escape(message.id) + '">↩ Reply' + (Number(message.reply_count || 0) ? ' · ' + Number(message.reply_count) + (Number(message.reply_count) === 1 ? " reply" : " replies") : "") + '</button>' : ""}
-      ${reactionHtml}
+      ${deleted ? "" : reactionHtml}
     </article>`;
   }
 
@@ -452,6 +458,27 @@
       const messageId = button.dataset.pinMessage;
       const pinned = button.textContent.trim() === "Unpin";
       updatePinnedMessage(messageId, pinned);
+    }));
+    list.querySelectorAll("[data-edit-message]").forEach((button) => button.addEventListener("click", async () => {
+      const article = button.closest(".wa-message");
+      const current = article?.querySelector("p")?.textContent || "";
+      const content = window.prompt("Edit your message", current);
+      if (content === null || !content.trim()) return;
+      button.disabled = true;
+      try {
+        await apiRequest(featureUrl(conversationId, "/messages/" + encodeURIComponent(button.dataset.editMessage)), { method: "PATCH", body: JSON.stringify({ content: content.trim() }) });
+        await refreshMessages(false);
+      } catch (error) { setStatus(error.message || "Could not edit message.", "error"); }
+      finally { button.disabled = false; }
+    }));
+    list.querySelectorAll("[data-delete-message]").forEach((button) => button.addEventListener("click", async () => {
+      if (!window.confirm("Delete this group message? Its replies will be kept.")) return;
+      button.disabled = true;
+      try {
+        await apiRequest(featureUrl(conversationId, "/messages/" + encodeURIComponent(button.dataset.deleteMessage)), { method: "DELETE" });
+        await Promise.all([refreshMessages(false), refreshPinnedMessage()]);
+      } catch (error) { setStatus(error.message || "Could not delete message.", "error"); }
+      finally { button.disabled = false; }
     }));
     list.querySelectorAll("[data-retry]").forEach((button) => button.addEventListener("click", () => retryMessage(button.dataset.retry)));
     list.querySelectorAll("[data-cancel-upload]").forEach((button) => button.addEventListener("click", () => cancelUpload(button.dataset.cancelUpload)));
