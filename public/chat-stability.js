@@ -915,11 +915,18 @@
             <span class="wa-brand-mark" aria-hidden="true">✦</span>
             <strong>Galaxy Chats</strong>
           </div>
-          <button id="waNewChatToggle" type="button" aria-label="New conversation">＋</button>
+          <button id="waGroupCreateToggle" class="wa-group-create-toggle" type="button" aria-expanded="false" aria-controls="waGroupCreateForm">＋ Group</button>
         </header>
         <form id="waNewChatForm" class="wa-new-chat">
           <input name="username" minlength="3" maxlength="30" placeholder="Start a chat by username" aria-label="Username" required>
           <button type="submit">Start</button>
+        </form>
+        <form id="waGroupCreateForm" class="wa-group-create-form" hidden>
+          <strong>Create a group</strong>
+          <input name="title" maxlength="80" placeholder="Group name" aria-label="Group name" required>
+          <textarea name="usernames" placeholder="Add at least two usernames, separated by commas" aria-label="Group member usernames" rows="2" required></textarea>
+          <button type="submit">Create group</button>
+          <p class="wa-group-create-hint">Add 2–49 other Galaxy members.</p>
         </form>
         <label class="wa-search">
           <span aria-hidden="true">⌕</span>
@@ -951,7 +958,37 @@
       finally { button.disabled = false; }
     });
 
-    document.getElementById("waNewChatToggle")?.addEventListener("click", () => document.querySelector("#waNewChatForm input")?.focus());
+    const groupToggle = document.getElementById("waGroupCreateToggle");
+    const groupForm = document.getElementById("waGroupCreateForm");
+    groupToggle?.addEventListener("click", () => {
+      const opening = groupForm.hidden;
+      groupForm.hidden = !opening;
+      groupToggle.setAttribute("aria-expanded", String(opening));
+      if (opening) groupForm.querySelector('input[name="title"]')?.focus();
+    });
+    groupForm?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const data = new FormData(groupForm);
+      const title = String(data.get("title") || "").trim();
+      const usernames = String(data.get("usernames") || "").split(/[ ,\\n]+/).map((value) => value.trim().toLowerCase()).filter(Boolean);
+      const submit = groupForm.querySelector('button[type="submit"]');
+      submit.disabled = true;
+      try {
+        const result = await apiRequest("/api/chats/groups", {
+          method: "POST",
+          body: JSON.stringify({ title, usernames })
+        });
+        groupForm.reset();
+        groupForm.hidden = true;
+        groupToggle?.setAttribute("aria-expanded", "false");
+        await loadConversationData();
+        await openStableConversation(result.conversation);
+      } catch (error) {
+        showMessage(error.message || "Could not create the group.");
+      } finally {
+        submit.disabled = false;
+      }
+    });
     document.getElementById("waSearch")?.addEventListener("input", (event) => {
       const query = event.target.value.trim().toLowerCase();
       document.querySelectorAll(".wa-chat-row").forEach((row) => row.hidden = !row.textContent.toLowerCase().includes(query));
