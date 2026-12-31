@@ -1129,6 +1129,7 @@ async function openConversation(conversation) {
           <strong id="waThreadTitle">${safeName}</strong>
           <small id="waThreadSubtitle">${conversation.is_group ? `Group · ${conversation.member_count || conversation.group_members?.length || "Several"} members` : "Galaxy conversation"}</small>
         </div>
+        <button type="button" class="wa-group-create-trigger" id="waOpenGroupCreation">＋ Group</button>
         ${conversation.is_group ? '<button type="button" class="wa-group-manage-trigger" id="waManageGroup">Group info</button>' : ""}
       </header>
 
@@ -1366,6 +1367,13 @@ async function openConversation(conversation) {
         <p>Select a conversation to start messaging. Your conversations are all in one place.</p>
       </div>
     `;
+  });
+
+  document.getElementById("waOpenGroupCreation").addEventListener("click", () => {
+    shell.classList.remove("has-conversation");
+    threadPanel.innerHTML = '<div class="wa-welcome"><div class="wa-welcome-icon">👥</div><h2>Create a group chat</h2><p>Choose a group name and add at least two Galaxy members from the panel.</p></div>';
+    document.getElementById("newGroupChatForm")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    document.getElementById("groupChatTitle")?.focus({ preventScroll: true });
   });
 
   let serverMessages = [];
