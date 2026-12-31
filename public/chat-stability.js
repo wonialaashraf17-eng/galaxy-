@@ -1168,7 +1168,7 @@
         <span><strong>Pinned message</strong><small id="waPinnedMessagePreview"></small></span>
         <span class="wa-pinned-open" aria-hidden="true">›</span>
       </button>
-      ${activeIsGroup ? '<section class="wa-polls-area"><button type="button" class="wa-polls-toggle" id="waPollsToggle" aria-expanded="false">📊 Group polls <span id="waPollsCount">0</span></button><div class="wa-polls-panel" id="waPollsPanel" hidden><form class="wa-poll-create" id="waPollCreateForm"><strong>Create a poll</strong><input id="waPollQuestion" maxlength="300" placeholder="Ask a question…" required aria-label="Poll question"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 1" required aria-label="Poll option 1"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 2" required aria-label="Poll option 2"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 3 (optional)" aria-label="Poll option 3"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 4 (optional)" aria-label="Poll option 4"><button type="submit">Create poll</button><p class="wa-poll-status" id="waPollStatus" role="status"></p></form><div class="wa-poll-list" id="waPollList"><p class="wa-polls-empty">Loading polls…</p></div></div></section>' : ''}
+      ${activeIsGroup ? '<section class="wa-announcements-area" id="waAnnouncementsArea"><div class="wa-announcements-heading"><strong>📢 Group announcements</strong><span id="waAnnouncementsCount">0</span></div><div class="wa-announcements-list" id="waAnnouncementsList"><p class="wa-announcements-empty">Loading announcements…</p></div><form class="wa-announcement-create" id="waAnnouncementCreateForm" hidden><input id="waAnnouncementTitle" maxlength="120" placeholder="Announcement title" aria-label="Announcement title" required><textarea id="waAnnouncementBody" maxlength="2000" rows="3" placeholder="Write an important notice…" aria-label="Announcement" required></textarea><button type="submit">Publish announcement</button><p id="waAnnouncementStatus" role="status"></p></form></section><section class="wa-polls-area"><button type="button" class="wa-polls-toggle" id="waPollsToggle" aria-expanded="false">📊 Group polls <span id="waPollsCount">0</span></button><div class="wa-polls-panel" id="waPollsPanel" hidden><form class="wa-poll-create" id="waPollCreateForm"><strong>Create a poll</strong><input id="waPollQuestion" maxlength="300" placeholder="Ask a question…" required aria-label="Poll question"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 1" required aria-label="Poll option 1"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 2" required aria-label="Poll option 2"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 3 (optional)" aria-label="Poll option 3"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 4 (optional)" aria-label="Poll option 4"><button type="submit">Create poll</button><p class="wa-poll-status" id="waPollStatus" role="status"></p></form><div class="wa-poll-list" id="waPollList"><p class="wa-polls-empty">Loading polls…</p></div></div></section>' : ''}
       <div class="wa-message-list" id="waMessageList" aria-live="polite"></div>
       <div class="wa-composer-dock">
         <div id="waUploadProgress" class="wa-upload-progress" hidden>
@@ -1200,6 +1200,7 @@
     syncDrawer();
     bindComposer();
     bindGroupPolls();
+    bindGroupAnnouncements();
     document.getElementById("waPinnedMessageBanner")?.addEventListener("click", () => {
       if (!lastPinnedMessage?.id) return;
       const target = document.querySelector(`#waMessageList [data-message-id="${CSS.escape(String(lastPinnedMessage.id))}"]`);
@@ -1224,10 +1225,70 @@
 
     refreshMessages(true);
     refreshPinnedMessage();
-    if (activeIsGroup) refreshGroupPolls();
+    if (activeIsGroup) { refreshGroupPolls(); refreshGroupAnnouncements(); }
     refreshIndicators();
     startRefresh();
     flushOutbox(conversationId);
+  }
+
+  function bindGroupAnnouncements() {
+    const form = document.getElementById("waAnnouncementCreateForm");
+    if (!form) return;
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const title = document.getElementById("waAnnouncementTitle")?.value.trim() || "";
+      const body = document.getElementById("waAnnouncementBody")?.value.trim() || "";
+      const status = document.getElementById("waAnnouncementStatus");
+      const submit = form.querySelector('button[type="submit"]');
+      submit.disabled = true;
+      if (status) status.textContent = "Publishing…";
+      try {
+        await apiRequest(featureUrl(conversationId, "/announcements"), { method: "POST", body: JSON.stringify({ title, body }) });
+        form.reset();
+        if (status) status.textContent = "Announcement published.";
+        await refreshGroupAnnouncements();
+      } catch (error) { if (status) status.textContent = error.message || "Could not publish announcement."; }
+      finally { submit.disabled = false; }
+    });
+  }
+
+  function renderGroupAnnouncements(announcements, canManage) {
+    const list = document.getElementById("waAnnouncementsList");
+    const count = document.getElementById("waAnnouncementsCount");
+    const form = document.getElementById("waAnnouncementCreateForm");
+    if (!list) return;
+    if (form) form.hidden = !canManage;
+    if (count) count.textContent = String(announcements.length);
+    if (!announcements.length) { list.innerHTML = '<p class="wa-announcements-empty">No announcements yet.</p>'; return; }
+    list.innerHTML = announcements.map((item) =>
+      '<article class="wa-announcement-card"><div class="wa-announcement-card-top"><strong>' + escape(item.title) +
+      '</strong>' + (canManage ? '<button type="button" data-announcement-archive="' + escape(item.id) + '">Archive</button>' : '') +
+      '</div><p>' + escape(item.body).replace(/\\n/g, "<br>") + '</p><small>By ' +
+      escape(item.author_name || item.author_username || "Group admin") + ' · ' +
+      escape(new Date(item.created_at).toLocaleString()) + '</small></article>'
+    ).join("");
+    list.querySelectorAll("[data-announcement-archive]").forEach((button) => button.addEventListener("click", async () => {
+      if (button.disabled) return;
+      button.disabled = true;
+      try {
+        await apiRequest(featureUrl(conversationId, "/announcements/" + encodeURIComponent(button.dataset.announcementArchive)), { method: "DELETE" });
+        await refreshGroupAnnouncements();
+      } catch (error) { setStatus(error.message || "Could not archive announcement.", "error"); }
+      finally { button.disabled = false; }
+    }));
+  }
+
+  async function refreshGroupAnnouncements() {
+    if (!conversationId || !activeIsGroup) return;
+    const activeId = String(conversationId);
+    try {
+      const data = await apiRequest(featureUrl(activeId, "/announcements"));
+      if (String(conversationId) !== activeId) return;
+      renderGroupAnnouncements(Array.isArray(data.announcements) ? data.announcements : [], data.can_manage === true);
+    } catch (error) {
+      const list = document.getElementById("waAnnouncementsList");
+      if (list) list.innerHTML = '<p class="wa-announcements-empty">Announcements could not be loaded.</p>';
+    }
   }
 
   function bindGroupPolls() {
@@ -1326,7 +1387,7 @@
       if (document.visibilityState !== "visible") return;
       refreshMessages(false);
       refreshPinnedMessage();
-      if (activeIsGroup && groupPollsExpanded) refreshGroupPolls();
+      if (activeIsGroup) { refreshGroupAnnouncements(); if (groupPollsExpanded) refreshGroupPolls(); }
       refreshIndicators();
     }, 3000);
   }
