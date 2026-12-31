@@ -697,6 +697,15 @@ async function loadChats() {
           <button type="submit">New chat</button>
         </form>
 
+        <details class="wa-group-create">
+          <summary>＋ Create a group chat</summary>
+          <form id="newGroupChatForm" class="wa-new-chat wa-group-form">
+            <input id="groupChatTitle" name="title" placeholder="Group name" maxlength="80" required>
+            <textarea id="groupChatUsernames" name="usernames" rows="2" placeholder="Add usernames separated by commas (at least 2)" required></textarea>
+            <button type="submit">Create group</button>
+          </form>
+        </details>
+
         <p id="formMessage" class="status-message"></p>
         <p id="offlineStatus" class="status-message"></p>
 
@@ -776,6 +785,33 @@ async function loadChats() {
     }
   });
 
+  const newGroupChatForm = document.getElementById("newGroupChatForm");
+  newGroupChatForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!navigator.onLine) {
+      showMessage("You need internet to create a group.");
+      return;
+    }
+    const title = document.getElementById("groupChatTitle").value.trim();
+    const usernames = document.getElementById("groupChatUsernames").value
+      .split(/[,\n]/).map((name) => name.trim()).filter(Boolean);
+    const submit = newGroupChatForm.querySelector("button[type=submit]");
+    submit.disabled = true;
+    try {
+      const result = await apiRequest("/api/chats/groups", {
+        method: "POST",
+        body: JSON.stringify({ title, usernames })
+      });
+      if (!result.conversation) throw new Error("Group could not be created.");
+      newGroupChatForm.reset();
+      await openConversation(result.conversation);
+    } catch (error) {
+      showMessage(error.message);
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
   let conversations = [];
 
   // Load conversations from the server or offline storage.
@@ -821,11 +857,9 @@ async function loadChats() {
     const filtered = conversations.filter((conversation) => {
       const person = conversation.other_user;
 
-      const name =
-        person?.display_name ||
-        person?.username ||
-        conversation.title ||
-        "Conversation";
+      const name = conversation.is_group
+        ? (conversation.title || "Group conversation")
+        : (person?.display_name || person?.username || conversation.title || "Conversation");
 
       return name.toLowerCase().includes(query);
     });
@@ -846,19 +880,15 @@ async function loadChats() {
     list.innerHTML = filtered.map((conversation) => {
       const person = conversation.other_user;
 
-      const name =
-        person?.display_name ||
-        person?.username ||
-        conversation.title ||
-        "Conversation";
+      const name = conversation.is_group
+        ? (conversation.title || "Group conversation")
+        : (person?.display_name || person?.username || conversation.title || "Conversation");
 
       const preview =
         conversation.last_message?.content ||
         "No messages yet";
 
-      const initial = escapeHtml(
-        name.charAt(0).toUpperCase()
-      );
+      const initial = conversation.is_group ? "👥" : escapeHtml(name.charAt(0).toUpperCase());
 
       const time = conversation.last_message?.created_at
         ? new Date(
@@ -1081,7 +1111,7 @@ async function openConversation(conversation) {
 
   threadPanel.innerHTML = `
     <section class="wa-thread">
-      <header class="wa-thread-header">
+      <header class="wa-thread-header" data-is-group="${conversation.is_group ? "true" : "false"}">
         <button
           class="wa-back-to-list"
           id="waBackToList"
@@ -1093,7 +1123,7 @@ async function openConversation(conversation) {
 
         <div class="wa-thread-name">
           <strong>${safeName}</strong>
-          <small>Galaxy conversation</small>
+          <small>${conversation.is_group ? `Group · ${conversation.member_count || conversation.group_members?.length || "Several"} members` : "Galaxy conversation"}</small>
         </div>
       </header>
 

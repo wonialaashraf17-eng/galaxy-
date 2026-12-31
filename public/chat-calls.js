@@ -568,7 +568,7 @@
   // ---------- Inject Audio / Video buttons into thread header ----------
   function enhanceThreadHeader() {
     const header = document.querySelector(".wa-thread-header");
-    if (!header || header.dataset.callsEnhanced === "true") return;
+    if (!header || header.dataset.callsEnhanced === "true" || header.dataset.isGroup === "true") return;
     const conversationId = header.dataset.conversationId;
     if (!conversationId) return;
     header.dataset.callsEnhanced = "true";
