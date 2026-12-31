@@ -1012,5 +1012,7 @@ await pool.query(
 });
 
 
+router.groupSchemaReady = groupSchemaReady;
+
 module.exports = router;
 module.exports.requireUser = requireUser;
