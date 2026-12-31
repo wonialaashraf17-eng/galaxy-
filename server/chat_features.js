@@ -229,6 +229,28 @@ router.delete('/:id/announcements/:announcementId', requireMember, async (req, r
   } catch (error) { console.error('Archive group announcement failed:', error.message); return res.status(500).json({ error: 'Could not archive announcement.' }); }
 });
 
+// Group message threads: replies stay attached to their parent message.
+router.get('/:id/messages/:messageId/thread', requireMember, async (req, res) => {
+  if (!validId(req.params.messageId)) return res.status(400).json({ error: 'Invalid message.' });
+  try {
+    const parent = await pool.query(`SELECT m.id, m.content, m.message_type, m.created_at, u.display_name AS sender_name, u.username AS sender_username FROM messages m JOIN conversations c ON c.id = m.conversation_id AND c.is_group = TRUE JOIN users u ON u.id = m.sender_id WHERE m.id = $1 AND m.conversation_id = $2 AND m.deleted_at IS NULL`, [req.params.messageId, req.params.id]);
+    if (!parent.rowCount) return res.status(404).json({ error: 'Group message not found.' });
+    const replies = await pool.query(`SELECT r.id, r.body, r.created_at, r.user_id, u.display_name AS sender_name, u.username AS sender_username FROM chat_message_replies r JOIN users u ON u.id = r.user_id WHERE r.message_id = $1 AND r.conversation_id = $2 ORDER BY r.created_at ASC LIMIT 200`, [req.params.messageId, req.params.id]);
+    return res.json({ parent: parent.rows[0], replies: replies.rows });
+  } catch (error) { console.error('Load group message thread failed:', error.message); return res.status(500).json({ error: 'Could not load this thread.' }); }
+});
+router.post('/:id/messages/:messageId/thread', requireMember, async (req, res) => {
+  if (!validId(req.params.messageId)) return res.status(400).json({ error: 'Invalid message.' });
+  const body = String(req.body?.body || '').trim();
+  if (!body || body.length > 2000) return res.status(400).json({ error: 'Reply must be between 1 and 2,000 characters.' });
+  try {
+    const parent = await pool.query('SELECT m.id FROM messages m JOIN conversations c ON c.id = m.conversation_id AND c.is_group = TRUE WHERE m.id = $1 AND m.conversation_id = $2 AND m.deleted_at IS NULL', [req.params.messageId, req.params.id]);
+    if (!parent.rowCount) return res.status(404).json({ error: 'Group message not found.' });
+    const result = await pool.query('INSERT INTO chat_message_replies (conversation_id, message_id, user_id, body) VALUES ($1, $2, $3, $4) RETURNING id, body, created_at', [req.params.id, req.params.messageId, req.user.id, body]);
+    return res.status(201).json({ reply: { ...result.rows[0], user_id: req.user.id, sender_name: req.user.display_name, sender_username: req.user.username } });
+  } catch (error) { console.error('Create group message reply failed:', error.message); return res.status(500).json({ error: 'Could not send your reply.' }); }
+});
+
 // Group message pins: only group owners and admins may change the active pin.
 async function getGroupPinPermission(conversationId, userId) {
   const result = await pool.query(
