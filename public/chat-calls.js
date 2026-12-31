@@ -220,7 +220,7 @@
         tile = document.createElement("div");
         tile.className = "gc-group-tile";
         tile.dataset.peerId = id;
-        tile.innerHTML = '<video autoplay playsinline></video><audio autoplay playsinline></audio><span></span>';
+        tile.innerHTML = '<video autoplay playsinline hidden></video><audio autoplay playsinline></audio><span></span>';
         grid.appendChild(tile);
       }
       tile.querySelector("span").textContent = peer.name;
@@ -278,6 +278,7 @@
       if (!res?.ok) { setStatus(res?.error || "Could not start group call."); cleanupAfterDelay(1200); return; }
       groupCall = { id: res.callId, conversationId, mode, groupName, host: true };
       overlayEl.classList.add("is-group");
+      overlayEl.querySelector("#gcFlipBtn").hidden = true;
       setStatus("Waiting for group members…");
       startDurationTimer();
     });
@@ -289,6 +290,7 @@
     catch { cleanupCall(); showChatStatus("Allow microphone and camera access to join."); return; }
     groupCall = { id: call.callId, conversationId: call.conversationId, mode: call.mode, groupName: call.groupName || "Group call", host: false };
     overlayEl.classList.add("is-group");
+    overlayEl.querySelector("#gcFlipBtn").hidden = true;
     socket.emit("group-call:join", { callId: call.callId }, async (res) => {
       if (!res?.ok) { setStatus(res?.error || "Could not join."); cleanupAfterDelay(1200); return; }
       for (const participant of (res.peers || [])) await makeGroupPeer(call.callId, participant, false);
@@ -319,6 +321,9 @@
         if (groupCall?.id === payload?.callId && payload.participant) makeGroupPeer(payload.callId, payload.participant, true).catch(console.warn);
       });
       socket.on("group-call:signal", (payload) => handleGroupSignal(payload).catch(console.warn));
+      socket.on("group-call:host-transferred", (payload) => {
+        if (groupCall?.id === payload?.callId) groupCall.host = true;
+      });
       socket.on("group-call:peer-left", (payload) => {
         if (groupCall?.id === payload?.callId) removeGroupPeer(payload.userId);
       });
