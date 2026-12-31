@@ -8,6 +8,7 @@ let ioInstance = null;
 
 // Active 1-on-1 calls indexed by callId -> { id, conversationId, callerId, calleeId, mode, state, startedAt }
 const activeCalls = new Map();
+const activeGroupCalls = new Map();
 
 function hashToken(token) {
   return crypto.createHash("sha256").update(token).digest("hex");
@@ -316,6 +317,58 @@ function attachSocketServer(io) {
       });
     });
 
+    socket.on("group-call:start", async (payload, ack) => {
+      if (!user) return typeof ack === "function" && ack({ ok: false });
+      const conversationId = String(payload?.conversationId || "");
+      if (!UUID_RE.test(conversationId)) return typeof ack === "function" && ack({ ok: false });
+      const mode = payload?.mode === "video" ? "video" : "audio";
+      const members = await pool.query("SELECT u.id, u.username, u.display_name FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = $1 AND u.is_active = TRUE", [conversationId]);
+      if (!members.rows.some((m) => m.id === user.id) || members.rows.length < 2) return typeof ack === "function" && ack({ ok: false, error: "Group membership required." });
+      const callId = crypto.randomUUID();
+      const caller = { id: user.id, username: user.username, display_name: user.display_name || user.username || "Galaxy user" };
+      activeGroupCalls.set(callId, { id: callId, conversationId, mode, hostId: user.id, participants: new Map([[user.id, caller]]) });
+      for (const m of members.rows) if (m.id !== user.id) io.to("user:" + m.id).emit("group-call:incoming", { callId, conversationId, mode, caller });
+      if (typeof ack === "function") ack({ ok: true, callId });
+    });
+    socket.on("group-call:join", async (payload, ack) => {
+      const call = activeGroupCalls.get(String(payload?.callId || ""));
+      if (!user || !call) return typeof ack === "function" && ack({ ok: false, error: "Call unavailable." });
+      const member = await pool.query("SELECT 1 FROM conversation_members WHERE conversation_id = $1 AND user_id = $2", [call.conversationId, user.id]);
+      if (!member.rowCount) return typeof ack === "function" && ack({ ok: false, error: "Not a group member." });
+      if (!call.participants.has(user.id) && call.participants.size >= 8) return typeof ack === "function" && ack({ ok: false, error: "Group call is full." });
+      const peers = [...call.participants.values()].filter((p) => p.id !== user.id);
+      const participant = { id: user.id, username: user.username, display_name: user.display_name || user.username || "Galaxy user" };
+      call.participants.set(user.id, participant);
+      for (const p of peers) io.to("user:" + p.id).emit("group-call:peer-joined", { callId: call.id, participant });
+      if (typeof ack === "function") ack({ ok: true, callId: call.id, conversationId: call.conversationId, mode: call.mode, peers });
+    });
+    socket.on("group-call:signal", (payload) => {
+      if (!user) return;
+      const call = activeGroupCalls.get(String(payload?.callId || ""));
+      const targetId = String(payload?.toUserId || "");
+      if (!call || !call.participants.has(user.id) || !call.participants.has(targetId) || targetId === user.id) return;
+      io.to("user:" + targetId).emit("group-call:signal", { callId: call.id, fromUserId: user.id, sdp: payload?.sdp || null, candidate: payload?.candidate || null });
+    });
+    socket.on("group-call:leave", (payload) => {
+      if (!user) return;
+      const callId = String(payload?.callId || ""); const call = activeGroupCalls.get(callId);
+      if (!call || !call.participants.has(user.id)) return;
+      call.participants.delete(user.id);
+      for (const p of call.participants.values()) io.to("user:" + p.id).emit("group-call:peer-left", { callId, userId: user.id });
+      if (!call.participants.size) activeGroupCalls.delete(callId);
+      else if (call.hostId === user.id) {
+        call.hostId = call.participants.keys().next().value;
+        io.to("user:" + call.hostId).emit("group-call:host-transferred", { callId });
+      }
+    });
+    socket.on("group-call:end", (payload) => {
+      if (!user) return;
+      const callId = String(payload?.callId || ""); const call = activeGroupCalls.get(callId);
+      if (!call || call.hostId !== user.id) return;
+      activeGroupCalls.delete(callId);
+      for (const p of call.participants.values()) if (p.id !== user.id) io.to("user:" + p.id).emit("group-call:ended", { callId, reason: "host_ended" });
+    });
+
     socket.on("disconnect", async () => {
       if (!user) return;
       socket.broadcast.emit("presence:update", { userId: user.id, online: false, at: new Date().toISOString() });
@@ -326,6 +379,17 @@ function attachSocketServer(io) {
         if (remaining.length > 0) return;
       } catch {
         return;
+      }
+
+      for (const [callId, call] of activeGroupCalls.entries()) {
+        if (!call.participants.has(user.id)) continue;
+        call.participants.delete(user.id);
+        for (const participant of call.participants.values()) io.to("user:" + participant.id).emit("group-call:peer-left", { callId, userId: user.id });
+        if (!call.participants.size) activeGroupCalls.delete(callId);
+        else if (call.hostId === user.id) {
+          call.hostId = call.participants.keys().next().value;
+          io.to("user:" + call.hostId).emit("group-call:host-transferred", { callId });
+        }
       }
 
       for (const [callId, call] of activeCalls.entries()) {
