@@ -11,6 +11,8 @@ const groupSchemaReady = pool.query(
 
 const router = express.Router();
 const COOKIE_NAME = "galaxy_session";
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 
 function hashToken(token) {
   return crypto.createHash("sha256").update(token).digest("hex");
@@ -594,6 +596,9 @@ router.post("/", async (req, res) => {
 
 // Read group details and the current member/role list.
 router.get("/:id/group-info", async (req, res) => {
+  if (!UUID_RE.test(String(req.params.id || ""))) {
+    return res.status(404).json({ error: "Group or member not found." });
+  }
   try {
     const result = await pool.query(
       `SELECT c.id, c.title, c.description, c.avatar_url, c.created_by AS owner_id,
@@ -620,6 +625,9 @@ router.get("/:id/group-info", async (req, res) => {
 
 // Update group name, description and optional HTTPS avatar.
 router.patch("/:id/group-info", async (req, res) => {
+  if (!UUID_RE.test(String(req.params.id || ""))) {
+    return res.status(404).json({ error: "Group or member not found." });
+  }
   const title = String(req.body?.title || "").trim();
   const description = String(req.body?.description || "").trim();
   const avatarUrl = String(req.body?.avatar_url || "").trim();
@@ -645,6 +653,9 @@ router.patch("/:id/group-info", async (req, res) => {
 
 // Add an existing active Galaxy user. Owners and admins may add members.
 router.post("/:id/group-members", async (req, res) => {
+  if (!UUID_RE.test(String(req.params.id || ""))) {
+    return res.status(404).json({ error: "Group or member not found." });
+  }
   const username = String(req.body?.username || "").trim().toLowerCase();
   if (!/^[a-z0-9_]{3,30}$/.test(username)) return res.status(400).json({ error: "Enter a valid Galaxy username." });
   const client = await pool.connect();
@@ -692,6 +703,9 @@ router.post("/:id/group-members", async (req, res) => {
 
 // Only the owner can grant or revoke administrator privileges.
 router.patch("/:id/group-members/:userId/role", async (req, res) => {
+  if (!UUID_RE.test(String(req.params.id || "")) || !UUID_RE.test(String(req.params.userId || ""))) {
+    return res.status(404).json({ error: "Group or member not found." });
+  }
   const role = req.body?.role;
   if (!["admin", "member"].includes(role)) return res.status(400).json({ error: "Choose admin or member." });
   try {
@@ -715,6 +729,9 @@ router.patch("/:id/group-members/:userId/role", async (req, res) => {
 
 // Members can leave; owners must transfer ownership first. Owners/admins can remove members.
 router.delete("/:id/group-members/:userId", async (req, res) => {
+  if (!UUID_RE.test(String(req.params.id || "")) || !UUID_RE.test(String(req.params.userId || ""))) {
+    return res.status(404).json({ error: "Group or member not found." });
+  }
   const targetId = req.params.userId;
   const leavingSelf = String(targetId) === String(req.user.id);
   try {
@@ -745,8 +762,11 @@ router.delete("/:id/group-members/:userId", async (req, res) => {
 
 // Transfer ownership to an existing group member.
 router.post("/:id/transfer-ownership", async (req, res) => {
+  if (!UUID_RE.test(String(req.params.id || ""))) {
+    return res.status(404).json({ error: "Group or member not found." });
+  }
   const nextOwnerId = String(req.body?.user_id || "");
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(nextOwnerId)) return res.status(400).json({ error: "Choose a valid group member." });
+  if (!UUID_RE.test(nextOwnerId)) return res.status(400).json({ error: "Choose a valid group member." });
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
