@@ -468,3 +468,6 @@
 .wa-poll-option-line small { flex: 0 0 auto; color: #c9a3e8; font-size: 10px; }
 .wa-poll-bar { display: block; height: 4px; overflow: hidden; border-radius: 4px; background: #30243a; }
 .wa-poll-bar i { display: block; height: 100%; border-radius: inherit; background: #b36be8; }
+
+.wa-thread:has(.wa-polls-area) { grid-template-rows: 66px auto auto minmax(0,1fr) 68px; }
+.wa-thread:has(.wa-polls-area):has(.wa-group-management) { grid-template-rows: 66px auto auto auto minmax(0,1fr) 68px; }
