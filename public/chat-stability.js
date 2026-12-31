@@ -320,6 +320,60 @@
     }
   }
 
+  function bindGroupMessageSearch() {
+    document.getElementById("waGroupSearchTrigger")?.addEventListener("click", () => {
+      const overlay = document.getElementById("waGroupSearchOverlay");
+      if (!overlay) return;
+      overlay.hidden = false;
+      document.getElementById("waGroupSearchInput")?.focus();
+    });
+    document.getElementById("waGroupSearchClose")?.addEventListener("click", () => {
+      const overlay = document.getElementById("waGroupSearchOverlay");
+      if (overlay) overlay.hidden = true;
+    });
+    document.getElementById("waGroupSearchForm")?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const input = document.getElementById("waGroupSearchInput");
+      const query = input?.value.trim() || "";
+      const status = document.getElementById("waGroupSearchStatus");
+      const results = document.getElementById("waGroupSearchResults");
+      if (query.length < 2) { if (status) status.textContent = "Enter at least 2 characters."; return; }
+      if (status) status.textContent = "Searching…";
+      if (results) results.innerHTML = "";
+      try {
+        const data = await apiRequest(featureUrl(conversationId, "/messages/search?q=" + encodeURIComponent(query)));
+        const messages = Array.isArray(data.messages) ? data.messages : [];
+        if (status) status.textContent = messages.length ? messages.length + (messages.length === 50 ? "+ matches" : " matches") : "No messages found.";
+        if (results) {
+          results.innerHTML = messages.map((message) => '<button type="button" class="wa-group-search-result" data-search-message="' + escape(message.id) + '"><strong>' + escape(message.sender_display_name || message.sender_username || "Group member") + '</strong><span>' + escape(message.content || ("Shared " + message.message_type)) + '</span><time>' + escape(new Date(message.created_at).toLocaleString()) + '</time></button>').join("");
+          results.querySelectorAll("[data-search-message]").forEach((button) => button.addEventListener("click", () => jumpToSearchMessage(messages.find((item) => String(item.id) === button.dataset.searchMessage))));
+        }
+      } catch (error) {
+        if (status) status.textContent = error.message || "Could not search this group.";
+      }
+    });
+  }
+
+  function jumpToSearchMessage(message) {
+    if (!message) return;
+    const list = document.getElementById("waMessageList");
+    if (!list) return;
+    const overlay = document.getElementById("waGroupSearchOverlay");
+    if (overlay) overlay.hidden = true;
+    let target = list.querySelector('[data-message-id="' + CSS.escape(String(message.id)) + '"]');
+    if (!target) {
+      const html = messageMarkup(message, lastPeerRead, lastReactions);
+      list.insertAdjacentHTML("beforeend", html);
+      target = list.querySelector('[data-message-id="' + CSS.escape(String(message.id)) + '"]');
+      if (target) bindReactions(target);
+    }
+    if (target) {
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+      target.classList.add("wa-search-message-highlight");
+      setTimeout(() => target?.classList.remove("wa-search-message-highlight"), 2200);
+    }
+  }
+
   function bindMessageThreads() {
     document.getElementById("waThreadRepliesClose")?.addEventListener("click", closeMessageThread);
     document.getElementById("waThreadReplyForm")?.addEventListener("submit", async (event) => {
@@ -1224,6 +1278,7 @@
           <small id="waOnlineStatus">${person.online ? '<i class="wa-online-dot"></i> online' : "Galaxy chat"}</small>
         </div>
         <span class="wa-typing" id="waTypingStatus" aria-live="polite"></span>
+        ${activeIsGroup ? '<button type="button" class="wa-group-search-trigger" id="waGroupSearchTrigger" aria-label="Search group messages" title="Search messages">⌕</button>' : ''}
       </header>
       <button type="button" class="wa-pinned-message-banner" id="waPinnedMessageBanner" hidden>
         <span class="wa-pinned-icon" aria-hidden="true">📌</span>
@@ -1232,6 +1287,7 @@
       </button>
       ${activeIsGroup ? '<section class="wa-announcements-area" id="waAnnouncementsArea"><div class="wa-announcements-heading"><strong>📢 Group announcements</strong><span id="waAnnouncementsCount">0</span></div><div class="wa-announcements-list" id="waAnnouncementsList"><p class="wa-announcements-empty">Loading announcements…</p></div><form class="wa-announcement-create" id="waAnnouncementCreateForm" hidden><input id="waAnnouncementTitle" maxlength="120" placeholder="Announcement title" aria-label="Announcement title" required><textarea id="waAnnouncementBody" maxlength="2000" rows="3" placeholder="Write an important notice…" aria-label="Announcement" required></textarea><button type="submit">Publish announcement</button><p id="waAnnouncementStatus" role="status"></p></form></section><section class="wa-polls-area"><button type="button" class="wa-polls-toggle" id="waPollsToggle" aria-expanded="false">📊 Group polls <span id="waPollsCount">0</span></button><div class="wa-polls-panel" id="waPollsPanel" hidden><form class="wa-poll-create" id="waPollCreateForm"><strong>Create a poll</strong><input id="waPollQuestion" maxlength="300" placeholder="Ask a question…" required aria-label="Poll question"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 1" required aria-label="Poll option 1"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 2" required aria-label="Poll option 2"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 3 (optional)" aria-label="Poll option 3"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 4 (optional)" aria-label="Poll option 4"><button type="submit">Create poll</button><p class="wa-poll-status" id="waPollStatus" role="status"></p></form><div class="wa-poll-list" id="waPollList"><p class="wa-polls-empty">Loading polls…</p></div></div></section>' : ''}
       <div class="wa-message-list" id="waMessageList" aria-live="polite"></div>
+      ${activeIsGroup ? '<section class="wa-group-search-overlay" id="waGroupSearchOverlay" hidden><header><button type="button" id="waGroupSearchClose" aria-label="Close search">‹</button><strong>Search messages</strong></header><form id="waGroupSearchForm"><input id="waGroupSearchInput" type="search" minlength="2" maxlength="100" placeholder="Search this group…" autocomplete="off" aria-label="Search messages"><button type="submit">Search</button></form><p class="wa-group-search-status" id="waGroupSearchStatus" role="status">Enter at least 2 characters.</p><div class="wa-group-search-results" id="waGroupSearchResults"></div></section>' : ''}
       ${activeIsGroup ? '<section class="wa-thread-replies-overlay" id="waThreadRepliesOverlay" hidden><header><button type="button" id="waThreadRepliesClose" aria-label="Close thread">‹</button><strong>Message thread</strong></header><div class="wa-thread-parent" id="waThreadParent"></div><div class="wa-thread-replies-list" id="waThreadRepliesList"></div><form id="waThreadReplyForm" class="wa-thread-reply-form"><textarea id="waThreadReplyInput" rows="2" maxlength="2000" placeholder="Reply in thread…" aria-label="Reply in thread" required></textarea><button type="submit">Send</button></form></section>' : ''}
       <div class="wa-composer-dock">
         <div id="waUploadProgress" class="wa-upload-progress" hidden>
@@ -1265,6 +1321,7 @@
     bindGroupPolls();
     bindGroupAnnouncements();
     bindMessageThreads();
+    bindGroupMessageSearch();
     document.getElementById("waPinnedMessageBanner")?.addEventListener("click", () => {
       if (!lastPinnedMessage?.id) return;
       const target = document.querySelector(`#waMessageList [data-message-id="${CSS.escape(String(lastPinnedMessage.id))}"]`);

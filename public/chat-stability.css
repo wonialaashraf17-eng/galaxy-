@@ -512,3 +512,21 @@
 .wa-thread-reply-form textarea { flex: 1; min-width: 0; resize: none; padding: 9px 10px; border: 1px solid #49345d; border-radius: 10px; background: #09070d; color: #fff; font: inherit; font-size: 12px; }
 .wa-thread-reply-form button { min-height: 38px; padding: 0 13px; border: 0; border-radius: 9px; background: #8748bd; color: #fff; font-size: 12px; font-weight: 750; }
 .wa-thread-reply-form button:disabled { opacity: .55; }
+
+
+/* Group message search */
+.wa-group-search-trigger { flex: 0 0 36px; width: 36px; height: 36px; border: 1px solid #49345d; border-radius: 10px; background: #171020; color: #e6caff; font-size: 25px; line-height: 1; }
+.wa-group-search-overlay { position: absolute; z-index: 9; inset: 66px 0 68px; display: flex; flex-direction: column; min-height: 0; background: #0c0912; border-top: 1px solid #49345d; }
+.wa-group-search-overlay[hidden] { display: none !important; }
+.wa-group-search-overlay > header { display: flex; align-items: center; gap: 10px; min-height: 45px; padding: 5px 12px; border-bottom: 1px solid #30233d; color: #f0dcff; font-size: 13px; }
+.wa-group-search-overlay > header button { width: 32px; height: 32px; border: 0; border-radius: 8px; background: #21152d; color: #f0dcff; font-size: 22px; }
+#waGroupSearchForm { display: flex; gap: 8px; padding: 11px; border-bottom: 1px solid #30233d; }
+#waGroupSearchInput { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid #49345d; border-radius: 9px; outline: 0; background: #09070d; color: #fff; font: inherit; font-size: 13px; }
+#waGroupSearchForm button { padding: 0 14px; border: 0; border-radius: 9px; background: #8748bd; color: #fff; font-size: 12px; font-weight: 750; }
+.wa-group-search-status { margin: 0; padding: 8px 12px; color: #aa98ba; font-size: 11px; }
+.wa-group-search-results { display: grid; gap: 7px; min-height: 0; overflow-y: auto; padding: 0 11px 12px; }
+.wa-group-search-result { display: grid; gap: 5px; width: 100%; padding: 10px 11px; border: 1px solid #38264b; border-radius: 9px; background: #171020; color: #eee4f7; text-align: left; }
+.wa-group-search-result strong { color: #dfc1f5; font-size: 11px; }
+.wa-group-search-result span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; font-size: 12px; line-height: 1.4; }
+.wa-group-search-result time { color: #a998b8; font-size: 10px; }
+.wa-search-message-highlight { outline: 2px solid #c084fc !important; box-shadow: 0 0 0 4px rgba(192,132,252,.18) !important; }
