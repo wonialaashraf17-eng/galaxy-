@@ -95,3 +95,30 @@ CREATE TABLE IF NOT EXISTS chat_reads (
   read_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (conversation_id, user_id)
 );
+
+
+-- Group invitation links and member join requests.
+CREATE TABLE IF NOT EXISTS chat_group_invites (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ conversation_id UUID NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+ token_hash CHAR(64) NOT NULL UNIQUE,
+ created_by UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+ expires_at TIMESTAMPTZ NOT NULL,
+ revoked_at TIMESTAMPTZ,
+ use_count INTEGER NOT NULL DEFAULT 0,
+ max_uses INTEGER NOT NULL DEFAULT 100
+);
+CREATE INDEX IF NOT EXISTS idx_chat_group_invites_active ON chat_group_invites(conversation_id,expires_at DESC) WHERE revoked_at IS NULL;
+CREATE TABLE IF NOT EXISTS chat_group_join_requests (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ conversation_id UUID NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+ user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ invite_id UUID REFERENCES chat_group_invites(id) ON DELETE SET NULL,
+ status VARCHAR(16) NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','cancelled')),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+ reviewed_at TIMESTAMPTZ,
+ reviewed_by UUID REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_chat_group_join_requests_pending ON chat_group_join_requests(conversation_id,user_id) WHERE status='pending';
+CREATE INDEX IF NOT EXISTS idx_chat_group_join_requests_group_status ON chat_group_join_requests(conversation_id,status,created_at DESC);
