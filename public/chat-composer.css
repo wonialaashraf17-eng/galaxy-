@@ -418,3 +418,15 @@
 
 /* Galaxy AI styles live in /galaxy-ai.css. */
 
+
+
+/* Stable conversation layout: keep the message composer visible on every chat type. */
+.wa-thread { display:flex !important; flex-direction:column !important; min-height:0 !important; height:100% !important; overflow:hidden; }
+.wa-thread > .wa-thread-header { flex:0 0 auto; }
+.wa-thread > .wa-pinned-message-banner { flex:0 0 auto; max-height:88px; overflow:hidden; }
+.wa-thread > .wa-announcements-area { flex:0 1 auto; min-height:0; max-height:118px; overflow-y:auto; }
+.wa-thread > .wa-polls-area { flex:0 0 auto; max-height:48px; overflow:hidden; }
+.wa-thread > .wa-message-list { flex:1 1 0; min-height:0; width:100%; overflow-y:auto; overscroll-behavior:contain; }
+.wa-thread > .wa-composer-dock { flex:0 0 auto; position:relative; z-index:5; width:min(840px,calc(100% - 16px)); margin:0 auto max(8px,env(safe-area-inset-bottom)); }
+.wa-thread > .wa-composer-dock .wa-composer { width:100%; }
+@media (max-width:700px) { .welcome:has(.wa-chat-shell) { inset:66px 0 76px !important; height:auto; } .wa-thread > .wa-announcements-area { max-height:94px; } .wa-thread > .wa-pinned-message-banner { max-height:72px; } .wa-thread > .wa-message-list { padding:12px 10px; } .wa-thread > .wa-composer-dock { margin-bottom:max(5px,env(safe-area-inset-bottom)); } }
