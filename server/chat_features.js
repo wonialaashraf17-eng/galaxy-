@@ -237,20 +237,8 @@ router.get('/:id/messages/search', requireMember, async (req, res) => {
   try {
     const group = await pool.query('SELECT is_group FROM conversations WHERE id = $1', [req.params.id]);
     if (!group.rows[0]?.is_group) return res.status(400).json({ error: 'Message search is only available in group chats.' });
-    const result = await pool.query(
-      \`SELECT m.id, m.conversation_id, m.sender_id, u.username AS sender_username,
-              u.display_name AS sender_display_name, m.message_type, m.content,
-              m.media_url, m.created_at, m.pinned_at,
-              (m.sender_id = $3) AS is_own,
-              (SELECT COUNT(*)::int FROM chat_message_replies r WHERE r.message_id = m.id) AS reply_count
-       FROM messages m
-       JOIN users u ON u.id = m.sender_id
-       WHERE m.conversation_id = $1 AND m.deleted_at IS NULL
-         AND COALESCE(m.content, '') ILIKE $2
-       ORDER BY m.created_at DESC
-       LIMIT 50\`,
-      [req.params.id, '%' + query.replace(/[\\%_]/g, '\\$&') + '%', req.user.id]
-    );
+    const sql = 'SELECT m.id, m.conversation_id, m.sender_id, u.username AS sender_username, u.display_name AS sender_display_name, m.message_type, m.content, m.media_url, m.created_at, m.pinned_at, (m.sender_id = $3) AS is_own, (SELECT COUNT(*)::int FROM chat_message_replies r WHERE r.message_id = m.id) AS reply_count FROM messages m JOIN users u ON u.id = m.sender_id WHERE m.conversation_id = $1 AND m.deleted_at IS NULL AND COALESCE(m.content, \'\') ILIKE $2 ORDER BY m.created_at DESC LIMIT 50';
+    const result = await pool.query(sql, [req.params.id, '%' + query.replace(/[\\%_]/g, '\\$&') + '%', req.user.id]);
     return res.json({ messages: result.rows });
   } catch (error) {
     console.error('Search group messages failed:', error.message);
