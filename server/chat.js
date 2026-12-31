@@ -3,8 +3,16 @@ const crypto = require("crypto");
 const pool = require("./database/db");
 const { sendPushNotification } = require("./push");
 const { ONLINE_SQL, ready: presenceReady } = require("./presence");
+const fs = require("fs");
+const path = require("path");
+const groupSchemaReady = pool.query(
+  fs.readFileSync(path.join(__dirname, "database/chat_groups.sql"), "utf8")
+);
+
 const router = express.Router();
 const COOKIE_NAME = "galaxy_session";
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 
 function hashToken(token) {
   return crypto.createHash("sha256").update(token).digest("hex");
@@ -27,6 +35,7 @@ function getCookie(req, name) {
 
 async function requireUser(req, res, next) {
   try {
+    await groupSchemaReady;
     const token = getCookie(req, COOKIE_NAME);
 
     if (!token) {
@@ -157,6 +166,8 @@ async function listConversations(userId, state = "inbox") {
        c.id,
        c.title,
        c.is_group,
+       c.description,
+       c.avatar_url,
        c.created_at,
        s.archived_at,
        s.trashed_at,
@@ -182,7 +193,7 @@ async function listConversations(userId, state = "inbox") {
          WHERE gm.conversation_id = c.id
        ) AS member_count,
        CASE WHEN c.is_group = TRUE THEN (
-         SELECT json_agg(json_build_object('id', gu.id, 'username', gu.username, 'display_name', gu.display_name) ORDER BY gm.joined_at)
+         SELECT json_agg(json_build_object('id', gu.id, 'username', gu.username, 'display_name', gu.display_name, 'role', gm.role) ORDER BY gm.joined_at)
          FROM conversation_members gm
          JOIN users gu ON gu.id = gm.user_id
          WHERE gm.conversation_id = c.id
@@ -461,9 +472,10 @@ router.post("/groups", async (req, res) => {
     const conversation = created.rows[0];
     const memberIds = [req.user.id, ...usersResult.rows.map((user) => user.id)];
     await client.query(
-      `INSERT INTO conversation_members (conversation_id, user_id)
-       SELECT $1, member_id FROM unnest($2::uuid[]) AS member_id`,
-      [conversation.id, memberIds]
+      `INSERT INTO conversation_members (conversation_id, user_id, role)
+       SELECT $1, member_id, CASE WHEN member_id=$3 THEN 'owner' ELSE 'member' END
+       FROM unnest($2::uuid[]) AS member_id`,
+      [conversation.id, memberIds, req.user.id]
     );
     await client.query("COMMIT");
     return res.status(201).json({
@@ -580,6 +592,205 @@ router.post("/", async (req, res) => {
   } finally {
     client.release();
   }
+});
+
+// Read group details and the current member/role list.
+router.get("/:id/group-info", async (req, res) => {
+  if (!UUID_RE.test(String(req.params.id || ""))) {
+    return res.status(404).json({ error: "Group or member not found." });
+  }
+  try {
+    const result = await pool.query(
+      `SELECT c.id, c.title, c.description, c.avatar_url, c.created_by AS owner_id,
+        mine.role AS my_role,
+        (SELECT COUNT(*)::int FROM conversation_members x WHERE x.conversation_id=c.id) AS member_count,
+        COALESCE((SELECT json_agg(json_build_object(
+          'id', u.id, 'username', u.username, 'display_name', u.display_name,
+          'avatar_url', u.avatar_url, 'role', cm.role, 'joined_at', cm.joined_at
+        ) ORDER BY CASE cm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, cm.joined_at)
+          FROM conversation_members cm JOIN users u ON u.id=cm.user_id
+          WHERE cm.conversation_id=c.id AND u.is_active=TRUE), '[]'::json) AS members
+       FROM conversations c
+       JOIN conversation_members mine ON mine.conversation_id=c.id AND mine.user_id=$2
+       WHERE c.id=$1 AND c.is_group=TRUE`,
+      [req.params.id, req.user.id]
+    );
+    if (!result.rows[0]) return res.status(404).json({ error: "Group not found." });
+    return res.json({ group: result.rows[0] });
+  } catch (error) {
+    console.error("Load group details failed:", error.message);
+    return res.status(500).json({ error: "Could not load group details." });
+  }
+});
+
+// Update group name, description and optional HTTPS avatar.
+router.patch("/:id/group-info", async (req, res) => {
+  if (!UUID_RE.test(String(req.params.id || ""))) {
+    return res.status(404).json({ error: "Group or member not found." });
+  }
+  const title = String(req.body?.title || "").trim();
+  const description = String(req.body?.description || "").trim();
+  const avatarUrl = String(req.body?.avatar_url || "").trim();
+  if (title.length < 1 || title.length > 80) return res.status(400).json({ error: "Group name must be 1–80 characters." });
+  if (description.length > 500) return res.status(400).json({ error: "Description must be 500 characters or fewer." });
+  if (avatarUrl && (avatarUrl.length > 1000 || !/^https:\/\//i.test(avatarUrl))) return res.status(400).json({ error: "Group picture must use a valid HTTPS image URL." });
+  try {
+    const result = await pool.query(
+      `UPDATE conversations c SET title=$2, description=$3, avatar_url=$4
+       WHERE c.id=$1 AND c.is_group=TRUE
+         AND EXISTS (SELECT 1 FROM conversation_members m
+           WHERE m.conversation_id=c.id AND m.user_id=$5 AND m.role IN ('owner','admin'))
+       RETURNING c.id,c.title,c.description,c.avatar_url,c.created_by AS owner_id`,
+      [req.params.id, title, description, avatarUrl || null, req.user.id]
+    );
+    if (!result.rows[0]) return res.status(403).json({ error: "Only group owners and administrators can edit group details." });
+    return res.json({ group: result.rows[0] });
+  } catch (error) {
+    console.error("Update group details failed:", error.message);
+    return res.status(500).json({ error: "Could not update group details." });
+  }
+});
+
+// Add an existing active Galaxy user. Owners and admins may add members.
+router.post("/:id/group-members", async (req, res) => {
+  if (!UUID_RE.test(String(req.params.id || ""))) {
+    return res.status(404).json({ error: "Group or member not found." });
+  }
+  const username = String(req.body?.username || "").trim().toLowerCase();
+  if (!/^[a-z0-9_]{3,30}$/.test(username)) return res.status(400).json({ error: "Enter a valid Galaxy username." });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const group = await client.query(
+      `SELECT c.id FROM conversations c
+       JOIN conversation_members actor ON actor.conversation_id=c.id AND actor.user_id=$2
+       WHERE c.id=$1 AND c.is_group=TRUE AND actor.role IN ('owner','admin')
+       FOR UPDATE OF c`,
+      [req.params.id, req.user.id]
+    );
+    if (!group.rows[0]) {
+      await client.query("ROLLBACK");
+      return res.status(403).json({ error: "Only group owners and administrators can add members." });
+    }
+    const count = await client.query("SELECT COUNT(*)::int AS total FROM conversation_members WHERE conversation_id=$1", [req.params.id]);
+    if (count.rows[0].total >= 50) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ error: "This group has reached its 50-member limit." });
+    }
+    const user = await client.query("SELECT id,username,display_name,avatar_url FROM users WHERE username=$1 AND is_active=TRUE", [username]);
+    if (!user.rows[0]) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "That active Galaxy user was not found." });
+    }
+    const inserted = await client.query(
+      `INSERT INTO conversation_members (conversation_id,user_id,role)
+       VALUES ($1,$2,'member') ON CONFLICT (conversation_id,user_id) DO NOTHING
+       RETURNING user_id`,
+      [req.params.id, user.rows[0].id]
+    );
+    if (!inserted.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ error: "That user is already in this group." });
+    }
+    await client.query("COMMIT");
+    return res.status(201).json({ member: { ...user.rows[0], role: "member" } });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    console.error("Add group member failed:", error.message);
+    return res.status(500).json({ error: "Could not add this member." });
+  } finally { client.release(); }
+});
+
+// Only the owner can grant or revoke administrator privileges.
+router.patch("/:id/group-members/:userId/role", async (req, res) => {
+  if (!UUID_RE.test(String(req.params.id || "")) || !UUID_RE.test(String(req.params.userId || ""))) {
+    return res.status(404).json({ error: "Group or member not found." });
+  }
+  const role = req.body?.role;
+  if (!["admin", "member"].includes(role)) return res.status(400).json({ error: "Choose admin or member." });
+  try {
+    const result = await pool.query(
+      `UPDATE conversation_members target SET role=$4
+       FROM conversations c, conversation_members actor
+       WHERE target.conversation_id=$1 AND target.user_id=$3
+         AND c.id=target.conversation_id AND c.is_group=TRUE
+         AND actor.conversation_id=c.id AND actor.user_id=$2 AND actor.role='owner'
+         AND target.role <> 'owner'
+       RETURNING target.user_id,target.role`,
+      [req.params.id, req.user.id, req.params.userId, role]
+    );
+    if (!result.rows[0]) return res.status(403).json({ error: "Only the group owner can change administrator roles, and the owner role cannot be changed here." });
+    return res.json({ member: result.rows[0] });
+  } catch (error) {
+    console.error("Change group role failed:", error.message);
+    return res.status(500).json({ error: "Could not update this member's role." });
+  }
+});
+
+// Members can leave; owners must transfer ownership first. Owners/admins can remove members.
+router.delete("/:id/group-members/:userId", async (req, res) => {
+  if (!UUID_RE.test(String(req.params.id || "")) || !UUID_RE.test(String(req.params.userId || ""))) {
+    return res.status(404).json({ error: "Group or member not found." });
+  }
+  const targetId = req.params.userId;
+  const leavingSelf = String(targetId) === String(req.user.id);
+  try {
+    const result = await pool.query(
+      `DELETE FROM conversation_members target
+       USING conversations c
+       WHERE target.conversation_id=$1 AND target.user_id=$3
+         AND c.id=target.conversation_id AND c.is_group=TRUE
+         AND target.role <> 'owner'
+         AND (
+           ($2::uuid=$3::uuid)
+           OR EXISTS (SELECT 1 FROM conversation_members actor
+             WHERE actor.conversation_id=c.id AND actor.user_id=$2
+               AND actor.role='owner')
+           OR (target.role='member' AND EXISTS (SELECT 1 FROM conversation_members actor
+             WHERE actor.conversation_id=c.id AND actor.user_id=$2 AND actor.role='admin'))
+         )
+       RETURNING target.user_id`,
+      [req.params.id, req.user.id, targetId]
+    );
+    if (!result.rowCount) return res.status(403).json({ error: "You cannot remove this member. Group owners must transfer ownership before leaving." });
+    return res.json({ ok: true, left: leavingSelf });
+  } catch (error) {
+    console.error("Remove group member failed:", error.message);
+    return res.status(500).json({ error: "Could not remove this member." });
+  }
+});
+
+// Transfer ownership to an existing group member.
+router.post("/:id/transfer-ownership", async (req, res) => {
+  if (!UUID_RE.test(String(req.params.id || ""))) {
+    return res.status(404).json({ error: "Group or member not found." });
+  }
+  const nextOwnerId = String(req.body?.user_id || "");
+  if (!UUID_RE.test(nextOwnerId)) return res.status(400).json({ error: "Choose a valid group member." });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const group = await client.query(
+      `SELECT c.id FROM conversations c
+       JOIN conversation_members owner ON owner.conversation_id=c.id AND owner.user_id=$2 AND owner.role='owner'
+       JOIN conversation_members next ON next.conversation_id=c.id AND next.user_id=$3
+       WHERE c.id=$1 AND c.is_group=TRUE FOR UPDATE OF c`,
+      [req.params.id, req.user.id, nextOwnerId]
+    );
+    if (!group.rows[0] || String(nextOwnerId) === String(req.user.id)) {
+      await client.query("ROLLBACK");
+      return res.status(403).json({ error: "Only the current owner can transfer ownership to another group member." });
+    }
+    await client.query("UPDATE conversation_members SET role='admin' WHERE conversation_id=$1 AND user_id=$2", [req.params.id, req.user.id]);
+    await client.query("UPDATE conversation_members SET role='owner' WHERE conversation_id=$1 AND user_id=$2", [req.params.id, nextOwnerId]);
+    await client.query("UPDATE conversations SET created_by=$2 WHERE id=$1", [req.params.id, nextOwnerId]);
+    await client.query("COMMIT");
+    return res.json({ ok: true, owner_id: nextOwnerId });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    console.error("Transfer group ownership failed:", error.message);
+    return res.status(500).json({ error: "Could not transfer group ownership." });
+  } finally { client.release(); }
 });
 
 // Load the latest 100 messages in a conversation.
