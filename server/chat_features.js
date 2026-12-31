@@ -132,6 +132,65 @@ async function requireMember(req, res, next) {
 }
 
 router.use(requireUser);
+// Group polls. Every group member can create polls and change their vote.
+async function loadGroupPolls(conversationId, userId) {
+  const result = await pool.query(
+    `SELECT p.id, p.question, p.created_at, p.closed_at, u.display_name AS creator_name,
+      COALESCE((SELECT json_agg(json_build_object('id', o.id, 'text', o.option_text,
+        'votes', (SELECT COUNT(*)::int FROM chat_poll_votes v WHERE v.option_id = o.id),
+        'voted_by_me', EXISTS (SELECT 1 FROM chat_poll_votes mine WHERE mine.option_id = o.id AND mine.user_id = $2)
+      ) ORDER BY o.position) FROM chat_poll_options o WHERE o.poll_id = p.id), '[]'::json) AS options,
+      (SELECT COUNT(*)::int FROM chat_poll_votes v WHERE v.poll_id = p.id) AS total_votes,
+      (SELECT mine.option_id FROM chat_poll_votes mine WHERE mine.poll_id = p.id AND mine.user_id = $2 LIMIT 1) AS my_vote_option_id
+     FROM chat_polls p JOIN conversations c ON c.id = p.conversation_id AND c.is_group = TRUE
+     JOIN users u ON u.id = p.created_by WHERE p.conversation_id = $1
+     ORDER BY p.created_at DESC LIMIT 20`, [conversationId, userId]);
+  return result.rows;
+}
+
+router.get('/:id/polls', requireMember, async (req, res) => {
+  try {
+    const group = await pool.query('SELECT is_group FROM conversations WHERE id = $1', [req.params.id]);
+    if (!group.rows[0]?.is_group) return res.status(400).json({ error: 'Polls are only available in group chats.' });
+    return res.json({ polls: await loadGroupPolls(req.params.id, req.user.id) });
+  } catch (error) { console.error('Load group polls failed:', error.message); return res.status(500).json({ error: 'Could not load group polls.' }); }
+});
+
+router.post('/:id/polls', requireMember, async (req, res) => {
+  const question = String(req.body?.question || '').trim();
+  const rawOptions = Array.isArray(req.body?.options) ? req.body.options : [];
+  const options = [...new Set(rawOptions.map((item) => String(item || '').trim()).filter(Boolean))];
+  if (question.length < 3 || question.length > 300) return res.status(400).json({ error: 'Poll question must be 3–300 characters.' });
+  if (options.length < 2 || options.length > 8) return res.status(400).json({ error: 'Add between 2 and 8 different poll options.' });
+  if (options.some((item) => item.length > 160)) return res.status(400).json({ error: 'Each poll option must be 160 characters or fewer.' });
+  let client;
+  try {
+    const group = await pool.query('SELECT is_group FROM conversations WHERE id = $1', [req.params.id]);
+    if (!group.rows[0]?.is_group) return res.status(400).json({ error: 'Polls are only available in group chats.' });
+    client = await pool.connect(); await client.query('BEGIN');
+    const created = await client.query('INSERT INTO chat_polls (conversation_id, created_by, question) VALUES ($1, $2, $3) RETURNING id', [req.params.id, req.user.id, question]);
+    for (let index = 0; index < options.length; index += 1) await client.query('INSERT INTO chat_poll_options (poll_id, option_text, position) VALUES ($1, $2, $3)', [created.rows[0].id, options[index], index]);
+    await client.query('COMMIT');
+    const polls = await loadGroupPolls(req.params.id, req.user.id);
+    return res.status(201).json({ poll: polls.find((poll) => poll.id === created.rows[0].id) || null });
+  } catch (error) { if (client) await client.query('ROLLBACK').catch(() => {}); console.error('Create group poll failed:', error.message); return res.status(500).json({ error: 'Could not create this poll.' }); }
+  finally { client?.release(); }
+});
+
+router.post('/:id/polls/:pollId/vote', requireMember, async (req, res) => {
+  const pollId = req.params.pollId; const optionId = String(req.body?.option_id || '');
+  if (!validId(pollId) || !validId(optionId)) return res.status(400).json({ error: 'Choose a valid poll option.' });
+  try {
+    const group = await pool.query('SELECT is_group FROM conversations WHERE id = $1', [req.params.id]);
+    if (!group.rows[0]?.is_group) return res.status(400).json({ error: 'Polls are only available in group chats.' });
+    const option = await pool.query(`SELECT o.id FROM chat_poll_options o JOIN chat_polls p ON p.id = o.poll_id WHERE p.id = $1 AND p.conversation_id = $2 AND p.closed_at IS NULL AND o.id = $3`, [pollId, req.params.id, optionId]);
+    if (!option.rowCount) return res.status(404).json({ error: 'Poll option not found or poll is closed.' });
+    await pool.query(`INSERT INTO chat_poll_votes (poll_id, option_id, user_id) VALUES ($1, $2, $3) ON CONFLICT (poll_id, user_id) DO UPDATE SET option_id = EXCLUDED.option_id, created_at = NOW()`, [pollId, optionId, req.user.id]);
+    const polls = await loadGroupPolls(req.params.id, req.user.id);
+    return res.json({ poll: polls.find((poll) => poll.id === pollId) || null });
+  } catch (error) { console.error('Vote in group poll failed:', error.message); return res.status(500).json({ error: 'Could not record your vote.' }); }
+});
+
 // Group message pins: only group owners and admins may change the active pin.
 async function getGroupPinPermission(conversationId, userId) {
   const result = await pool.query(
