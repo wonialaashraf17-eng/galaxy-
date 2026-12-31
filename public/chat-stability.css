@@ -214,3 +214,93 @@
 .wa-group-form input { width: 100%; min-width: 0; }
 .wa-group-form button { justify-self: start; }
 .wa-thread-header[data-is-group="true"] .wa-call-actions { display: none !important; }
+
+
+/* Galaxy group management panel */
+.wa-thread-header .wa-group-manage-trigger {
+  margin-left: auto;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid #74439a;
+  border-radius: 18px;
+  background: #241332;
+  color: #f3ddff;
+  font-size: 12px;
+  font-weight: 650;
+}
+.wa-thread-header .wa-avatar img,
+.wa-group-member .wa-avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+.wa-thread:has(.wa-group-management) {
+  grid-template-rows: 66px auto minmax(0,1fr) auto 68px;
+}
+.wa-group-management {
+  display: grid;
+  gap: 12px;
+  max-height: 42vh;
+  padding: 12px clamp(12px,3vw,24px);
+  overflow-y: auto;
+  border-bottom: 1px solid #553477;
+  background: #10091d;
+}
+.wa-group-management[hidden] { display: none; }
+.wa-group-details-form,
+.wa-group-add {
+  display: grid;
+  gap: 8px;
+}
+.wa-group-details-form label,
+.wa-group-add > strong,
+.wa-group-member-heading {
+  color: #eadbfa;
+  font-size: 12px;
+  font-weight: 650;
+}
+.wa-group-details-form input,
+.wa-group-details-form textarea,
+.wa-group-add input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin-top: 5px;
+  padding: 9px 11px;
+  border: 1px solid #4a3062;
+  border-radius: 10px;
+  background: #1b1229;
+  color: #fff;
+  font: inherit;
+}
+.wa-group-details-form button,
+.wa-group-add button,
+.wa-group-member-actions button {
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid #704594;
+  border-radius: 9px;
+  background: #2a1740;
+  color: #f7eaff;
+  font-size: 11px;
+  font-weight: 650;
+}
+.wa-group-details-form button { justify-self: start; }
+.wa-group-add form { display: flex; gap: 8px; }
+.wa-group-add form input { flex: 1; }
+.wa-group-member-heading { display: flex; justify-content: space-between; align-items: center; }
+.wa-group-members { display: grid; gap: 7px; }
+.wa-group-member { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 8px; border: 1px solid #332047; border-radius: 11px; background: #1a1026; }
+.wa-group-member > .wa-avatar { flex: 0 0 34px; width: 34px; height: 34px; font-size: 13px; }
+.wa-group-member > div:nth-child(2) { display: grid; flex: 1; min-width: 0; gap: 3px; }
+.wa-group-member > div:nth-child(2) strong { overflow: hidden; color: #f5efff; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.wa-group-member > div:nth-child(2) small { color: #aa9abf; font-size: 10px; }
+.wa-group-member-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.wa-group-management #waGroupManagementStatus { min-height: 14px; margin: 0; color: #d5a6ff; font-size: 11px; }
+@media(max-width:700px) {
+  .wa-thread:has(.wa-group-management) { grid-template-rows: 60px auto minmax(0,1fr) auto 64px; }
+  .wa-group-management { max-height: 46vh; padding: 10px; }
+  .wa-group-member { align-items: flex-start; flex-wrap: wrap; }
+  .wa-group-member-actions { width: 100%; justify-content: flex-start; padding-left: 42px; }
+}
