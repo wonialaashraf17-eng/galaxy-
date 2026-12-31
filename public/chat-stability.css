@@ -207,8 +207,9 @@
 
 
 /* Group chat creation */
-.wa-group-create { margin: 8px 0 12px; border: 1px solid var(--line, rgba(255,255,255,.12)); border-radius: 12px; background: rgba(255,255,255,.025); }
-.wa-group-create > summary { padding: 10px 12px; cursor: pointer; color: var(--text, #fff); font-size: 13px; font-weight: 650; list-style-position: inside; }
+.wa-group-create { display: block; margin: 10px 0 14px; padding: 12px; border: 1px solid #75449a; border-radius: 14px; background: linear-gradient(145deg,rgba(111,43,151,.22),rgba(255,255,255,.035)); }
+.wa-group-create-heading { display: flex; flex-direction: column; gap: 3px; padding: 0 2px 9px; color: var(--text, #fff); font-size: 14px; }
+.wa-group-create-heading span { color: #bda9cf; font-size: 11px; font-weight: 400; }
 .wa-group-form { display: grid; gap: 8px; padding: 0 10px 10px; }
 .wa-group-form textarea { width: 100%; min-height: 62px; resize: vertical; padding: 10px 12px; border: 1px solid var(--line, rgba(255,255,255,.14)); border-radius: 10px; background: rgba(0,0,0,.18); color: var(--text, #fff); font: inherit; }
 .wa-group-form input { width: 100%; min-width: 0; }
