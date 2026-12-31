@@ -193,7 +193,7 @@ async function listConversations(userId, state = "inbox") {
          WHERE gm.conversation_id = c.id
        ) AS member_count,
        CASE WHEN c.is_group = TRUE THEN (
-         SELECT json_agg(json_build_object('id', gu.id, 'username', gu.username, 'display_name', gu.display_name, 'role', gm.role) ORDER BY gm.joined_at)
+         SELECT json_agg(json_build_object('id', gu.id, 'username', gu.username, 'display_name', gu.display_name, 'avatar_url', gu.avatar_url, 'role', gm.role) ORDER BY gm.joined_at)
          FROM conversation_members gm
          JOIN users gu ON gu.id = gm.user_id
          WHERE gm.conversation_id = c.id
@@ -483,8 +483,8 @@ router.post("/groups", async (req, res) => {
         ...conversation,
         member_count: memberIds.length,
         group_members: [
-          { id: req.user.id, username: req.user.username, display_name: req.user.display_name },
-          ...usersResult.rows
+          { id: req.user.id, username: req.user.username, display_name: req.user.display_name, avatar_url: req.user.avatar_url || null, role: "owner" },
+          ...usersResult.rows.map((user) => ({ ...user, role: "member" }))
         ]
       }
     });
@@ -812,6 +812,7 @@ router.get("/:id/messages", async (req, res) => {
          m.client_message_id,
          u.username AS sender_username,
          u.display_name AS sender_display_name,
+         u.avatar_url AS sender_avatar_url,
          CASE WHEN m.deleted_at IS NOT NULL AND c.is_group THEN 'text' ELSE m.message_type END AS message_type,
          CASE WHEN m.deleted_at IS NOT NULL AND c.is_group THEN 'This message was deleted' ELSE m.content END AS content,
          CASE WHEN m.deleted_at IS NOT NULL AND c.is_group THEN NULL ELSE m.media_url END AS media_url,

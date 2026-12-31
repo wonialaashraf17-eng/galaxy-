@@ -30,6 +30,8 @@
   let lastGroupPolls = [];
   let groupPollsExpanded = false;
   let uploadInFlight = false;
+  let activeGroup = null; // the open group conversation (members, title, photo)
+  let openActionsId = null; // group message whose action row is open
 
   const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const apiBase = () => (typeof GALAXY_API_BASE !== "undefined" ? GALAXY_API_BASE : "");
@@ -43,6 +45,51 @@
     return `<span class="wa-avatar ${extraClass}"${tag}>${photo ? `<img src="${escape(photo)}" alt="" loading="lazy" decoding="async">` : escape((String(name).trim()[0] || "G").toUpperCase())}</span>`;
   }
   const time = (value) => value ? new Date(value).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
+
+  /* ---- Group conversation look: member colours, avatars, day dividers ---- */
+  const SENDER_COLORS = ["#7fe3ff", "#ffb86b", "#c9a7ff", "#7dffb6", "#ff92c8", "#ffe07a", "#94b8ff", "#ff9f8f"];
+  function senderColor(id) {
+    let hash = 0;
+    for (const ch of String(id || "")) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+    return SENDER_COLORS[hash % SENDER_COLORS.length];
+  }
+  const dayKey = (value) => { const d = new Date(value); return Number.isNaN(d.getTime()) ? "" : d.toDateString(); };
+  function dayLabel(value) {
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return "";
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const day = new Date(d); day.setHours(0, 0, 0, 0);
+    const diff = Math.round((today - day) / 86400000);
+    if (diff === 0) return "Today";
+    if (diff === 1) return "Yesterday";
+    if (diff > 1 && diff < 7) return d.toLocaleDateString([], { weekday: "long" });
+    return d.toLocaleDateString([], { month: "short", day: "numeric", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+  }
+  const memberName = (person) => person?.display_name || person?.username || "Member";
+  function groupOthers(conversation) {
+    const members = Array.isArray(conversation?.group_members) ? conversation.group_members : [];
+    return members.filter((member) => String(member.id) !== String(currentUser?.id));
+  }
+  // A group's photo, or its first members' initials overlapping like a little constellation.
+  function groupAvatarMarkup(conversation, extraClass = "") {
+    const photo = safePhoto(conversation?.avatar_url);
+    const title = conversation?.title || "Group";
+    if (photo) return `<span class="wa-avatar wa-group-avatar has-photo ${extraClass}"><img src="${escape(photo)}" alt="" loading="lazy" decoding="async"></span>`;
+    const others = groupOthers(conversation).slice(0, 2);
+    if (others.length < 2) return `<span class="wa-avatar wa-group-avatar ${extraClass}">${escape((String(title).trim()[0] || "G").toUpperCase())}</span>`;
+    return `<span class="wa-avatar wa-group-avatar is-stack ${extraClass}" aria-hidden="true">${others.map((person) => {
+      const pic = safePhoto(person.avatar_url);
+      return `<i style="--member:${senderColor(person.id)}">${pic ? `<img src="${escape(pic)}" alt="" loading="lazy" decoding="async">` : escape((memberName(person).trim()[0] || "G").toUpperCase())}</i>`;
+    }).join("")}</span>`;
+  }
+  function groupSubtitle(conversation) {
+    const members = Array.isArray(conversation?.group_members) ? conversation.group_members : [];
+    const count = Number(conversation?.member_count || members.length || 0);
+    const names = groupOthers(conversation).slice(0, 3).map((person) => memberName(person).split(" ")[0]);
+    const extra = Math.max(0, groupOthers(conversation).length - names.length);
+    const list = names.length ? `${names.join(", ")}${extra ? ` +${extra}` : ""}, You` : "You";
+    return `${count} member${count === 1 ? "" : "s"} · ${list}`;
+  }
 
   function readJsonCache(key, fallback) {
     try {
@@ -192,12 +239,19 @@
 
   function rowMarkup(conversation) {
     const person = conversation.other_user || {};
-    const title = person.display_name || person.username || conversation.title || "Conversation";
-    const preview = previewText(conversation.last_message);
+    const isGroup = conversation.is_group === true;
+    const title = isGroup ? (conversation.title || "Group") : (person.display_name || person.username || conversation.title || "Conversation");
+    let preview = previewText(conversation.last_message);
+    if (isGroup && conversation.last_message?.sender_id) {
+      const mine = String(conversation.last_message.sender_id) === String(currentUser?.id);
+      const sender = (conversation.group_members || []).find((member) => String(member.id) === String(conversation.last_message.sender_id));
+      if (mine) preview = `You: ${preview}`;
+      else if (sender) preview = `${memberName(sender).split(" ")[0]}: ${preview}`;
+    }
     const stamp = conversation.last_message?.created_at ? time(conversation.last_message.created_at) : "";
-    return `<button type="button" class="wa-chat-row ${String(conversation.id) === String(conversationId) ? "selected" : ""}" data-chat-id="${escape(conversation.id)}">
-      ${avatarMarkup(person, title)}
-      <span class="wa-chat-copy"><strong>${escape(title)}</strong><small>${escape(preview)}</small></span>
+    return `<button type="button" class="wa-chat-row ${isGroup ? "is-group " : ""}${String(conversation.id) === String(conversationId) ? "selected" : ""}" data-chat-id="${escape(conversation.id)}">
+      ${isGroup ? groupAvatarMarkup(conversation) : avatarMarkup(person, title)}
+      <span class="wa-chat-copy"><strong>${escape(title)}${isGroup ? `<span class="wa-group-row-badge">${Number(conversation.member_count || conversation.group_members?.length || 0)}</span>` : ""}</strong><small>${escape(preview)}</small></span>
       <time>${escape(stamp)}</time>
     </button>`;
   }
@@ -252,7 +306,8 @@
     return `<a class="wa-file-link" href="${url}?download=1" target="_blank" rel="noopener"><span class="wa-file-icon" aria-hidden="true">📎</span><span class="wa-file-name">${safeLabel}</span><span class="wa-file-dl" aria-hidden="true">↓</span></a>`;
   }
 
-  function messageMarkup(message, peerRead, reactionRows) {
+  function messageMarkup(message, peerRead, reactionRows, prev = null) {
+    if (activeIsGroup) return groupMessageMarkup(message, reactionRows, prev);
     const own = message.is_own === true || (currentUser && String(message.sender_id) === String(currentUser.id));
     const media = mediaMarkup(message);
     const stateClass = message._pending ? "pending" : message._failed ? "failed" : "";
@@ -304,6 +359,67 @@
     </article>`;
   }
 
+
+  // Group messages: a member's back-to-back messages sit together under one name and photo,
+  // and the actions live in a tidy row behind ⋯ instead of on every bubble.
+  function groupMessageMarkup(message, reactionRows, prev) {
+    const own = message.is_own === true || (currentUser && String(message.sender_id) === String(currentUser.id));
+    const deleted = message.is_deleted === true;
+    const settled = !message._pending && !message._failed;
+    const startsRun = !prev || String(prev.sender_id) !== String(message.sender_id) || dayKey(prev.created_at) !== dayKey(message.created_at)
+      || Math.abs(new Date(message.created_at) - new Date(prev.created_at)) > 5 * 60 * 1000;
+    const media = deleted ? "" : mediaMarkup(message);
+    const stateClass = message._pending ? " pending" : message._failed ? " failed" : "";
+    const reactions = settled ? reactionRows.filter((item) => String(item.message_id) === String(message.id)) : [];
+    const name = message.sender_display_name || message.sender_username || "Member";
+    const color = senderColor(message.sender_id);
+    const canManage = ["owner", "admin"].includes(activeGroupRole);
+    const captionHtml = message._upload
+      ? (message.content && message.content !== message._name ? `<p class="wa-file-caption">${escape(message.content)}</p>` : "")
+      : message.content && !message.media_url
+        ? `<p>${escape(message.content)}</p>`
+        : message.media_url && message.message_type !== "file" && message.content
+          ? `<p class="wa-file-caption">${escape(message.content)}</p>`
+          : "";
+    const statusIcon = message._pending
+      ? '<span class="wa-pending-dot" title="Sending…">◔</span>'
+      : message._failed
+        ? `<span class="wa-failed-mark" title="Not sent">!</span>${message._upload ? "" : `<button type="button" class="wa-retry-text" data-retry="${escape(message.client_message_id)}">Not sent · Retry</button>`}<button type="button" class="wa-discard" data-discard="${escape(message.client_message_id)}" aria-label="Delete unsent message">✕</button>`
+        : own ? '<span class="wa-sent" title="Sent">✓</span>' : "";
+    const actions = [];
+    if (settled && !deleted) {
+      actions.push(`<button type="button" class="wa-gm-action" data-open-thread="${escape(message.id)}"><span aria-hidden="true">↩</span>Reply</button>`);
+      actions.push(`<button type="button" class="wa-gm-action wa-add-reaction" data-reaction-picker="${escape(message.id)}"><span aria-hidden="true">☺</span>React</button>`);
+      actions.push(`<button type="button" class="wa-gm-action" data-forward-message="${escape(message.id)}"><span aria-hidden="true">↪</span>Forward</button>`);
+      if (canManage) actions.push(`<button type="button" class="wa-gm-action" data-pin-message="${escape(message.id)}" data-pinned="${message.pinned_at ? "true" : "false"}"><span aria-hidden="true">📌</span>${message.pinned_at ? "Unpin" : "Pin"}</button>`);
+      if (own && message.message_type === "text" && Date.now() - new Date(message.created_at).getTime() <= 15 * 60 * 1000) actions.push(`<button type="button" class="wa-gm-action" data-edit-message="${escape(message.id)}"><span aria-hidden="true">✎</span>Edit</button>`);
+      if (own || canManage) actions.push(`<button type="button" class="wa-gm-action danger" data-delete-message="${escape(message.id)}"><span aria-hidden="true">🗑</span>Delete</button>`);
+    }
+    const isOpen = actions.length && String(openActionsId) === String(message.id);
+    const replies = Number(message.reply_count || 0);
+    const repliesChip = settled && !deleted && replies
+      ? `<button type="button" class="wa-gm-replies" data-open-thread="${escape(message.id)}"><span aria-hidden="true">💬</span>${replies} ${replies === 1 ? "reply" : "replies"}</button>` : "";
+    const reactionHtml = reactions.length && !deleted
+      ? `<div class="wa-reactions">${reactions.map((item) => `<button type="button" class="wa-reaction ${item.mine ? "mine" : ""}" data-react="${escape(message.id)}" data-emoji="${escape(item.emoji)}">${escape(item.emoji)} <small>${item.count}</small></button>`).join("")}</div>` : "";
+    const avatar = own ? "" : startsRun
+      ? avatarMarkup({ username: message.sender_username, display_name: name, avatar_url: message.sender_avatar_url }, name, "wa-gm-avatar")
+      : '<span class="wa-gm-avatar-gap" aria-hidden="true"></span>';
+
+    return `<div class="wa-gm-row ${own ? "own" : "received"} ${startsRun ? "run-start" : "run-cont"}">
+      ${avatar}
+      <article class="wa-message wa-gm ${own ? "own" : "received"}${stateClass}${message._upload ? " uploading" : ""}${message.pinned_at ? " is-pinned" : ""}${deleted ? " wa-message-deleted" : ""}${isOpen ? " actions-open" : ""}" data-message-id="${escape(message.id)}" style="--sender:${color}">
+        ${!own && startsRun ? `<strong class="wa-sender">${escape(name)}</strong>` : ""}
+        ${message.forwarded_from_name ? `<small class="wa-forwarded-label">↪ Forwarded from ${escape(message.forwarded_from_name)}</small>` : ""}
+        ${message.pinned_at ? '<span class="wa-message-pinned-mark">📌 Pinned</span>' : ""}
+        ${media}
+        ${deleted ? '<p class="wa-deleted-message-text">This message was deleted</p>' : captionHtml}
+        <footer><time datetime="${escape(message.created_at)}">${escape(time(message.created_at))}</time>${message.edited_at && !deleted ? '<small class="wa-message-edited">Edited</small>' : ""}${statusIcon}${actions.length ? `<button type="button" class="wa-gm-more" data-message-menu="${escape(message.id)}" aria-label="Message actions" aria-expanded="${isOpen ? "true" : "false"}">⋯</button>` : ""}</footer>
+        ${reactionHtml}${repliesChip}
+        ${actions.length ? `<div class="wa-gm-actions" role="group" aria-label="Message actions">${actions.join("")}</div>` : ""}
+      </article>
+    </div>`;
+  }
+
   function renderMessageList(id, messages, peerRead = lastPeerRead, reactionRows = lastReactions, forceScroll = false) {
     const list = document.getElementById("waMessageList");
     if (!list || String(conversationId) !== String(id)) return;
@@ -312,9 +428,16 @@
     const optimistic = pendingMessages.get(String(id)) || [];
     const combined = [...messages, ...optimistic];
 
-    const rendered = combined.length
-      ? combined.map((message) => messageMarkup(message, peerRead, reactionRows)).join("")
-      : '<div class="wa-empty-thread">Say hello, or tap + to share a photo, video, or file ✨</div>';
+    const rendered = !combined.length
+      ? `<div class="wa-empty-thread">${activeIsGroup ? "Say hello to the group, or tap + to share a photo, video, or file ✨" : "Say hello, or tap + to share a photo, video, or file ✨"}</div>`
+      : activeIsGroup
+        ? combined.map((message, index) => {
+            const prev = combined[index - 1] || null;
+            const divider = !prev || dayKey(prev.created_at) !== dayKey(message.created_at)
+              ? `<div class="wa-day-divider" role="separator"><span>${escape(dayLabel(message.created_at))}</span></div>` : "";
+            return divider + messageMarkup(message, peerRead, reactionRows, divider ? null : prev);
+          }).join("")
+        : combined.map((message) => messageMarkup(message, peerRead, reactionRows)).join("");
 
     if (list.dataset.renderedHtml !== rendered || list.dataset.renderedConversation !== String(id)) {
       const oldTop = list.scrollTop;
@@ -442,8 +565,27 @@
     }
   }
 
+  function setActionsOpen(messageId) {
+    openActionsId = messageId ? String(messageId) : null;
+    document.querySelectorAll("#waMessageList .wa-gm.actions-open").forEach((item) => {
+      if (item.dataset.messageId !== openActionsId) {
+        item.classList.remove("actions-open");
+        item.querySelector("[data-message-menu]")?.setAttribute("aria-expanded", "false");
+      }
+    });
+    if (!openActionsId) return;
+    const target = document.querySelector(`#waMessageList .wa-gm[data-message-id="${CSS.escape(openActionsId)}"]`);
+    target?.classList.add("actions-open");
+    target?.querySelector("[data-message-menu]")?.setAttribute("aria-expanded", "true");
+  }
+
   function bindReactions(list) {
-    list.querySelectorAll("[data-open-thread]").forEach((button) => button.addEventListener("click", () => openMessageThread(button.dataset.openThread)));
+    list.querySelectorAll("[data-message-menu]").forEach((button) => button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const id = button.dataset.messageMenu;
+      setActionsOpen(String(openActionsId) === String(id) ? null : id);
+    }));
+    list.querySelectorAll("[data-open-thread]").forEach((button) => button.addEventListener("click", () => { setActionsOpen(null); openMessageThread(button.dataset.openThread); }));
     list.querySelectorAll("[data-reaction-picker]").forEach((button) => button.addEventListener("click", (event) => {
       event.stopPropagation();
       document.querySelector(".wa-reaction-picker")?.remove();
@@ -460,7 +602,7 @@
     list.querySelectorAll("[data-pin-message]").forEach((button) => button.addEventListener("click", (event) => {
       event.stopPropagation();
       const messageId = button.dataset.pinMessage;
-      const pinned = button.textContent.trim() === "Unpin";
+      const pinned = button.dataset.pinned ? button.dataset.pinned === "true" : button.textContent.trim() === "Unpin";
       updatePinnedMessage(messageId, pinned);
     }));
     list.querySelectorAll("[data-edit-message]").forEach((button) => button.addEventListener("click", async () => {
@@ -484,7 +626,7 @@
       } catch (error) { setStatus(error.message || "Could not delete message.", "error"); }
       finally { button.disabled = false; }
     }));
-    list.querySelectorAll("[data-forward-message]").forEach((button) => button.addEventListener("click", () => openForwardPicker(button.dataset.forwardMessage)));
+    list.querySelectorAll("[data-forward-message]").forEach((button) => button.addEventListener("click", () => { setActionsOpen(null); openForwardPicker(button.dataset.forwardMessage); }));
     list.querySelectorAll("[data-retry]").forEach((button) => button.addEventListener("click", () => retryMessage(button.dataset.retry)));
     list.querySelectorAll("[data-cancel-upload]").forEach((button) => button.addEventListener("click", () => cancelUpload(button.dataset.cancelUpload)));
     list.querySelectorAll("[data-discard]").forEach((button) => button.addEventListener("click", () => {
@@ -1312,6 +1454,8 @@
     clearPendingAttachment();
     conversationId = String(conversation.id);
     activeIsGroup = conversation.is_group === true;
+    activeGroup = activeIsGroup ? conversation : null;
+    openActionsId = null;
     const myGroupMember = Array.isArray(conversation.group_members)
       ? conversation.group_members.find((member) => String(member.id) === String(currentUser?.id))
       : null;
@@ -1324,18 +1468,19 @@
 
     const person = conversation.other_user || {};
     activePeer = person;
-    const name = person.display_name || person.username || conversation.title || "Conversation";
+    const name = activeIsGroup ? (conversation.title || "Group") : (person.display_name || person.username || conversation.title || "Conversation");
     const panel = document.getElementById("waThreadPanel");
     if (!panel) return;
+    const memberCount = Number(conversation.member_count || conversation.group_members?.length || 0);
 
-    panel.innerHTML = `<section class="wa-thread">
-      <header class="wa-thread-header" data-conversation-id="${escape(conversation.id)}" data-peer-name="${escape(name)}">
+    panel.innerHTML = `<section class="wa-thread${activeIsGroup ? " is-group" : ""}">
+      <header class="wa-thread-header" data-conversation-id="${escape(conversation.id)}" data-peer-name="${escape(name)}"${activeIsGroup ? ' data-is-group="true"' : ""}>
         <button id="waMobileBack" class="wa-icon-btn wa-mobile-back" type="button" aria-label="Back to chats">‹</button>
-        ${avatarMarkup(person, name)}
+        ${activeIsGroup ? `<button type="button" class="wa-group-title" id="waGroupTitle" aria-label="Show group members">${groupAvatarMarkup(conversation)}<span class="wa-thread-name"><strong>${escape(name)}</strong><small id="waGroupSubtitle">${escape(groupSubtitle(conversation))}</small></span></button>` : `${avatarMarkup(person, name)}
         <div class="wa-thread-name">
           <strong>${escape(name)}</strong>
           <small id="waOnlineStatus">${person.online ? '<i class="wa-online-dot"></i> online' : "Galaxy chat"}</small>
-        </div>
+        </div>`}
         <span class="wa-typing" id="waTypingStatus" aria-live="polite"></span>
         ${activeIsGroup ? '<button type="button" class="wa-group-search-trigger" id="waGroupSearchTrigger" aria-label="Search group messages" title="Search messages">⌕</button>' : ''}
       </header>
@@ -1344,7 +1489,32 @@
         <span><strong>Pinned message</strong><small id="waPinnedMessagePreview"></small></span>
         <span class="wa-pinned-open" aria-hidden="true">›</span>
       </button>
-      ${activeIsGroup ? '<section class="wa-announcements-area" id="waAnnouncementsArea"><div class="wa-announcements-heading"><strong>📢 Group announcements</strong><span id="waAnnouncementsCount">0</span></div><div class="wa-announcements-list" id="waAnnouncementsList"><p class="wa-announcements-empty">Loading announcements…</p></div><form class="wa-announcement-create" id="waAnnouncementCreateForm" hidden><input id="waAnnouncementTitle" maxlength="120" placeholder="Announcement title" aria-label="Announcement title" required><textarea id="waAnnouncementBody" maxlength="2000" rows="3" placeholder="Write an important notice…" aria-label="Announcement" required></textarea><button type="submit">Publish announcement</button><p id="waAnnouncementStatus" role="status"></p></form></section><section class="wa-polls-area"><button type="button" class="wa-polls-toggle" id="waPollsToggle" aria-expanded="false">📊 Group polls <span id="waPollsCount">0</span></button><div class="wa-polls-panel" id="waPollsPanel" hidden><form class="wa-poll-create" id="waPollCreateForm"><strong>Create a poll</strong><input id="waPollQuestion" maxlength="300" placeholder="Ask a question…" required aria-label="Poll question"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 1" required aria-label="Poll option 1"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 2" required aria-label="Poll option 2"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 3 (optional)" aria-label="Poll option 3"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 4 (optional)" aria-label="Poll option 4"><button type="submit">Create poll</button><p class="wa-poll-status" id="waPollStatus" role="status"></p></form><div class="wa-poll-list" id="waPollList"><p class="wa-polls-empty">Loading polls…</p></div></div></section>' : ''}
+      ${activeIsGroup ? `<nav class="wa-group-bar" aria-label="Group tools">
+        <button type="button" class="wa-group-chip" id="waAnnouncementsToggle" aria-expanded="false" aria-controls="waAnnouncementsArea"><span aria-hidden="true">📢</span><span class="wa-group-chip-text" id="waAnnouncementsLatest">Announcements</span><b id="waAnnouncementsCount">0</b></button>
+        <button type="button" class="wa-group-chip" id="waPollsToggle" aria-expanded="false" aria-controls="waPollsPanel"><span aria-hidden="true">📊</span><span class="wa-group-chip-text">Polls</span><b id="waPollsCount">0</b></button>
+        <button type="button" class="wa-group-chip" id="waMembersToggle" aria-expanded="false" aria-controls="waMembersSheet"><span aria-hidden="true">👥</span><span class="wa-group-chip-text">Members</span><b>${memberCount}</b></button>
+      </nav>
+      <div class="wa-group-sheet-backdrop" id="waGroupSheetBackdrop" hidden></div>
+      <section class="wa-group-sheet" id="waAnnouncementsArea" aria-label="Group announcements" hidden>
+        <header><span class="wa-group-sheet-grip" aria-hidden="true"></span><strong>📢 Announcements</strong><button type="button" data-sheet-close aria-label="Close">✕</button></header>
+        <div class="wa-group-sheet-body">
+          <div class="wa-announcements-list" id="waAnnouncementsList"><p class="wa-announcements-empty">Loading announcements…</p></div>
+          <button type="button" class="wa-group-sheet-new" id="waAnnouncementNewBtn" hidden>＋ New announcement</button>
+          <form class="wa-announcement-create" id="waAnnouncementCreateForm" hidden><input id="waAnnouncementTitle" maxlength="120" placeholder="Announcement title" aria-label="Announcement title" required><textarea id="waAnnouncementBody" maxlength="2000" rows="3" placeholder="Write an important notice…" aria-label="Announcement" required></textarea><button type="submit">Publish announcement</button><p id="waAnnouncementStatus" role="status"></p></form>
+        </div>
+      </section>
+      <section class="wa-group-sheet" id="waPollsPanel" aria-label="Group polls" hidden>
+        <header><span class="wa-group-sheet-grip" aria-hidden="true"></span><strong>📊 Polls</strong><button type="button" data-sheet-close aria-label="Close">✕</button></header>
+        <div class="wa-group-sheet-body">
+          <div class="wa-poll-list" id="waPollList"><p class="wa-polls-empty">Loading polls…</p></div>
+          <button type="button" class="wa-group-sheet-new" id="waPollNewBtn">＋ New poll</button>
+          <form class="wa-poll-create" id="waPollCreateForm" hidden><strong>Create a poll</strong><input id="waPollQuestion" maxlength="300" placeholder="Ask a question…" required aria-label="Poll question"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 1" required aria-label="Poll option 1"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 2" required aria-label="Poll option 2"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 3 (optional)" aria-label="Poll option 3"><input class="wa-poll-option-input" maxlength="160" placeholder="Option 4 (optional)" aria-label="Poll option 4"><button type="submit">Create poll</button><p class="wa-poll-status" id="waPollStatus" role="status"></p></form>
+        </div>
+      </section>
+      <section class="wa-group-sheet" id="waMembersSheet" aria-label="Group members" hidden>
+        <header><span class="wa-group-sheet-grip" aria-hidden="true"></span><strong>👥 ${memberCount} member${memberCount === 1 ? "" : "s"}</strong><button type="button" data-sheet-close aria-label="Close">✕</button></header>
+        <div class="wa-group-sheet-body">${conversation.description ? `<p class="wa-group-description">${escape(conversation.description)}</p>` : ""}<div class="wa-group-members" id="waGroupMembersList">${groupMembersMarkup(conversation)}</div></div>
+      </section>` : ''}
       <div class="wa-message-list" id="waMessageList" aria-live="polite"></div>
       ${activeIsGroup ? '<section class="wa-group-search-overlay" id="waGroupSearchOverlay" hidden><header><button type="button" id="waGroupSearchClose" aria-label="Close search">‹</button><strong>Search messages</strong></header><form id="waGroupSearchForm"><input id="waGroupSearchInput" type="search" minlength="2" maxlength="100" placeholder="Search this group…" autocomplete="off" aria-label="Search messages"><button type="submit">Search</button></form><p class="wa-group-search-status" id="waGroupSearchStatus" role="status">Enter at least 2 characters.</p><div class="wa-group-search-results" id="waGroupSearchResults"></div></section>' : ''}
       ${activeIsGroup ? '<section class="wa-thread-replies-overlay" id="waThreadRepliesOverlay" hidden><header><button type="button" id="waThreadRepliesClose" aria-label="Close thread">‹</button><strong>Message thread</strong></header><div class="wa-thread-parent" id="waThreadParent"></div><div class="wa-thread-replies-list" id="waThreadRepliesList"></div><form id="waThreadReplyForm" class="wa-thread-reply-form"><textarea id="waThreadReplyInput" rows="2" maxlength="2000" placeholder="Reply in thread…" aria-label="Reply in thread" required></textarea><button type="submit">Send</button></form></section>' : ''}
@@ -1381,6 +1551,7 @@
     bindGroupAnnouncements();
     bindMessageThreads();
     bindGroupMessageSearch();
+    bindGroupSheets();
     document.getElementById("waPinnedMessageBanner")?.addEventListener("click", () => {
       if (!lastPinnedMessage?.id) return;
       const target = document.querySelector(`#waMessageList [data-message-id="${CSS.escape(String(lastPinnedMessage.id))}"]`);
@@ -1411,6 +1582,56 @@
     flushOutbox(conversationId);
   }
 
+  function groupMembersMarkup(conversation) {
+    const order = { owner: 0, admin: 1, member: 2 };
+    const members = [...(conversation.group_members || [])].sort((a, b) => (order[a.role] ?? 3) - (order[b.role] ?? 3) || memberName(a).localeCompare(memberName(b)));
+    if (!members.length) return '<p class="wa-announcements-empty">Members could not be loaded.</p>';
+    return members.map((member) => {
+      const me = String(member.id) === String(currentUser?.id);
+      const role = member.role === "owner" ? "Owner" : member.role === "admin" ? "Admin" : "";
+      return `<div class="wa-group-member" style="--sender:${senderColor(member.id)}">${avatarMarkup(member, memberName(member))}<span><strong>${escape(memberName(member))}${me ? " (You)" : ""}</strong><small>@${escape(member.username || "")}</small></span>${role ? `<em class="wa-role-badge ${member.role}">${role}</em>` : ""}</div>`;
+    }).join("");
+  }
+
+  // Announcements, polls and members open as one sheet at a time over the conversation.
+  function openGroupSheet(id) {
+    const sheets = ["waAnnouncementsArea", "waPollsPanel", "waMembersSheet"];
+    const toggles = { waAnnouncementsArea: "waAnnouncementsToggle", waPollsPanel: "waPollsToggle", waMembersSheet: "waMembersToggle" };
+    for (const sheetId of sheets) {
+      const sheet = document.getElementById(sheetId);
+      if (sheet) sheet.hidden = sheetId !== id;
+      document.getElementById(toggles[sheetId])?.setAttribute("aria-expanded", String(sheetId === id));
+    }
+    const backdrop = document.getElementById("waGroupSheetBackdrop");
+    if (backdrop) backdrop.hidden = !id;
+    groupPollsExpanded = id === "waPollsPanel";
+    if (groupPollsExpanded) refreshGroupPolls();
+    if (id === "waAnnouncementsArea") refreshGroupAnnouncements();
+  }
+
+  function bindGroupSheets() {
+    const thread = document.querySelector(".wa-thread.is-group");
+    if (!thread) return;
+    const toggle = (id) => openGroupSheet(document.getElementById(id)?.hidden === false ? null : id);
+    document.getElementById("waAnnouncementsToggle")?.addEventListener("click", () => toggle("waAnnouncementsArea"));
+    document.getElementById("waMembersToggle")?.addEventListener("click", () => toggle("waMembersSheet"));
+    document.getElementById("waGroupTitle")?.addEventListener("click", (event) => {
+      if (event.target.closest("[data-profile-username]")) return;
+      toggle("waMembersSheet");
+    });
+    document.getElementById("waGroupSheetBackdrop")?.addEventListener("click", () => openGroupSheet(null));
+    thread.querySelectorAll("[data-sheet-close]").forEach((button) => button.addEventListener("click", () => openGroupSheet(null)));
+    const revealForm = (buttonId, formId) => document.getElementById(buttonId)?.addEventListener("click", (event) => {
+      const form = document.getElementById(formId);
+      if (!form) return;
+      form.hidden = false;
+      event.currentTarget.hidden = true;
+      form.querySelector("input, textarea")?.focus();
+    });
+    revealForm("waAnnouncementNewBtn", "waAnnouncementCreateForm");
+    revealForm("waPollNewBtn", "waPollCreateForm");
+  }
+
   function bindGroupAnnouncements() {
     const form = document.getElementById("waAnnouncementCreateForm");
     if (!form) return;
@@ -1426,6 +1647,9 @@
         await apiRequest(featureUrl(conversationId, "/announcements"), { method: "POST", body: JSON.stringify({ title, body }) });
         form.reset();
         if (status) status.textContent = "Announcement published.";
+        form.hidden = true;
+        const newAnnouncement = document.getElementById("waAnnouncementNewBtn");
+        if (newAnnouncement) newAnnouncement.hidden = false;
         await refreshGroupAnnouncements();
       } catch (error) { if (status) status.textContent = error.message || "Could not publish announcement."; }
       finally { submit.disabled = false; }
@@ -1437,8 +1661,13 @@
     const count = document.getElementById("waAnnouncementsCount");
     const form = document.getElementById("waAnnouncementCreateForm");
     if (!list) return;
-    if (form) form.hidden = !canManage;
+    const newButton = document.getElementById("waAnnouncementNewBtn");
+    if (!canManage && form) form.hidden = true;
+    if (newButton) newButton.hidden = !canManage || (form && !form.hidden);
     if (count) count.textContent = String(announcements.length);
+    const latest = document.getElementById("waAnnouncementsLatest");
+    if (latest) latest.textContent = announcements[0]?.title || "Announcements";
+    document.getElementById("waAnnouncementsToggle")?.classList.toggle("has-news", announcements.length > 0);
     if (!announcements.length) { list.innerHTML = '<p class="wa-announcements-empty">No announcements yet.</p>'; return; }
     list.innerHTML = announcements.map((item) =>
       '<article class="wa-announcement-card"><div class="wa-announcement-card-top"><strong>' + escape(item.title) +
@@ -1475,12 +1704,7 @@
     const toggle = document.getElementById("waPollsToggle");
     const panel = document.getElementById("waPollsPanel");
     if (!toggle || !panel) return;
-    toggle.addEventListener("click", () => {
-      groupPollsExpanded = !groupPollsExpanded;
-      panel.hidden = !groupPollsExpanded;
-      toggle.setAttribute("aria-expanded", String(groupPollsExpanded));
-      if (groupPollsExpanded) refreshGroupPolls();
-    });
+    toggle.addEventListener("click", () => openGroupSheet(panel.hidden ? "waPollsPanel" : null));
     document.getElementById("waPollCreateForm")?.addEventListener("submit", async (event) => {
       event.preventDefault();
       const form = event.currentTarget;
@@ -1495,6 +1719,9 @@
         await apiRequest(featureUrl(conversationId, "/polls"), { method: "POST", body: JSON.stringify({ question, options }) });
         form.reset();
         if (status) status.textContent = "Poll created.";
+        form.hidden = true;
+        const newPoll = document.getElementById("waPollNewBtn");
+        if (newPoll) newPoll.hidden = false;
         await refreshGroupPolls();
       } catch (error) {
         if (status) status.textContent = error.message || "Could not create poll.";
@@ -1615,6 +1842,15 @@
     }
   });
   loadOutbox();
+
+  document.addEventListener("click", (event) => {
+    if (openActionsId && !event.target.closest(".wa-gm.actions-open, .wa-reaction-picker")) setActionsOpen(null);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    if (openActionsId) setActionsOpen(null);
+    if (document.querySelector(".wa-thread.is-group .wa-group-sheet:not([hidden])")) openGroupSheet(null);
+  });
 
   async function loadChatsStable() {
     stopRefresh();
