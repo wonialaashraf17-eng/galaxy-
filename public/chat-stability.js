@@ -23,6 +23,9 @@
   const uploadJobs = new Map(); // client_message_id -> { xhr, file, caption, conversationId, attempts }
   let lastPeerRead = null;
   let lastReactions = [];
+  let activeIsGroup = false;
+  let activeGroupRole = "member";
+  let lastPinnedMessage = null;
   let uploadInFlight = false;
 
   const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -273,11 +276,16 @@
     const reactionHtml = message._pending || message._failed
       ? ""
       : `<div class="wa-reactions">${reactions.map((item) => `<button type="button" class="wa-reaction ${item.mine ? "mine" : ""}" data-react="${escape(message.id)}" data-emoji="${escape(item.emoji)}">${escape(item.emoji)} <small>${item.count}</small></button>`).join("")}<button type="button" class="wa-add-reaction" data-reaction-picker="${escape(message.id)}" aria-label="Add reaction">＋</button></div>`;
+    const pinControl = activeIsGroup && ["owner", "admin"].includes(activeGroupRole) && !message._pending && !message._failed
+      ? `<button type="button" class="wa-pin-message" data-pin-message="${escape(message.id)}">${message.pinned_at ? "Unpin" : "Pin"}</button>`
+      : "";
+    const pinnedMark = message.pinned_at ? '<span class="wa-message-pinned-mark" title="Pinned message">📌 Pinned</span>' : "";
 
-    return `<article class="wa-message ${own ? "own" : "received"} ${stateClass}${message._upload ? " uploading" : ""}" data-message-id="${escape(message.id)}">
+    return `<article class="wa-message ${own ? "own" : "received"} ${stateClass}${message._upload ? " uploading" : ""}${message.pinned_at ? " is-pinned" : ""}" data-message-id="${escape(message.id)}">
       ${!own ? `<strong class="wa-sender">${escape(message.sender_display_name || message.sender_username || "User")}</strong>` : ""}${media}
+      ${pinnedMark}
       ${captionHtml}
-      <footer><time datetime="${escape(message.created_at)}">${escape(time(message.created_at))}</time>${statusIcon}</footer>
+      <footer><time datetime="${escape(message.created_at)}">${escape(time(message.created_at))}</time>${statusIcon}${pinControl}</footer>
       ${reactionHtml}
     </article>`;
   }
@@ -322,6 +330,12 @@
       }));
     }));
     list.querySelectorAll("[data-react]").forEach((button) => button.addEventListener("click", () => sendReaction(button.dataset.react, button.dataset.emoji)));
+    list.querySelectorAll("[data-pin-message]").forEach((button) => button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const messageId = button.dataset.pinMessage;
+      const pinned = button.textContent.trim() === "Unpin";
+      updatePinnedMessage(messageId, pinned);
+    }));
     list.querySelectorAll("[data-retry]").forEach((button) => button.addEventListener("click", () => retryMessage(button.dataset.retry)));
     list.querySelectorAll("[data-cancel-upload]").forEach((button) => button.addEventListener("click", () => cancelUpload(button.dataset.cancelUpload)));
     list.querySelectorAll("[data-discard]").forEach((button) => button.addEventListener("click", () => {
@@ -330,6 +344,38 @@
       removePending(conversationId, button.dataset.discard);
       renderMessageList(conversationId, getCachedMessages(conversationId));
     }));
+  }
+
+  async function updatePinnedMessage(messageId, unpin = false) {
+    if (!conversationId || !activeIsGroup || !["owner", "admin"].includes(activeGroupRole)) return;
+    try {
+      const suffix = `/messages/${encodeURIComponent(messageId)}/pin`;
+      await apiRequest(featureUrl(conversationId, suffix), { method: unpin ? "DELETE" : "PUT" });
+      await Promise.all([refreshMessages(false), refreshPinnedMessage()]);
+    } catch (error) { setStatus(error.message || "Could not update pinned message.", "error"); }
+  }
+
+  async function refreshPinnedMessage() {
+    if (!conversationId || !activeIsGroup) {
+      lastPinnedMessage = null;
+      const banner = document.getElementById("waPinnedMessageBanner");
+      if (banner) banner.hidden = true;
+      return;
+    }
+    const activeId = String(conversationId);
+    try {
+      const data = await apiRequest(featureUrl(activeId, "/pinned-message"));
+      if (String(conversationId) !== activeId) return;
+      lastPinnedMessage = data.message || null;
+      const banner = document.getElementById("waPinnedMessageBanner");
+      const preview = document.getElementById("waPinnedMessagePreview");
+      if (!banner || !preview) return;
+      banner.hidden = !lastPinnedMessage;
+      preview.textContent = lastPinnedMessage
+        ? (lastPinnedMessage.content || (lastPinnedMessage.message_type === "image" ? "Photo" : lastPinnedMessage.message_type === "video" ? "Video" : "Pinned message"))
+        : "";
+      banner.dataset.messageId = lastPinnedMessage?.id || "";
+    } catch { }
   }
 
   async function sendReaction(messageId, emoji) {
@@ -1088,6 +1134,12 @@
     stopRefresh();
     clearPendingAttachment();
     conversationId = String(conversation.id);
+    activeIsGroup = conversation.is_group === true;
+    const myGroupMember = Array.isArray(conversation.group_members)
+      ? conversation.group_members.find((member) => String(member.id) === String(currentUser?.id))
+      : null;
+    activeGroupRole = myGroupMember?.role || "member";
+    lastPinnedMessage = null;
     lastPeerRead = null;
     lastReactions = [];
 
@@ -1107,6 +1159,11 @@
         </div>
         <span class="wa-typing" id="waTypingStatus" aria-live="polite"></span>
       </header>
+      <button type="button" class="wa-pinned-message-banner" id="waPinnedMessageBanner" hidden>
+        <span class="wa-pinned-icon" aria-hidden="true">📌</span>
+        <span><strong>Pinned message</strong><small id="waPinnedMessagePreview"></small></span>
+        <span class="wa-pinned-open" aria-hidden="true">›</span>
+      </button>
       <div class="wa-message-list" id="waMessageList" aria-live="polite"></div>
       <div class="wa-composer-dock">
         <div id="waUploadProgress" class="wa-upload-progress" hidden>
@@ -1137,12 +1194,30 @@
     renderChatList();
     syncDrawer();
     bindComposer();
+    document.getElementById("waPinnedMessageBanner")?.addEventListener("click", () => {
+      if (!lastPinnedMessage?.id) return;
+      const target = document.querySelector(`#waMessageList [data-message-id="${CSS.escape(String(lastPinnedMessage.id))}"]`);
+      if (!target && lastPinnedMessage) {
+        const list = document.getElementById("waMessageList");
+        if (list) {
+          list.insertAdjacentHTML("afterbegin", messageMarkup(lastPinnedMessage, lastPeerRead, lastReactions));
+          bindReactions(list);
+        }
+      }
+      const pinnedTarget = document.querySelector(`#waMessageList [data-message-id="${CSS.escape(String(lastPinnedMessage.id))}"]`);
+      if (pinnedTarget) {
+        pinnedTarget.scrollIntoView({ behavior: "smooth", block: "center" });
+        pinnedTarget.classList.add("wa-message-pin-highlight");
+        setTimeout(() => pinnedTarget.classList.remove("wa-message-pin-highlight"), 1800);
+      }
+    });
 
     // Instant cached messages render (0ms), then refresh in background.
     const cached = getCachedMessages(conversationId);
     renderMessageList(conversationId, cached, null, [], true);
 
     refreshMessages(true);
+    refreshPinnedMessage();
     refreshIndicators();
     startRefresh();
     flushOutbox(conversationId);
@@ -1154,6 +1229,7 @@
     refreshTimer = setInterval(() => {
       if (document.visibilityState !== "visible") return;
       refreshMessages(false);
+      refreshPinnedMessage();
       refreshIndicators();
     }, 3000);
   }
@@ -1180,6 +1256,7 @@
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && conversationId && document.getElementById("waMessageList")) {
       refreshMessages(false);
+      refreshPinnedMessage();
       refreshIndicators();
     }
   });

@@ -132,6 +132,87 @@ async function requireMember(req, res, next) {
 }
 
 router.use(requireUser);
+// Group message pins: only group owners and admins may change the active pin.
+async function getGroupPinPermission(conversationId, userId) {
+  const result = await pool.query(
+    `SELECT c.is_group, cm.role
+     FROM conversations c
+     JOIN conversation_members cm ON cm.conversation_id = c.id
+     WHERE c.id = $1 AND cm.user_id = $2 LIMIT 1`,
+    [conversationId, userId]
+  );
+  return result.rows[0] || null;
+}
+
+router.get("/:id/pinned-message", requireMember, async (req, res) => {
+  try {
+    const group = await pool.query("SELECT is_group FROM conversations WHERE id = $1", [req.params.id]);
+    if (!group.rows[0]?.is_group) return res.json({ message: null });
+    const result = await pool.query(
+      `SELECT m.id, m.conversation_id, m.sender_id, m.message_type, m.content,
+              m.media_url, m.created_at, m.pinned_at, m.pinned_by,
+              u.username AS sender_username, u.display_name AS sender_display_name
+       FROM messages m
+       JOIN users u ON u.id = m.sender_id
+       WHERE m.conversation_id = $1 AND m.pinned_at IS NOT NULL AND m.deleted_at IS NULL
+       ORDER BY m.pinned_at DESC LIMIT 1`,
+      [req.params.id]
+    );
+    return res.json({ message: result.rows[0] || null });
+  } catch (error) {
+    console.error("Load pinned group message failed:", error.message);
+    return res.status(500).json({ error: "Could not load the pinned message." });
+  }
+});
+
+router.put("/:id/messages/:messageId/pin", requireMember, async (req, res) => {
+  if (!validId(req.params.messageId)) return res.status(400).json({ error: "Invalid message." });
+  let client;
+  try {
+    const permission = await getGroupPinPermission(req.params.id, req.user.id);
+    if (!permission?.is_group) return res.status(400).json({ error: "Messages can only be pinned in groups." });
+    if (!["owner", "admin"].includes(permission.role)) return res.status(403).json({ error: "Only group owners and admins can pin messages." });
+    client = await pool.connect();
+    await client.query("BEGIN");
+    await client.query("SELECT id FROM conversations WHERE id = $1 FOR UPDATE", [req.params.id]);
+    const target = await client.query(
+      "SELECT id FROM messages WHERE id = $1 AND conversation_id = $2 AND deleted_at IS NULL FOR UPDATE",
+      [req.params.messageId, req.params.id]
+    );
+    if (!target.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Message not found." });
+    }
+    await client.query("UPDATE messages SET pinned_at = NULL, pinned_by = NULL WHERE conversation_id = $1 AND pinned_at IS NOT NULL", [req.params.id]);
+    await client.query("UPDATE messages SET pinned_at = NOW(), pinned_by = $3 WHERE id = $1 AND conversation_id = $2", [req.params.messageId, req.params.id, req.user.id]);
+    await client.query("COMMIT");
+    return res.json({ ok: true, message_id: req.params.messageId });
+  } catch (error) {
+    if (client) await client.query("ROLLBACK").catch(() => {});
+    console.error("Pin group message failed:", error.message);
+    return res.status(500).json({ error: "Could not pin this message." });
+  } finally {
+    client?.release();
+  }
+});
+
+router.delete("/:id/messages/:messageId/pin", requireMember, async (req, res) => {
+  if (!validId(req.params.messageId)) return res.status(400).json({ error: "Invalid message." });
+  try {
+    const permission = await getGroupPinPermission(req.params.id, req.user.id);
+    if (!permission?.is_group) return res.status(400).json({ error: "Messages can only be unpinned in groups." });
+    if (!["owner", "admin"].includes(permission.role)) return res.status(403).json({ error: "Only group owners and admins can unpin messages." });
+    const result = await pool.query(
+      "UPDATE messages SET pinned_at = NULL, pinned_by = NULL WHERE id = $1 AND conversation_id = $2 AND pinned_at IS NOT NULL RETURNING id",
+      [req.params.messageId, req.params.id]
+    );
+    return res.json({ ok: true, unpinned: Boolean(result.rowCount) });
+  } catch (error) {
+    console.error("Unpin group message failed:", error.message);
+    return res.status(500).json({ error: "Could not unpin this message." });
+  }
+});
+
 router.post("/:id/presence", requireMember, async (req, res) => {
   try {
     await presence.touch(req.user.id);

@@ -420,3 +420,23 @@
 .wa-group-chat-option .wa-avatar { flex: 0 0 38px; }
 .wa-group-chat-option .wa-group-user-option-copy { min-width: 0; flex: 1; }
 .wa-group-chat-option .wa-group-user-add-mark { margin-left: auto; }
+
+
+/* Group pinned-message banner and controls. */
+.wa-pinned-message-banner {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0;
+  padding: 9px 16px; border: 0; border-bottom: 1px solid #4a3062;
+  background: #211331; color: #f3e7ff; text-align: left; cursor: pointer;
+}
+.wa-pinned-message-banner[hidden] { display: none !important; }
+.wa-pinned-icon { flex: 0 0 auto; font-size: 17px; }
+.wa-pinned-message-banner > span:nth-child(2) { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.wa-pinned-message-banner strong { color: #d9aaff; font-size: 11px; }
+.wa-pinned-message-banner small { overflow: hidden; color: #eee3f7; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.wa-pinned-open { color: #c58aff; font-size: 23px; }
+.wa-pin-message { min-height: 23px; margin-left: 5px; padding: 2px 7px; border: 1px solid #8055a3; border-radius: 12px; background: #2a1740; color: #e8caff; font-size: 10px; font-weight: 650; }
+.wa-message-pinned-mark { align-self: flex-start; margin: 0 0 4px; color: #d9aaff; font-size: 10px; font-weight: 700; }
+.wa-message.is-pinned { outline: 1px solid rgba(197,138,255,.45); }
+.wa-message-pin-highlight { animation: waPinnedPulse 1.8s ease-out; }
+@keyframes waPinnedPulse { 0%,100% { box-shadow: 0 1px 1px #0003; } 25%,65% { box-shadow: 0 0 0 3px rgba(197,138,255,.8), 0 0 22px rgba(197,138,255,.35); } }
+@media(max-width:700px) { .wa-pinned-message-banner { padding: 8px 12px; } }
