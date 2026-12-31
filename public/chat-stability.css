@@ -307,3 +307,21 @@
   .wa-group-member { align-items: flex-start; flex-wrap: wrap; }
   .wa-group-member-actions { width: 100%; justify-content: flex-start; padding-left: 42px; }
 }
+
+
+/* Always expose group creation from an open mobile conversation. */
+.wa-thread-header .wa-group-create-trigger {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid #75449a;
+  border-radius: 18px;
+  background: #241332;
+  color: #f3ddff;
+  font-size: 12px;
+  font-weight: 700;
+}
+@media(max-width:700px) {
+  .wa-thread-header .wa-group-create-trigger { margin-left: auto; }
+  .wa-thread-header .wa-group-manage-trigger { margin-left: 0; }
+}
