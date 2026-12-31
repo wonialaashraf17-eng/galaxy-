@@ -1142,6 +1142,8 @@
       : null;
     activeGroupRole = myGroupMember?.role || "member";
     lastPinnedMessage = null;
+    lastGroupPolls = [];
+    groupPollsExpanded = false;
     lastPeerRead = null;
     lastReactions = [];
 
