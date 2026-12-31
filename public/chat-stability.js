@@ -32,6 +32,9 @@
   let uploadInFlight = false;
   let activeGroup = null; // the open group conversation (members, title, photo)
   let openActionsId = null; // group message whose action row is open
+  // Where you left off in the open group: messages that arrived since your last visit,
+  // plus any that arrive while you're scrolled up reading older ones.
+  let unreadState = null;
 
   const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const apiBase = () => (typeof GALAXY_API_BASE !== "undefined" ? GALAXY_API_BASE : "");
@@ -249,10 +252,15 @@
       else if (sender) preview = `${memberName(sender).split(" ")[0]}: ${preview}`;
     }
     const stamp = conversation.last_message?.created_at ? time(conversation.last_message.created_at) : "";
-    return `<button type="button" class="wa-chat-row ${isGroup ? "is-group " : ""}${String(conversation.id) === String(conversationId) ? "selected" : ""}" data-chat-id="${escape(conversation.id)}">
+    const isActive = String(conversation.id) === String(conversationId);
+    const unread = isGroup && !isActive ? Math.max(0, Number(conversation.unread_count || 0)) : 0;
+    const meta = unread
+      ? `<span class="wa-row-meta"><time>${escape(stamp)}</time><span class="wa-unread-badge" aria-label="${unread} unread ${unread === 1 ? "message" : "messages"}">${unread > 99 ? "99+" : unread}</span></span>`
+      : `<time>${escape(stamp)}</time>`;
+    return `<button type="button" class="wa-chat-row ${isGroup ? "is-group " : ""}${unread ? "has-unread " : ""}${isActive ? "selected" : ""}" data-chat-id="${escape(conversation.id)}">
       ${isGroup ? groupAvatarMarkup(conversation) : avatarMarkup(person, title)}
       <span class="wa-chat-copy"><strong>${escape(title)}${isGroup ? `<span class="wa-group-row-badge">${Number(conversation.member_count || conversation.group_members?.length || 0)}</span>` : ""}</strong><small>${escape(preview)}</small></span>
-      <time>${escape(stamp)}</time>
+      ${meta}
     </button>`;
   }
 
@@ -407,7 +415,7 @@
 
     return `<div class="wa-gm-row ${own ? "own" : "received"} ${startsRun ? "run-start" : "run-cont"}">
       ${avatar}
-      <article class="wa-message wa-gm ${own ? "own" : "received"}${stateClass}${message._upload ? " uploading" : ""}${message.pinned_at ? " is-pinned" : ""}${deleted ? " wa-message-deleted" : ""}${isOpen ? " actions-open" : ""}" data-message-id="${escape(message.id)}" style="--sender:${color}">
+      <article class="wa-message wa-gm ${own ? "own" : "received"}${stateClass}${message._upload ? " uploading" : ""}${message.pinned_at ? " is-pinned" : ""}${deleted ? " wa-message-deleted" : ""}${isOpen ? " actions-open" : ""}${unreadState?.newIds.has(String(message.id)) ? " is-new" : ""}" data-message-id="${escape(message.id)}" style="--sender:${color}">
         ${!own && startsRun ? `<strong class="wa-sender">${escape(name)}</strong>` : ""}
         ${message.forwarded_from_name ? `<small class="wa-forwarded-label">↪ Forwarded from ${escape(message.forwarded_from_name)}</small>` : ""}
         ${message.pinned_at ? '<span class="wa-message-pinned-mark">📌 Pinned</span>' : ""}
@@ -433,8 +441,11 @@
       : activeIsGroup
         ? combined.map((message, index) => {
             const prev = combined[index - 1] || null;
-            const divider = !prev || dayKey(prev.created_at) !== dayKey(message.created_at)
+            const dayDivider = !prev || dayKey(prev.created_at) !== dayKey(message.created_at)
               ? `<div class="wa-day-divider" role="separator"><span>${escape(dayLabel(message.created_at))}</span></div>` : "";
+            const newDivider = unreadState?.ready && unreadState.firstNewId && String(message.id) === unreadState.firstNewId
+              ? `<div class="wa-new-divider" id="waNewDivider" role="separator" aria-label="Unread messages"><span>${unreadState.count} new ${unreadState.count === 1 ? "message" : "messages"}</span></div>` : "";
+            const divider = dayDivider + newDivider;
             return divider + messageMarkup(message, peerRead, reactionRows, divider ? null : prev);
           }).join("")
         : combined.map((message) => messageMarkup(message, peerRead, reactionRows)).join("");
@@ -445,12 +456,81 @@
       list.dataset.renderedHtml = rendered;
       list.dataset.renderedConversation = String(id);
       bindReactions(list);
-      if (forceScroll || nearBottom || list.dataset.userScrolled !== "true") {
+      const newDivider = unreadState?.ready && unreadState.pendingJump ? document.getElementById("waNewDivider") : null;
+      if (unreadState?.ready) unreadState.pendingJump = false;
+      if (newDivider) {
+        // Open where you left off: the "new messages" line near the top, older context just above it.
+        list.scrollTop = Math.max(0, list.scrollTop + newDivider.getBoundingClientRect().top - list.getBoundingClientRect().top - 48);
+      } else if (forceScroll || nearBottom || list.dataset.userScrolled !== "true") {
         list.scrollTop = list.scrollHeight;
       } else {
         list.scrollTop = oldTop;
       }
     }
+    updateNewPill();
+  }
+
+  // Work out which group messages are new to you. The first server load after opening fixes the
+  // "new messages" line at your last read position; later loads only add messages that arrive while
+  // you're scrolled up, so the jump button can count them.
+  function trackUnread(id, messages, myReadAt) {
+    if (!unreadState || unreadState.id !== String(id)) return;
+    const isOther = (m) => !(m.is_own === true || (currentUser && String(m.sender_id) === String(currentUser.id))) && m.is_deleted !== true;
+    if (!unreadState.ready) {
+      const readAt = Date.parse(myReadAt || "");
+      for (const m of messages) {
+        unreadState.knownIds.add(String(m.id));
+        if (Number.isFinite(readAt) && isOther(m) && Date.parse(m.created_at) > readAt) unreadState.newIds.add(String(m.id));
+      }
+      const first = messages.find((m) => unreadState.newIds.has(String(m.id)));
+      unreadState.firstNewId = first ? String(first.id) : null;
+      unreadState.count = unreadState.newIds.size;
+      unreadState.ready = true;
+      return;
+    }
+    const list = document.getElementById("waMessageList");
+    const reading = list?.dataset.userScrolled === "true";
+    for (const m of messages) {
+      const key = String(m.id);
+      if (unreadState.knownIds.has(key)) continue;
+      unreadState.knownIds.add(key);
+      if (reading && isOther(m)) unreadState.newIds.add(key);
+    }
+  }
+
+  function newMessagesBelow() {
+    const list = document.getElementById("waMessageList");
+    if (!list || !unreadState?.newIds.size) return [];
+    const bottom = list.getBoundingClientRect().bottom - 8;
+    return [...list.querySelectorAll(".wa-gm.is-new")].filter((el) => el.getBoundingClientRect().top > bottom);
+  }
+
+  function updateNewPill() {
+    const pill = document.getElementById("waNewPill");
+    if (!pill) return;
+    const below = newMessagesBelow();
+    pill.hidden = !below.length;
+    if (below.length) {
+      const label = `${below.length} new ${below.length === 1 ? "message" : "messages"}`;
+      pill.querySelector("span").textContent = label;
+      pill.setAttribute("aria-label", `Jump to ${label}`);
+    }
+  }
+
+  function bindNewPill() {
+    const pill = document.getElementById("waNewPill");
+    const list = document.getElementById("waMessageList");
+    if (!pill || !list) return;
+    pill.addEventListener("click", () => {
+      const next = newMessagesBelow()[0];
+      if (next) next.scrollIntoView({ behavior: "smooth", block: "center" });
+      else list.scrollTo({ top: list.scrollHeight, behavior: "smooth" });
+    });
+    let raf = 0;
+    list.addEventListener("scroll", () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => { raf = 0; updateNewPill(); });
+    }, { passive: true });
   }
 
   function bindGroupMessageSearch() {
@@ -728,6 +808,7 @@
       saveOutbox();
 
       setCachedMessages(activeId, messages);
+      trackUnread(activeId, messages, data.my_read_at);
 
       let reactionData = { reactions: [] };
       const ids = messages.map((item) => item.id).filter(Boolean);
@@ -1465,6 +1546,11 @@
     groupPollsExpanded = false;
     lastPeerRead = null;
     lastReactions = [];
+    unreadState = activeIsGroup
+      ? { id: String(conversation.id), ready: false, pendingJump: true, firstNewId: null, count: 0, newIds: new Set(), knownIds: new Set() }
+      : null;
+    const listed = chats.find((item) => String(item.id) === String(conversation.id));
+    if (listed && listed.unread_count) { listed.unread_count = 0; writeJsonCache(CHATS_CACHE_KEY, chats.slice(0, 60)); }
 
     const person = conversation.other_user || {};
     activePeer = person;
@@ -1552,6 +1638,10 @@
     bindMessageThreads();
     bindGroupMessageSearch();
     bindGroupSheets();
+    if (activeIsGroup) {
+      document.getElementById("waMessageList")?.insertAdjacentHTML("afterend", '<button type="button" class="wa-new-pill" id="waNewPill" hidden><b aria-hidden="true">↓</b><span></span></button>');
+      bindNewPill();
+    }
     document.getElementById("waPinnedMessageBanner")?.addEventListener("click", () => {
       if (!lastPinnedMessage?.id) return;
       const target = document.querySelector(`#waMessageList [data-message-id="${CSS.escape(String(lastPinnedMessage.id))}"]`);

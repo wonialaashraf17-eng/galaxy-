@@ -210,7 +210,17 @@ async function listConversations(userId, state = "inbox") {
            AND m.deleted_at IS NULL
          ORDER BY m.created_at DESC
          LIMIT 1
-       ) AS last_message
+       ) AS last_message,
+       CASE WHEN c.is_group = TRUE THEN (
+         SELECT COUNT(*)::int FROM messages um
+         WHERE um.conversation_id = c.id
+           AND um.deleted_at IS NULL
+           AND um.sender_id <> $1
+           AND um.created_at > COALESCE(
+             (SELECT r.read_at FROM chat_reads r WHERE r.conversation_id = c.id AND r.user_id = $1),
+             cm.joined_at
+           )
+       ) ELSE 0 END AS unread_count
      FROM conversations c
      JOIN conversation_members cm
        ON cm.conversation_id = c.id
@@ -837,7 +847,16 @@ router.get("/:id/messages", async (req, res) => {
     );
 
 
-    res.json({ messages: result.rows.reverse() });
+    // Where this member left off, so the app can mark what's new since then.
+    const readResult = await pool.query(
+      `SELECT COALESCE(r.read_at, cm.joined_at) AS my_read_at
+       FROM conversation_members cm
+       LEFT JOIN chat_reads r ON r.conversation_id = cm.conversation_id AND r.user_id = cm.user_id
+       WHERE cm.conversation_id = $1 AND cm.user_id = $2`,
+      [req.params.id, req.user.id]
+    );
+
+    res.json({ messages: result.rows.reverse(), my_read_at: readResult.rows[0]?.my_read_at || null });
   } catch (error) {
     console.error("Load messages failed:", error.message);
     res.status(500).json({ error: "Could not load messages." });
