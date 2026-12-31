@@ -374,3 +374,41 @@
   background: linear-gradient(110deg,#8750e8,#d43cae); color: white; font-weight: 700;
 }
 .wa-group-create-hint { margin: 0; color: #aaa0bd; font-size: 12px; }
+
+
+/* Searchable member picker for group creation. */
+.wa-group-picker-label { color: #cdb9e5; font-size: 12px; font-weight: 700; }
+.wa-group-create-form #waGroupUserSearch { min-height: 42px; }
+.wa-group-user-results {
+  display: grid; gap: 5px; max-height: 210px; overflow-y: auto;
+  padding: 5px; border: 1px solid rgba(178,151,231,.2); border-radius: 11px;
+  background: rgba(7,6,23,.55);
+}
+.wa-group-user-option {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0;
+  padding: 8px; border: 1px solid transparent; border-radius: 9px;
+  background: transparent; color: #f7f1ff; text-align: left;
+}
+.wa-group-user-option:active, .wa-group-user-option:focus-visible {
+  border-color: rgba(190,139,255,.55); background: rgba(155,91,235,.16);
+}
+.wa-group-user-option-avatar .wa-avatar { width: 38px; height: 38px; }
+.wa-group-user-option-copy { display: grid; flex: 1; min-width: 0; gap: 3px; }
+.wa-group-user-option-copy strong { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.wa-group-user-option-copy small { color: #aa9abf; font-size: 11px; }
+.wa-group-user-add-mark { color: #d7a7ff; font-size: 21px; }
+.wa-group-selected-heading { display: flex; justify-content: space-between; gap: 8px; color: #e8dcf5; font-size: 12px; }
+.wa-group-selected-heading span { color: #bfa4d7; }
+.wa-group-selected-users { display: flex; flex-wrap: wrap; gap: 7px; }
+.wa-group-selected-chip {
+  display: inline-flex; align-items: center; gap: 7px; max-width: 100%;
+  padding: 5px 7px; border: 1px solid rgba(190,139,255,.35);
+  border-radius: 12px; background: rgba(155,91,235,.12);
+}
+.wa-group-selected-chip .wa-avatar { width: 30px; height: 30px; flex: 0 0 30px; }
+.wa-group-selected-chip > span:nth-child(2) { display: grid; min-width: 0; gap: 2px; }
+.wa-group-selected-chip strong { overflow: hidden; max-width: 120px; color: #f7f1ff; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.wa-group-selected-chip small { color: #bcaacb; font-size: 10px; }
+.wa-group-selected-chip button { width: 25px; min-width: 25px; height: 25px; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.1); color: white; font-size: 18px; }
+.wa-group-picker-empty { margin: 0; padding: 9px; color: #a99bb9; font-size: 12px; }
+.wa-group-create-status { min-height: 15px; margin: 0; color: #f0b9ff; font-size: 12px; }
