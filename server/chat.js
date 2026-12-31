@@ -817,6 +817,7 @@ router.get("/:id/messages", async (req, res) => {
          m.created_at,
          m.pinned_at,
          m.pinned_by,
+         (SELECT COUNT(*)::int FROM chat_message_replies r WHERE r.message_id = m.id) AS reply_count,
          (m.sender_id = $2) AS is_own
        FROM messages m
        JOIN users u ON u.id = m.sender_id
