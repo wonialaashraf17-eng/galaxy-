@@ -535,6 +535,23 @@ router.get("/:id/reactions", requireMember, async (req, res) => {
     res.json({ reactions: result.rows });
   } catch (error) { console.error("Load reactions failed:", error.message); res.status(500).json({ error: "Could not load reactions." }); }
 });
+router.get("/:id/messages/:messageId/reactions/details", requireMember, async (req, res) => {
+  try {
+    const message = await pool.query("SELECT id FROM messages WHERE id = $1 AND conversation_id = $2", [req.params.messageId, req.params.id]);
+    if (!message.rowCount) return res.status(404).json({ error: "Message not found." });
+    const result = await pool.query(
+      `SELECT r.emoji, u.id AS user_id, u.username, u.display_name, u.avatar_url
+       FROM chat_reactions r JOIN users u ON u.id = r.user_id
+       WHERE r.message_id = $1
+       ORDER BY r.emoji, COALESCE(u.display_name, u.username)`,
+      [req.params.messageId]
+    );
+    res.json({ reactors: result.rows });
+  } catch (error) {
+    console.error("Load reaction details failed:", error.message);
+    res.status(500).json({ error: "Could not load reaction details." });
+  }
+});
 router.post("/:id/messages/:messageId/reactions", requireMember, async (req, res) => {
   const emoji = String(req.body.emoji || "");
   if (!["❤️", "😂", "👍", "😮", "😢", "🔥"].includes(emoji)) return res.status(400).json({ error: "Choose a supported reaction." });

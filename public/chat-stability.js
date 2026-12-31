@@ -341,7 +341,7 @@
             : "";
     const reactionHtml = message._pending || message._failed
       ? ""
-      : `<div class="wa-reactions">${reactions.map((item) => `<button type="button" class="wa-reaction ${item.mine ? "mine" : ""}" data-react="${escape(message.id)}" data-emoji="${escape(item.emoji)}">${escape(item.emoji)} <small>${item.count}</small></button>`).join("")}<button type="button" class="wa-add-reaction" data-reaction-picker="${escape(message.id)}" aria-label="Add reaction">＋</button></div>`;
+      : `<div class="wa-reactions">${reactions.map((item) => `<button type="button" class="wa-reaction ${item.mine ? "mine" : ""}" data-react="${escape(message.id)}" data-emoji="${escape(item.emoji)}">${escape(item.emoji)} <small>${item.count}</small></button><button type="button" class="wa-reaction-who" data-reaction-details="${escape(message.id)}" data-emoji="${escape(item.emoji)}" aria-label="See who reacted with ${escape(item.emoji)}">ⓘ</button>`).join("")}<button type="button" class="wa-add-reaction" data-reaction-picker="${escape(message.id)}" aria-label="Add reaction">＋</button></div>`;
     const pinControl = activeIsGroup && ["owner", "admin"].includes(activeGroupRole) && !message._pending && !message._failed
       ? `<button type="button" class="wa-pin-message" data-pin-message="${escape(message.id)}">${message.pinned_at ? "Unpin" : "Pin"}</button>`
       : "";
@@ -408,7 +408,7 @@
     const repliesChip = settled && !deleted && replies
       ? `<button type="button" class="wa-gm-replies" data-open-thread="${escape(message.id)}"><span aria-hidden="true">💬</span>${replies} ${replies === 1 ? "reply" : "replies"}</button>` : "";
     const reactionHtml = reactions.length && !deleted
-      ? `<div class="wa-reactions">${reactions.map((item) => `<button type="button" class="wa-reaction ${item.mine ? "mine" : ""}" data-react="${escape(message.id)}" data-emoji="${escape(item.emoji)}">${escape(item.emoji)} <small>${item.count}</small></button>`).join("")}</div>` : "";
+      ? `<div class="wa-reactions">${reactions.map((item) => `<button type="button" class="wa-reaction ${item.mine ? "mine" : ""}" data-react="${escape(message.id)}" data-emoji="${escape(item.emoji)}">${escape(item.emoji)} <small>${item.count}</small></button><button type="button" class="wa-reaction-who" data-reaction-details="${escape(message.id)}" data-emoji="${escape(item.emoji)}" aria-label="See who reacted with ${escape(item.emoji)}">ⓘ</button>`).join("")}</div>` : "";
     const avatar = own ? "" : startsRun
       ? avatarMarkup({ username: message.sender_username, display_name: name, avatar_url: message.sender_avatar_url }, name, "wa-gm-avatar")
       : '<span class="wa-gm-avatar-gap" aria-hidden="true"></span>';
@@ -677,6 +677,24 @@
         picker.remove();
         sendReaction(button.dataset.reactionPicker, choice.dataset.pick);
       }));
+    }));
+    list.querySelectorAll("[data-reaction-details]").forEach((button) => button.addEventListener("click", async (event) => {
+      event.stopPropagation();
+      const article = button.closest(".wa-message");
+      if (!article) return;
+      article.querySelector(".wa-reaction-details")?.remove();
+      const panel = document.createElement("div");
+      panel.className = "wa-reaction-details";
+      panel.textContent = "Loading reactions…";
+      article.append(panel);
+      try {
+        const data = await apiRequest(featureUrl(conversationId, "/messages/" + encodeURIComponent(button.dataset.reactionDetails) + "/reactions/details"));
+        const reactors = (data.reactors || []).filter((item) => item.emoji === button.dataset.emoji);
+        panel.innerHTML = '<strong>' + escape(button.dataset.emoji) + ' Reactions</strong>' +
+          (reactors.length ? reactors.map((item) => '<div class="wa-reaction-person"><span>' + escape(item.display_name || item.username || "Galaxy member") + '</span><small>@' + escape(item.username || "member") + '</small></div>').join("") : '<p>No reactions yet.</p>') +
+          '<button type="button" class="wa-reaction-details-close" aria-label="Close reaction details">×</button>';
+        panel.querySelector(".wa-reaction-details-close")?.addEventListener("click", () => panel.remove());
+      } catch (error) { panel.textContent = error.message || "Could not load reactions."; }
     }));
     list.querySelectorAll("[data-react]").forEach((button) => button.addEventListener("click", () => sendReaction(button.dataset.react, button.dataset.emoji)));
     list.querySelectorAll("[data-pin-message]").forEach((button) => button.addEventListener("click", (event) => {
