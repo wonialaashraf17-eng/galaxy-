@@ -42,8 +42,14 @@
     dialog.querySelector("#galaxyAIImageUse").addEventListener("click", useImage);
   }
 
+  function getCurrentUser() {
+    // app.js declares currentUser as a shared top-level lexical binding,
+    // not as window.galaxyCurrentUser.
+    return typeof currentUser !== "undefined" ? currentUser : null;
+  }
+
   function open() {
-    if (!window.galaxyCurrentUser) {
+    if (!getCurrentUser()) {
       if (typeof window.showAccountForm === "function") window.showAccountForm("login");
       else document.getElementById("accountBtn")?.click();
       return;
@@ -108,7 +114,7 @@
 
   async function useImage() {
     if (!generated || busy) return;
-    if (!window.galaxyCurrentUser) return setStatus("Please log in again before publishing.", true);
+    if (!getCurrentUser()) return setStatus("Please log in again before publishing.", true);
     busy = true;
     const button = document.getElementById("galaxyAIImageUse");
     button.disabled = true;
