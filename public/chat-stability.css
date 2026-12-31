@@ -530,3 +530,12 @@
 .wa-group-search-result span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; font-size: 12px; line-height: 1.4; }
 .wa-group-search-result time { color: #a998b8; font-size: 10px; }
 .wa-search-message-highlight { outline: 2px solid #c084fc !important; box-shadow: 0 0 0 4px rgba(192,132,252,.18) !important; }
+
+
+/* Group message edit/delete actions and soft-delete state. */
+.wa-message-action { min-height: 24px; margin-left: 5px; padding: 2px 7px; border: 1px solid #49345d; border-radius: 7px; background: #21152d; color: #dfc1f5; font-size: 10px; font-weight: 650; }
+.wa-message-action.danger { border-color: #70404c; color: #ffb9c4; }
+.wa-message-action:disabled { opacity: .5; }
+.wa-message-edited { color: #a998b8; font-size: 9px; font-style: italic; }
+.wa-message-deleted { opacity: .8; }
+.wa-deleted-message-text { margin: 5px 0; color: #a998b8; font-size: 12px; font-style: italic; }
