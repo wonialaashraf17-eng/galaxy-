@@ -193,6 +193,42 @@ router.post('/:id/polls/:pollId/vote', requireMember, async (req, res) => {
   } catch (error) { console.error('Vote in group poll failed:', error.message); return res.status(500).json({ error: 'Could not record your vote.' }); }
 });
 
+// Group announcements: only group owners and admins may publish or archive notices.
+router.get('/:id/announcements', requireMember, async (req, res) => {
+  try {
+    const permission = await getGroupPinPermission(req.params.id, req.user.id);
+    if (!permission?.is_group) return res.status(400).json({ error: 'Announcements are only available in group chats.' });
+    const result = await pool.query(`SELECT a.id, a.title, a.body, a.created_at, u.display_name AS author_name, u.username AS author_username FROM chat_group_announcements a JOIN users u ON u.id = a.created_by WHERE a.conversation_id = $1 AND a.archived_at IS NULL ORDER BY a.created_at DESC LIMIT 10`, [req.params.id]);
+    return res.json({ announcements: result.rows, can_manage: ['owner', 'admin'].includes(permission.role) });
+  } catch (error) { console.error('Load group announcements failed:', error.message); return res.status(500).json({ error: 'Could not load group announcements.' }); }
+});
+
+router.post('/:id/announcements', requireMember, async (req, res) => {
+  const title = String(req.body?.title || '').trim();
+  const body = String(req.body?.body || '').trim();
+  if (title.length < 3 || title.length > 120) return res.status(400).json({ error: 'Announcement title must be 3–120 characters.' });
+  if (body.length < 3 || body.length > 2000) return res.status(400).json({ error: 'Announcement must be 3–2,000 characters.' });
+  try {
+    const permission = await getGroupPinPermission(req.params.id, req.user.id);
+    if (!permission?.is_group) return res.status(400).json({ error: 'Announcements are only available in group chats.' });
+    if (!['owner', 'admin'].includes(permission.role)) return res.status(403).json({ error: 'Only group owners and admins can publish announcements.' });
+    const result = await pool.query('INSERT INTO chat_group_announcements (conversation_id, created_by, title, body) VALUES ($1, $2, $3, $4) RETURNING id, title, body, created_at', [req.params.id, req.user.id, title, body]);
+    return res.status(201).json({ announcement: { ...result.rows[0], author_name: req.user.display_name, author_username: req.user.username } });
+  } catch (error) { console.error('Create group announcement failed:', error.message); return res.status(500).json({ error: 'Could not publish this announcement.' }); }
+});
+
+router.delete('/:id/announcements/:announcementId', requireMember, async (req, res) => {
+  if (!validId(req.params.announcementId)) return res.status(400).json({ error: 'Invalid announcement.' });
+  try {
+    const permission = await getGroupPinPermission(req.params.id, req.user.id);
+    if (!permission?.is_group) return res.status(400).json({ error: 'Announcements are only available in group chats.' });
+    if (!['owner', 'admin'].includes(permission.role)) return res.status(403).json({ error: 'Only group owners and admins can archive announcements.' });
+    const result = await pool.query('UPDATE chat_group_announcements SET archived_at = NOW() WHERE id = $1 AND conversation_id = $2 AND archived_at IS NULL RETURNING id', [req.params.announcementId, req.params.id]);
+    if (!result.rowCount) return res.status(404).json({ error: 'Announcement not found.' });
+    return res.json({ ok: true });
+  } catch (error) { console.error('Archive group announcement failed:', error.message); return res.status(500).json({ error: 'Could not archive announcement.' }); }
+});
+
 // Group message pins: only group owners and admins may change the active pin.
 async function getGroupPinPermission(conversationId, userId) {
   const result = await pool.query(
