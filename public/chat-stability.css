@@ -553,3 +553,13 @@
 
 .wa-forward-destinations button strong { display: block; max-width: 100%; overflow-wrap: anywhere; font-size: 14px; }
 .wa-forward-destinations button small { display: block; }
+
+/* Phase 3.8: reaction summaries and member details. */
+.wa-reactions { align-items:center; }
+.wa-reaction { display:inline-flex; align-items:center; gap:3px; }
+.wa-reaction-who { display:inline-grid; place-items:center; min-width:20px; min-height:24px; margin-left:-5px; padding:0 4px; border:1px solid rgba(189,120,255,.32); border-radius:12px; background:rgba(35,20,49,.92); color:#d9b8ff; font-size:11px; }
+.wa-reaction-details { position:relative; z-index:8; display:grid; gap:7px; min-width:180px; max-width:min(280px,75vw); margin-top:8px; padding:12px 34px 12px 12px; border:1px solid #704b91; border-radius:13px; background:#160d25; color:#f5efff; box-shadow:0 12px 32px #0008; }
+.wa-reaction-details > strong { font-size:13px; }
+.wa-reaction-person { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; font-size:12px; }
+.wa-reaction-person small { color:#bda8d2; }
+.wa-reaction-details-close { position:absolute; top:5px; right:6px; width:25px; height:25px; border:0; border-radius:50%; background:#352044; color:#fff; font-size:18px; }
