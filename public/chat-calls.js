@@ -30,6 +30,8 @@
   let socket = null;
   let activeCall = null; // { id, conversationId, peerName, mode, direction, muted, camOff, facingMode }
   let incomingCall = null;
+  let groupCall = null;
+  const groupPeers = new Map();
   let pc = null;
   let localStream = null;
   let remoteStream = null;
@@ -194,6 +196,41 @@
     el.querySelector("#gcAcceptBtn").addEventListener("click", acceptIncomingCall);
   }
 
+  async function groupStart(conversationId, groupName, mode) {
+    if (activeCall || incomingCall || groupCall) return;
+    const sock = ensureSocket();
+    if (!sock) return showChatStatus("Calls are unavailable right now.");
+    showOverlay(groupName, mode, "Requesting permissions…");
+    try { localStream = await captureLocalMedia(mode, "user"); }
+    catch { cleanupCall(); return showChatStatus("Allow microphone and camera access to call."); }
+    if (mode === "video") overlayEl.querySelector("#gcLocalVideo").srcObject = localStream;
+    sock.emit("group-call:start", { conversationId, mode, groupName }, (res) => {
+      if (!res?.ok) { setStatus(res?.error || "Could not start group call."); cleanupAfterDelay(1200); return; }
+      groupCall = { id: res.callId, conversationId, mode, groupName, host: true };
+      overlayEl.classList.add("is-group");
+      setStatus("Waiting for group members…");
+      startDurationTimer();
+    });
+  }
+  async function groupJoin(call) {
+    incomingCall = null; hideIncomingBanner(); stopRingtone();
+    showOverlay(call.groupName || "Group call", call.mode, "Joining…");
+    try { localStream = await captureLocalMedia(call.mode, "user"); }
+    catch { cleanupCall(); showChatStatus("Allow microphone and camera access to join."); return; }
+    groupCall = { id: call.callId, conversationId: call.conversationId, mode: call.mode, groupName: call.groupName || "Group call", host: false };
+    overlayEl.classList.add("is-group");
+    socket.emit("group-call:join", { callId: call.callId }, (res) => {
+      if (!res?.ok) { setStatus(res?.error || "Could not join."); cleanupAfterDelay(1200); return; }
+      setStatus("Connected · " + (res.peers.length + 1) + " participants");
+      startDurationTimer();
+    });
+  }
+  function closeGroupCall() {
+    for (const peer of groupPeers.values()) { try { peer.close(); } catch {} }
+    groupPeers.clear();
+    groupCall = null;
+  }
+
   // ---------- Socket.IO ----------
   function ensureSocket() {
     if (typeof window.io !== "function") return null;
@@ -201,6 +238,17 @@
       const options = { withCredentials: true, transports: ["websocket", "polling"] };
       socket = API_BASE ? window.io(API_BASE, options) : window.io(options);
 
+      socket.on("group-call:incoming", (payload) => {
+        if (!payload?.callId || activeCall || incomingCall || groupCall) return;
+        incomingCall = { ...payload, isGroup: true };
+        showIncomingBanner(incomingCall);
+        startRingtone(true);
+      });
+      socket.on("group-call:ended", (payload) => {
+        if (groupCall?.id !== payload?.callId) return;
+        setStatus("Group call ended");
+        cleanupAfterDelay(800);
+      });
       socket.on("call:incoming", (payload) => {
         if (!payload?.callId) return;
         if (activeCall || incomingCall) {
@@ -366,7 +414,8 @@
     });
   }
 
-  async function startCall(conversationId, peerName, mode) {
+  async function startCall(conversationId, peerName, mode, isGroup = false) {
+    if (isGroup) return groupStart(conversationId, peerName, mode);
     if (activeCall || incomingCall) return;
     const sock = ensureSocket();
     if (!sock) {
@@ -429,6 +478,7 @@
     hideIncomingBanner();
     stopRingtone();
 
+    if (call.isGroup) return groupJoin(call);
     const callerName = call.caller?.display_name || call.caller?.username || "Galaxy user";
     showOverlay(callerName, call.mode, "Connecting…");
     try {
@@ -531,6 +581,7 @@
 
   function cleanupCall() {
     stopRingtone();
+    closeGroupCall();
     clearInterval(durationTimer);
     clearTimeout(ringTimeout);
     durationTimer = null;
@@ -559,6 +610,12 @@
   }
 
   function hangup(reason = "hangup", notifyServer = true) {
+    if (groupCall) {
+      if (notifyServer && socket) socket.emit(groupCall.host ? "group-call:end" : "group-call:leave", { callId: groupCall.id });
+      closeGroupCall();
+      cleanupCall();
+      return;
+    }
     if (notifyServer && activeCall && socket) {
       socket.emit("call:end", { callId: activeCall.id, reason });
     }
@@ -568,12 +625,13 @@
   // ---------- Inject Audio / Video buttons into thread header ----------
   function enhanceThreadHeader() {
     const header = document.querySelector(".wa-thread-header");
-    if (!header || header.dataset.callsEnhanced === "true" || header.dataset.isGroup === "true") return;
+    if (!header || header.dataset.callsEnhanced === "true") return;
     const conversationId = header.dataset.conversationId;
     if (!conversationId) return;
     header.dataset.callsEnhanced = "true";
 
-    const peerName = header.dataset.peerName || "Galaxy";
+    const isGroup = header.dataset.isGroup === "true";
+    const peerName = header.dataset.peerName || (isGroup ? "Group call" : "Galaxy");
     const group = document.createElement("div");
     group.className = "wa-call-actions";
     group.innerHTML = [
@@ -583,7 +641,7 @@
     header.appendChild(group);
 
     group.querySelectorAll("[data-call-mode]").forEach((btn) => {
-      btn.addEventListener("click", () => startCall(conversationId, peerName, btn.dataset.callMode));
+      btn.addEventListener("click", () => startCall(conversationId, peerName, btn.dataset.callMode, isGroup));
     });
   }
 
