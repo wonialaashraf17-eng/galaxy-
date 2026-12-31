@@ -924,9 +924,8 @@
         <form id="waGroupCreateForm" class="wa-group-create-form" hidden>
           <strong>Create a group</strong>
           <input name="title" maxlength="80" placeholder="Group name" aria-label="Group name" required>
-          <label class="wa-group-picker-label" for="waGroupUserSearch">Add members</label>
-          <input id="waGroupUserSearch" type="search" autocomplete="off" placeholder="Search Galaxy members by name or username" aria-label="Search Galaxy members">
-          <div id="waGroupUserResults" class="wa-group-user-results" aria-live="polite">Search for people to add.</div>
+          <label class="wa-group-picker-label">Select members from your chats</label>
+          <div id="waGroupUserResults" class="wa-group-user-results" aria-live="polite">Your existing one-to-one chats will appear here.</div>
           <div class="wa-group-selected-heading"><strong>Selected members</strong><span id="waGroupSelectedCount">0 selected</span></div>
           <div id="waGroupSelectedUsers" class="wa-group-selected-users"><span class="wa-group-picker-empty">No members selected yet.</span></div>
           <button type="submit">Create group</button>
@@ -971,13 +970,23 @@
       groupToggle.setAttribute("aria-expanded", String(opening));
       if (opening) groupForm.querySelector('input[name="title"]')?.focus();
     });
-    const groupUserSearch = document.getElementById("waGroupUserSearch");
     const groupUserResults = document.getElementById("waGroupUserResults");
     const groupSelectedUsers = document.getElementById("waGroupSelectedUsers");
     const groupSelectedCount = document.getElementById("waGroupSelectedCount");
     const groupStatus = document.getElementById("waGroupCreateStatus");
     const selectedGroupUsers = new Map();
-    let groupSearchSequence = 0;
+
+    const availableGroupUsers = () => {
+      const people = new Map();
+      chats.forEach((conversation) => {
+        const person = conversation.other_user;
+        if (!person?.id || !person?.username || String(person.id) === String(currentUser?.id)) return;
+        people.set(String(person.id), person);
+      });
+      return [...people.values()].sort((a, b) =>
+        String(a.display_name || a.username).localeCompare(String(b.display_name || b.username))
+      );
+    };
 
     const renderSelectedGroupUsers = () => {
       if (groupSelectedCount) groupSelectedCount.textContent = `${selectedGroupUsers.size} selected`;
@@ -987,42 +996,31 @@
         : '<span class="wa-group-picker-empty">No members selected yet.</span>';
     };
 
-    const renderGroupUserResults = (users) => {
+    const renderGroupUserResults = () => {
       if (!groupUserResults) return;
-      const available = users.filter((person) => !selectedGroupUsers.has(String(person.id)));
-      groupUserResults.innerHTML = available.length
-        ? available.map((person) => `<button type="button" class="wa-group-user-option" data-add-group-user="${escape(person.id)}"><span class="wa-group-user-option-avatar">${avatarMarkup(person, person.display_name || person.username)}</span><span class="wa-group-user-option-copy"><strong>${escape(person.display_name || person.username)}</strong><small>@${escape(person.username)}</small></span><span class="wa-group-user-add-mark">＋</span></button>`).join("")
-        : '<p class="wa-group-picker-empty">No matching members found.</p>';
-      groupUserResults.querySelectorAll("[data-add-group-user]").forEach((button) => button.addEventListener("click", () => {
-        const person = users.find((item) => String(item.id) === button.dataset.addGroupUser);
-        if (!person || selectedGroupUsers.has(String(person.id))) return;
-        if (selectedGroupUsers.size >= 49) {
-          if (groupStatus) groupStatus.textContent = "A group can have up to 50 members including you.";
-          return;
-        }
-        selectedGroupUsers.set(String(person.id), person);
-        renderSelectedGroupUsers();
-        renderGroupUserResults(users);
-        if (groupStatus) groupStatus.textContent = "";
-      }));
+      const people = availableGroupUsers();
+      groupUserResults.innerHTML = people.length
+        ? people.map((person) => {
+            const selected = selectedGroupUsers.has(String(person.id));
+            return `<button type="button" class="wa-group-user-option wa-group-chat-option ${selected ? "selected" : ""}" data-toggle-group-user="${escape(person.id)}" aria-pressed="${selected}">${avatarMarkup(person, person.display_name || person.username)}<span class="wa-group-user-option-copy"><strong>${escape(person.display_name || person.username)}</strong><small>@${escape(person.username)}</small></span><span class="wa-group-user-add-mark">${selected ? "✓" : "＋"}</span></button>`;
+          }).join("")
+        : '<p class="wa-group-picker-empty">No one-to-one chats yet. Start a chat first, then return here to select that person.</p>';
     };
 
-    groupUserSearch?.addEventListener("input", async () => {
-      const query = groupUserSearch.value.trim();
-      const sequence = ++groupSearchSequence;
-      if (query.length < 2) {
-        groupUserResults.textContent = "Enter at least two characters to search.";
+    groupUserResults?.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-toggle-group-user]");
+      if (!button) return;
+      const id = String(button.dataset.toggleGroupUser);
+      const person = availableGroupUsers().find((item) => String(item.id) === id);
+      if (!person) return;
+      if (selectedGroupUsers.has(id)) selectedGroupUsers.delete(id);
+      else if (selectedGroupUsers.size >= 49) {
+        if (groupStatus) groupStatus.textContent = "A group can have up to 50 members including you.";
         return;
-      }
-      groupUserResults.textContent = "Searching Galaxy members…";
-      try {
-        const result = await apiRequest(`/api/profiles/search?q=${encodeURIComponent(query)}`);
-        if (sequence !== groupSearchSequence || !groupUserResults.isConnected) return;
-        renderGroupUserResults(Array.isArray(result.users) ? result.users : []);
-      } catch (error) {
-        if (sequence !== groupSearchSequence) return;
-        groupUserResults.textContent = error.message || "Could not search members. Try again.";
-      }
+      } else selectedGroupUsers.set(id, person);
+      if (groupStatus) groupStatus.textContent = "";
+      renderSelectedGroupUsers();
+      renderGroupUserResults();
     });
 
     groupSelectedUsers?.addEventListener("click", (event) => {
@@ -1030,8 +1028,14 @@
       if (!button) return;
       selectedGroupUsers.delete(String(button.dataset.removeGroupUser));
       renderSelectedGroupUsers();
-      const query = groupUserSearch?.value.trim() || "";
-      if (query.length >= 2) groupUserSearch.dispatchEvent(new Event("input"));
+      renderGroupUserResults();
+    });
+
+    renderGroupUserResults();
+    groupUserResults?.addEventListener("galaxy-chats-updated", renderGroupUserResults);
+    groupToggle?.addEventListener("click", () => {
+      if (!groupForm.hidden) return;
+      renderGroupUserResults();
     });
 
     groupForm?.addEventListener("submit", async (event) => {
@@ -1224,6 +1228,7 @@
       const result = await apiRequest("/api/chats");
       saveChats(Array.isArray(result.conversations) ? result.conversations : []);
       renderChatList();
+      document.getElementById("waGroupUserResults") && document.getElementById("waGroupUserResults").isConnected && document.getElementById("waGroupUserResults").dispatchEvent(new CustomEvent("galaxy-chats-updated"));
     } catch (error) {
       if (!chats.length) list.textContent = error.message || "Could not load chats.";
     }
