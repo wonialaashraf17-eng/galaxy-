@@ -30,6 +30,7 @@ router.use(require("../admin/administrators"));
 router.use(require("../admin/security"));
 router.use(require("../admin/settings"));
 router.use(require("../admin/legacy"));
+router.use(require("../admin/monetization"));
 
 router.use((req, res) => res.status(404).json({ error: "Unknown Control Center endpoint." }));
 
