@@ -160,7 +160,7 @@ async function listConversations(userId, state = "inbox") {
        c.created_at,
        s.archived_at,
        s.trashed_at,
-       (
+       CASE WHEN c.is_group = FALSE THEN (
          SELECT json_build_object(
            'id', u.id,
            'username', u.username,
@@ -176,7 +176,17 @@ async function listConversations(userId, state = "inbox") {
            AND cm2.user_id <> $1
          ORDER BY cm2.joined_at
          LIMIT 1
-       ) AS other_user,
+       ) END AS other_user,
+       (
+         SELECT COUNT(*)::int FROM conversation_members gm
+         WHERE gm.conversation_id = c.id
+       ) AS member_count,
+       CASE WHEN c.is_group = TRUE THEN (
+         SELECT json_agg(json_build_object('id', gu.id, 'username', gu.username, 'display_name', gu.display_name) ORDER BY gm.joined_at)
+         FROM conversation_members gm
+         JOIN users gu ON gu.id = gm.user_id
+         WHERE gm.conversation_id = c.id
+       ) END AS group_members,
        (
          SELECT json_build_object(
            'content', m.content,
@@ -407,6 +417,69 @@ router.delete("/:id/permanent", async (req, res) => {
     res.status(500).json({
       error: "Could not permanently delete conversation."
     });
+  } finally {
+    client.release();
+  }
+});
+
+// Create a group conversation with at least two other active Galaxy users.
+router.post("/groups", async (req, res) => {
+  const title = String(req.body?.title || "").trim().slice(0, 80);
+  const requested = Array.isArray(req.body?.usernames) ? req.body.usernames : [];
+  const usernames = [...new Set(requested.map((value) => String(value || "").trim().toLowerCase()).filter(Boolean))];
+
+  if (!title) return res.status(400).json({ error: "Enter a group name." });
+  if (usernames.length < 2) return res.status(400).json({ error: "Add at least two other members to create a group." });
+  if (usernames.length > 49 || usernames.some((name) => !/^[a-z0-9_]{3,30}$/.test(name))) {
+    return res.status(400).json({ error: "Use 2 to 49 valid usernames (letters, numbers and underscores)." });
+  }
+  if (usernames.includes(String(req.user.username).toLowerCase())) {
+    return res.status(400).json({ error: "You are already included in the group." });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const usersResult = await client.query(
+      `SELECT id, username, display_name
+       FROM users WHERE username = ANY($1::text[]) AND is_active = TRUE`,
+      [usernames]
+    );
+    const found = new Set(usersResult.rows.map((user) => user.username.toLowerCase()));
+    const missing = usernames.filter((name) => !found.has(name));
+    if (missing.length) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: `These users were not found or are inactive: ${missing.join(", ")}` });
+    }
+
+    const created = await client.query(
+      `INSERT INTO conversations (title, is_group, created_by)
+       VALUES ($1, TRUE, $2)
+       RETURNING id, title, is_group, created_at`,
+      [title, req.user.id]
+    );
+    const conversation = created.rows[0];
+    const memberIds = [req.user.id, ...usersResult.rows.map((user) => user.id)];
+    await client.query(
+      `INSERT INTO conversation_members (conversation_id, user_id)
+       SELECT $1, member_id FROM unnest($2::uuid[]) AS member_id`,
+      [conversation.id, memberIds]
+    );
+    await client.query("COMMIT");
+    return res.status(201).json({
+      conversation: {
+        ...conversation,
+        member_count: memberIds.length,
+        group_members: [
+          { id: req.user.id, username: req.user.username, display_name: req.user.display_name },
+          ...usersResult.rows
+        ]
+      }
+    });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    console.error("Create group chat failed:", error.message);
+    return res.status(500).json({ error: "Could not create this group conversation." });
   } finally {
     client.release();
   }
