@@ -1870,13 +1870,22 @@ window.galaxySessionReady = new Promise((resolve) => { resolveGalaxySession = re
 document.addEventListener("DOMContentLoaded", async () => {
   const params = new URLSearchParams(window.location.search);
   const opensElsewhere = (params.get("open") && params.get("open") !== "videos") || params.has("boost");
-  const seq = window.galaxyScreenSeq;
+
+  // Do not leave the whole app behind a slow Render/Neon session check.
+  // Render the normal feed immediately, then restore the cookie session in
+  // the background. Deep links still wait for session restoration because
+  // their destination may require the authenticated user.
+  if (!opensElsewhere && typeof window.showVideoFeed === "function") {
+    void window.showVideoFeed();
+  }
 
   if (navigator.onLine) await restoreGalaxySession();
   updateHomeNav();
   resolveGalaxySession(Boolean(currentUser));
-  if (opensElsewhere || seq !== window.galaxyScreenSeq) return;
-  if (typeof window.showVideoFeed === "function") await window.showVideoFeed();
+
+  if (opensElsewhere && typeof window.showVideoFeed === "function") {
+    return;
+  }
 });
 
 // Show "Profile" when signed in and "Log in" when signed out in the top bar.
