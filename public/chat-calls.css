@@ -245,5 +245,5 @@
 /* Keep call actions visible in compact group headers on mobile. */
 .wa-thread-header .wa-call-actions { position: relative; z-index: 2; margin-left: auto; }
 .wa-thread-header .wa-call-btn { flex: 0 0 36px; }
-.wa-thread-header.is-group .wa-group-title { min-width: 0; flex: 1 1 auto; }
-.wa-thread-header.is-group .wa-group-search-trigger { flex: 0 0 34px; }
+.wa-thread.is-group .wa-thread-header .wa-group-title { min-width: 0; flex: 1 1 auto; }
+.wa-thread.is-group .wa-thread-header .wa-group-search-trigger { flex: 0 0 34px; }
