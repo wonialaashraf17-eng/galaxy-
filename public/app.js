@@ -2,6 +2,14 @@ console.log("GALAXY APP.JS LOADED");
 const welcome = document.querySelector(".welcome");
 let currentUser = null;
 
+// Stories and other independently loaded modules read the authenticated user
+// through this shared window property. Keep it linked to the canonical state.
+Object.defineProperty(window, "galaxyCurrentUser", {
+  configurable: true,
+  get: () => currentUser,
+  set: (user) => { currentUser = user || null; }
+});
+
 async function handleGalaxyGroupInvite() {
   const params=new URLSearchParams(window.location.search);const token=params.get("group_invite");if(!token)return;
   params.delete("group_invite");const rest=params.toString();window.history.replaceState({},"",window.location.pathname+(rest?`?${rest}`:"")+window.location.hash);
