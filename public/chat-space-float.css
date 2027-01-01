@@ -1,0 +1,118 @@
+/* Galaxy Chats — messages that float above space.
+   Three depths: the nebula far below, a closer layer of stars, and the messages hovering on top.
+   The space layers drift slower than the messages as you scroll (parallax), each bubble casts a
+   soft shadow and glow down onto the nebula, and new messages rise up into place. */
+
+/* ---- Far layer: the nebula, moved onto its own composited layer so it can drift ---- */
+.wa-thread-panel {
+  background-image: none;
+  overflow: hidden;
+}
+.wa-thread-panel::after {
+  content: "";
+  position: absolute;
+  inset: -7% 0;
+  z-index: -2;
+  pointer-events: none;
+  background-color: var(--space-0, #04030b);
+  background-image:
+    radial-gradient(120% 80% at 50% 50%, transparent 40%, rgba(4, 3, 11, .55) 100%),
+    linear-gradient(180deg, rgba(4, 3, 11, .55), rgba(4, 3, 11, .22) 35%, rgba(4, 3, 11, .6)),
+    url("/galaxy-chat-space.webp");
+  background-size: cover, cover, cover;
+  background-position: center, center, 62% 40%;
+  transform: translate3d(0, var(--space-far, 0px), 0) scale(1.03);
+  will-change: transform;
+}
+@media (max-width: 700px) {
+  .wa-thread-panel { background-image: none; }
+  .wa-thread-panel::after {
+    background-image:
+      radial-gradient(120% 80% at 50% 50%, transparent 40%, rgba(4, 3, 11, .55) 100%),
+      linear-gradient(180deg, rgba(4, 3, 11, .6), rgba(4, 3, 11, .28) 35%, rgba(4, 3, 11, .65)),
+      url("/galaxy-chat-space-sm.webp");
+    background-position: center, center, 70% 45%;
+  }
+}
+
+/* ---- Near layer: the star field sits between the nebula and the messages ---- */
+.wa-thread-panel::before {
+  inset: 0 0 -300px 0;
+  transform: translate3d(0, var(--space-near, 0px), 0);
+  will-change: transform, opacity;
+}
+
+/* ---- The messages: lifted off the backdrop ---- */
+.wa-message-list { perspective: 900px; }
+
+.wa-message,
+.wa-thread.is-group .wa-gm {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .10),
+    0 1px 2px rgba(0, 0, 0, .35),
+    0 16px 28px -12px rgba(0, 0, 0, .85),
+    0 24px 48px -14px rgba(90, 215, 245, .4);
+  transition: translate .25s ease, box-shadow .25s ease;
+}
+.wa-message.own,
+.wa-thread.is-group .wa-gm.own {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .28),
+    0 1px 2px rgba(0, 0, 0, .3),
+    0 16px 28px -12px rgba(0, 0, 0, .8),
+    0 24px 50px -12px rgba(224, 71, 158, .7);
+}
+.wa-thread.is-group .wa-gm.is-pinned {
+  box-shadow:
+    0 0 0 1px rgba(255, 213, 154, .35),
+    inset 0 1px 0 rgba(255, 255, 255, .12),
+    0 12px 24px -10px rgba(0, 0, 0, .7),
+    0 22px 44px -18px rgba(255, 213, 154, .28);
+}
+.wa-thread.is-group .wa-message-deleted { box-shadow: 0 8px 18px -12px rgba(0, 0, 0, .6); }
+
+@media (hover: hover) {
+  .wa-message:hover {
+    translate: 0 -2px;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, .14),
+      0 2px 4px rgba(0, 0, 0, .3),
+      0 18px 30px -12px rgba(0, 0, 0, .75),
+      0 30px 56px -20px rgba(90, 215, 245, .3);
+  }
+  .wa-message.own:hover {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, .3),
+      0 2px 4px rgba(0, 0, 0, .28),
+      0 18px 30px -12px rgba(0, 0, 0, .7),
+      0 30px 60px -18px rgba(224, 71, 158, .6);
+  }
+}
+
+/* Dividers float too, as small glowing capsules */
+.wa-day-divider span, .wa-new-divider span {
+  box-shadow: 0 10px 22px -12px rgba(0, 0, 0, .75), inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+
+/* New messages rise up out of space into place */
+.wa-message.wa-float-in { animation: wa-float-in .55s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes wa-float-in {
+  from { opacity: 0; transform: translate3d(0, 22px, -60px) scale(.94); }
+  to { opacity: 1; transform: none; }
+}
+
+/* The newest few messages hover gently, as if in zero gravity */
+.wa-message.wa-drifting { animation: wa-drift 6s ease-in-out infinite alternate; animation-delay: var(--drift-delay, 0s); }
+.wa-message.wa-float-in.wa-drifting {
+  animation: wa-float-in .55s cubic-bezier(.2, .8, .2, 1) both, wa-drift 6s ease-in-out .55s infinite alternate;
+}
+@keyframes wa-drift {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, -3px, 0); }
+}
+.wa-message.actions-open, .wa-message:has(.wa-reaction-picker) { animation: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .wa-thread-panel::after, .wa-thread-panel::before { transform: none; }
+  .wa-message, .wa-message.wa-float-in, .wa-message.wa-drifting { animation: none !important; transition: none; translate: none; }
+}
