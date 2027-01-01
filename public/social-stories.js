@@ -9,7 +9,7 @@
     const form=section.querySelector("#storyForm"),viewer=section.querySelector("#storyViewer");
     // Keep the viewer directly under body so transformed app containers cannot constrain fixed positioning.
     document.body.appendChild(viewer);
-    const add=()=>{if(!window.galaxyCurrentUser){showAccountForm("login");return;}form.hidden=false;};
+    const add=async()=>{if(window.galaxySessionReady)await window.galaxySessionReady;if(!window.galaxyCurrentUser){showAccountForm("login");return;}form.hidden=false;};
     section.querySelector("#addStory").onclick=add;
     section.querySelector("#cancelStory").onclick=()=>{form.reset();form.hidden=true;};
     section.querySelector(".story-close").onclick=()=>viewer.hidden=true;
