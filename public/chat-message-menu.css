@@ -1,0 +1,61 @@
+/* Galaxy Chats — long-press message menu (emoji reactions + actions), in the deep-space look. */
+@media (hover: none) {
+  .wa-message[data-message-id] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+}
+.wa-message.pressing { scale: .97; transition: scale .3s ease; }
+.wa-message.menu-target { visibility: hidden; }
+
+.wa-msg-menu-overlay {
+  position: fixed; inset: 0; z-index: 1000;
+  background: rgba(2, 2, 12, .45);
+  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+  animation: wa-msg-menu-fade .16s ease-out;
+}
+.wa-msg-menu {
+  position: fixed; display: grid; gap: 8px; width: min(280px, calc(100vw - 16px));
+  color: #eef0ff; animation: wa-msg-menu-pop .18s cubic-bezier(.2, .8, .2, 1);
+}
+.wa-msg-menu-emojis, .wa-msg-menu-actions, .wa-msg-menu-report {
+  border: 1px solid var(--glass-line, rgba(140, 170, 255, .16));
+  background: rgba(14, 13, 40, .94);
+  -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%);
+  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, .8), 0 0 30px -12px rgba(124, 77, 255, .5);
+}
+.wa-msg-menu-emojis { display: flex; justify-content: space-between; padding: 6px; border-radius: 999px; }
+.wa-msg-menu-emojis button {
+  display: grid; width: 40px; height: 40px; place-items: center; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; font-size: 23px; transition: transform .15s ease, background .15s ease;
+}
+.wa-msg-menu-emojis button:hover, .wa-msg-menu-emojis button:focus-visible { background: rgba(124, 77, 255, .28); transform: scale(1.18); outline: none; }
+.wa-msg-menu-actions { display: grid; padding: 6px; border-radius: 18px; }
+.wa-msg-menu-actions button, .wa-msg-menu-report button {
+  display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px;
+  background: transparent; color: #eef0ff; font-size: 15px; font-weight: 600; text-align: left;
+}
+.wa-msg-menu-actions button span { width: 20px; color: var(--nebula-cyan, #5ad7f5); font-size: 16px; text-align: center; }
+.wa-msg-menu-actions button:hover, .wa-msg-menu-actions button:focus-visible,
+.wa-msg-menu-report button:hover, .wa-msg-menu-report button:focus-visible { background: rgba(124, 77, 255, .22); outline: none; }
+.wa-msg-menu-actions button.danger, .wa-msg-menu-actions button.danger span { color: #ff9bb0; }
+.wa-msg-menu-report { display: grid; gap: 2px; padding: 14px 8px 8px; border-radius: 18px; }
+.wa-msg-menu-report strong { padding: 0 8px; font-size: 16px; }
+.wa-msg-menu-report p { margin: 4px 8px 8px; color: rgba(220, 222, 255, .7); font-size: 12.5px; line-height: 1.45; }
+.wa-msg-menu-report button { min-height: 40px; font-weight: 500; }
+.wa-msg-menu-report button:disabled { opacity: .5; }
+.wa-msg-menu-report .wa-msg-menu-cancel { justify-content: center; margin-top: 4px; color: rgba(220, 222, 255, .75); }
+
+@keyframes wa-msg-menu-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes wa-msg-menu-pop { from { opacity: 0; transform: scale(.94) translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .wa-msg-menu-overlay, .wa-msg-menu { animation: none; }
+  .wa-message.pressing { scale: none; }
+}
+
+/* The pressed message, lifted sharp above the dimmed chat */
+.wa-msg-menu-preview.wa-message {
+  position: fixed; z-index: 1; margin: 0; max-width: none; pointer-events: none;
+  animation: none !important; transform: none !important; translate: none !important;
+  box-shadow: 0 0 0 2px rgba(90, 215, 245, .5), 0 20px 44px -12px rgba(0, 0, 0, .85), 0 0 36px -8px rgba(124, 77, 255, .6);
+}
+.wa-msg-menu { z-index: 2; }
+.wa-thread.wa-msg-menu-preview-frame { display: contents !important; }
+.wa-msg-menu-preview.wa-message { box-sizing: border-box; overflow: hidden; }
