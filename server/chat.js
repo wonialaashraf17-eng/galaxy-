@@ -927,6 +927,11 @@ router.post("/:id/messages", async (req, res) => {
       });
     }
 
+    const restriction = await pool.query("SELECT c.is_group,cm.muted_until,cm.suspended_until FROM conversation_members cm JOIN conversations c ON c.id=cm.conversation_id WHERE cm.conversation_id=$1 AND cm.user_id=$2",[req.params.id,req.user.id]);
+    const state = restriction.rows[0];
+    if (state?.is_group && state.suspended_until && new Date(state.suspended_until) > new Date()) return res.status(403).json({ error:"You are temporarily suspended from this group." });
+    if (state?.is_group && state.muted_until && new Date(state.muted_until) > new Date()) return res.status(403).json({ error:"You are muted in this group." });
+
     const result = await pool.query(
       `INSERT INTO messages
          (conversation_id, sender_id, message_type, content, client_message_id)
