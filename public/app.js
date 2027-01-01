@@ -1181,6 +1181,7 @@ async function openConversation(conversation) {
         </div>
         <div class="wa-group-member-heading"><strong>Members</strong><span id="waGroupMemberCount"></span></div>
         <div id="waGroupMembers" class="wa-group-members" aria-live="polite"></div>
+        <div class="wa-group-audit"><strong>Management history</strong><div id="waGroupAuditLog" class="wa-group-members" aria-live="polite"></div></div>
         <p id="waGroupManagementStatus" role="status"></p>
       </section>
       ` : ""}
@@ -1294,6 +1295,17 @@ async function openConversation(conversation) {
         <div class="wa-group-member-actions"><button type="button" data-group-request="${escapeHtml(r.id)}" data-decision="approve">Approve</button><button type="button" data-group-request="${escapeHtml(r.id)}" data-decision="reject">Reject</button></div></article>`).join("") : "<p>No pending join requests.</p>";
     }
 
+    async function loadGroupAuditLog() {
+      const result = await apiRequest(`/api/chats/${encodeURIComponent(conversation.id)}/audit-log`);
+      const target = document.getElementById("waGroupAuditLog");
+      target.innerHTML = result.events.length ? result.events.map((event) => {
+        const actor = event.actor_username || "Former member";
+        const targetUser = event.target_username ? ` · @${escapeHtml(event.target_username)}` : "";
+        const duration = event.details?.hours ? ` · ${Number(event.details.hours)} hours` : "";
+        return `<article class="wa-group-member"><div><strong>${escapeHtml(actor)} · ${escapeHtml(String(event.action).replaceAll("_", " "))}</strong><small>${escapeHtml(new Date(event.created_at).toLocaleString())}${targetUser}${escapeHtml(duration)}</small></div></article>`;
+      }).join("") : "<p>No management actions recorded yet.</p>";
+    }
+
     async function loadGroupInfo() {
       const result = await apiRequest(`/api/chats/${encodeURIComponent(conversation.id)}/group-info`);
       groupInfo = result.group;
@@ -1310,7 +1322,8 @@ async function openConversation(conversation) {
       document.getElementById("waGroupMemberCount").textContent = `${groupInfo.member_count} members`;
       document.querySelector(".wa-group-invitations").hidden = !ownerOrAdmin;
       document.querySelector(".wa-group-requests").hidden = !ownerOrAdmin;
-      if (ownerOrAdmin) { await Promise.all([loadGroupJoinRequests(), loadGroupInvites()]); }
+      document.querySelector(".wa-group-audit").hidden = !ownerOrAdmin;
+      if (ownerOrAdmin) { await Promise.all([loadGroupJoinRequests(), loadGroupInvites(), loadGroupAuditLog()]); }
       document.getElementById("waThreadTitle").textContent = groupInfo.title;
       document.getElementById("waThreadSubtitle").textContent = `Group · ${groupInfo.member_count} members · ${groupInfo.my_role}`;
       const avatar = threadPanel.querySelector(".wa-thread-header .wa-avatar");
@@ -1320,13 +1333,18 @@ async function openConversation(conversation) {
         const canRemove = !isMe && (isOwner || (groupInfo.my_role === "admin" && member.role === "member"));
         const canChangeRole = isOwner && member.role !== "owner";
         const canTransfer = isOwner && !isMe;
+        const muted = member.muted_until && new Date(member.muted_until) > new Date();
+        const suspended = member.suspended_until && new Date(member.suspended_until) > new Date();
+        const canRestrict = !isMe && (isOwner || (groupInfo.my_role === "admin" && member.role === "member"));
+        const restrictionText = suspended ? ` · Suspended until ${new Date(member.suspended_until).toLocaleString()}` : muted ? ` · Muted until ${new Date(member.muted_until).toLocaleString()}` : "";
         return `
           <article class="wa-group-member">
             <span class="wa-avatar">${escapeHtml((member.display_name || member.username || "G").charAt(0).toUpperCase())}</span>
-            <div><strong>${escapeHtml(member.display_name || member.username)}</strong><small>@${escapeHtml(member.username)} · ${escapeHtml(member.role)}</small></div>
+            <div><strong>${escapeHtml(member.display_name || member.username)}</strong><small>@${escapeHtml(member.username)} · ${escapeHtml(member.role)}${escapeHtml(restrictionText)}</small></div>
             <div class="wa-group-member-actions">
               ${canChangeRole ? `<button type="button" data-group-role="${escapeHtml(member.id)}" data-next-role="${member.role === "admin" ? "member" : "admin"}">${member.role === "admin" ? "Remove admin" : "Make admin"}</button>` : ""}
               ${canTransfer ? `<button type="button" data-group-transfer="${escapeHtml(member.id)}">Make owner</button>` : ""}
+              ${canRestrict ? `<button type="button" data-group-restrict="${escapeHtml(member.id)}" data-action="mute">Mute 24h</button><button type="button" data-group-restrict="${escapeHtml(member.id)}" data-action="suspend">Suspend 24h</button>${muted || suspended ? `<button type="button" data-group-restrict="${escapeHtml(member.id)}" data-action="clear">Clear restriction</button>` : ""}` : ""}
               ${canRemove ? `<button type="button" data-group-remove="${escapeHtml(member.id)}">Remove</button>` : ""}
               ${isMe && !isOwner ? `<button type="button" data-group-remove="${escapeHtml(member.id)}">Leave group</button>` : ""}
             </div>
@@ -1407,6 +1425,7 @@ async function openConversation(conversation) {
       const roleButton = event.target.closest("[data-group-role]");
       const removeButton = event.target.closest("[data-group-remove]");
       const transferButton = event.target.closest("[data-group-transfer]");
+      const restrictionButton = event.target.closest("[data-group-restrict]");
       try {
         if (roleButton) {
           await apiRequest(`/api/chats/${encodeURIComponent(conversation.id)}/group-members/${encodeURIComponent(roleButton.dataset.groupRole)}/role`, {
@@ -1419,6 +1438,12 @@ async function openConversation(conversation) {
           await apiRequest(`/api/chats/${encodeURIComponent(conversation.id)}/group-members/${encodeURIComponent(removeButton.dataset.groupRemove)}`, { method: "DELETE" });
           if (isSelf) { shell.classList.remove("has-conversation"); threadPanel.innerHTML = ""; return; }
           groupStatus.textContent = "Member removed.";
+        } else if (restrictionButton) {
+          const action = restrictionButton.dataset.action;
+          const label = action === "clear" ? "Clear this member's restrictions?" : `${action === "mute" ? "Mute" : "Suspend"} this member for 24 hours?`;
+          if (!confirm(label)) return;
+          await apiRequest(`/api/chats/${encodeURIComponent(conversation.id)}/group-members/${encodeURIComponent(restrictionButton.dataset.groupRestrict)}/restriction`, { method: "PATCH", body: JSON.stringify({ action, hours: 24 }) });
+          groupStatus.textContent = action === "clear" ? "Member restriction cleared." : `Member ${action}d for 24 hours.`;
         } else if (transferButton) {
           if (!confirm("Transfer group ownership to this member? You will become an administrator.")) return;
           await apiRequest(`/api/chats/${encodeURIComponent(conversation.id)}/transfer-ownership`, {
