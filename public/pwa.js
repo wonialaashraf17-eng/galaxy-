@@ -10,9 +10,9 @@
     chats: "chatBtn",
     videos: "exploreBtn",
     profile: "profileBtn",
-    discover: "discoverBtn",
-    community: "communityBtn"
+    discover: "discoverBtn"
   };
+  const SHORTCUT_TARGETS = new Set([...Object.keys(SHORTCUT_BUTTONS), "community"]);
 
   const isStandalone = () =>
     window.matchMedia("(display-mode: standalone)").matches ||
@@ -215,13 +215,12 @@
     document.getElementById("galaxyInstallToast")?.remove();
   });
 
-  // iOS Safari has no install prompt: show a one-time hint instead.
+  // iOS browsers use the Share menu for home-screen installation.
   function maybeShowIosHint() {
     const ua = navigator.userAgent;
     const isIos = /iphone|ipad|ipod/i.test(ua) ||
       (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    const isSafari = /safari/i.test(ua) && !/crios|fxios|edgios/i.test(ua);
-    if (!isIos || !isSafari || isStandalone() || recentlyDismissed()) return;
+    if (!isIos || isStandalone() || recentlyDismissed()) return;
 
     setTimeout(() => {
       toast({
@@ -263,6 +262,13 @@
 
   // ---------- Home screen shortcuts (?open=chats|videos|profile|discover) ----------
   async function openShortcutTarget(target) {
+    if (target === "community") {
+      if (window.galaxySessionReady) {
+        await Promise.race([window.galaxySessionReady, new Promise((resolve) => setTimeout(resolve, 8000))]);
+      }
+      window.showCommunity?.();
+      return;
+    }
     const buttonId = SHORTCUT_BUTTONS[target];
     if (!buttonId) return;
 
@@ -307,7 +313,7 @@
     }
 
     const target = params.get("open");
-    if (!target || !SHORTCUT_BUTTONS[target]) return;
+    if (!SHORTCUT_TARGETS.has(target)) return;
 
     if (parsed.pathname === window.location.pathname) {
       params.delete("open");

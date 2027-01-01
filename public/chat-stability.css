@@ -183,6 +183,79 @@
 /* Message bubbles stay clean; profile photos remain in the chat header and list. */
 .wa-message { overflow:visible; }
 
+/* Native and browser-safe chat viewport. Uses the visual viewport on iPhone
+   and Android when software keyboards resize the available screen. */
+@supports (height: 100dvh) {
+  body:has(.wa-chat-shell) .welcome:has(.wa-chat-shell) {
+    height: var(--galaxy-chat-height, 100dvh) !important;
+  }
+}
+
+@media (max-width: 700px) {
+  body:has(.wa-chat-shell) .galaxy-home-nav {
+    display: none !important;
+  }
+
+  body:has(.wa-chat-shell) .welcome:has(.wa-chat-shell) {
+    inset: 0 !important;
+    height: var(--galaxy-chat-height, 100dvh) !important;
+  }
+
+  .wa-thread-header,
+  .wa-sidebar-header {
+    padding-top: max(8px, env(safe-area-inset-top));
+  }
+
+  .wa-thread-header,
+  .wa-sidebar-header,
+  .wa-composer,
+  .wa-message-list,
+  .wa-attach-menu,
+  .wa-thread-replies-overlay {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .wa-message-list {
+    overscroll-behavior-y: contain;
+  }
+
+  #waMessageInput,
+  #waThreadReplyInput,
+  #waGroupSearchInput,
+  textarea {
+    font-size: 16px;
+  }
+
+  .wa-composer .wa-attach,
+  .wa-composer .wa-send,
+  .wa-mobile-back,
+  .wa-thread-menu,
+  .wa-call-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wa-chat-shell *,
+  .wa-chat-shell *::before,
+  .wa-chat-shell *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .wa-chat-row.selected,
+  .wa-message,
+  .wa-composer,
+  .wa-call-btn {
+    border: 1px solid ButtonText;
+  }
+}
+
 
 
 /* Galaxy AI assistant panel inside the conversation view. */

@@ -322,6 +322,8 @@
         document.getElementById("chatBtn")?.click();
       } else if (target === "profile") {
         document.getElementById("profileBtn")?.click();
+      } else if (target === "global") {
+        window.showGalaxyWorld?.();
       }
     });
   });
@@ -352,4 +354,5 @@
     },
     refreshChats
   };
+  window.closeGalaxyDrawer = closeDrawer;
 })();
