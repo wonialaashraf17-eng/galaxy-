@@ -557,7 +557,88 @@ function urlBase64ToUint8Array(base64String) {
 }
 
 
+
+let galaxyNativePushListenersReady = false;
+
+async function enableNativePushNotifications(onStatus) {
+  const status = (message) => { showMessage(message); try { onStatus?.(message); } catch {} };
+  if (!currentUser) throw new Error("Please log in to Galaxy first.");
+
+  const PushNotifications = window.Capacitor?.Plugins?.PushNotifications;
+  if (!window.Capacitor?.isNativePlatform?.() || !PushNotifications) {
+    throw new Error("Native Galaxy notifications are only available in the installed Android app.");
+  }
+
+  status("Checking Android notification permission…");
+  let permission = await PushNotifications.checkPermissions();
+  if (permission.receive === "prompt" || permission.receive === "prompt-with-rationale") {
+    permission = await PushNotifications.requestPermissions();
+  }
+  if (permission.receive !== "granted") {
+    throw new Error("Android notification permission was not granted.");
+  }
+
+  if (!galaxyNativePushListenersReady) {
+    if (typeof PushNotifications.createChannel === "function") {
+      await PushNotifications.createChannel({
+        id: "galaxy_messages",
+        name: "Galaxy messages",
+        description: "New Galaxy messages and call alerts",
+        importance: 5,
+        visibility: 1,
+        sound: "default",
+        vibration: true
+      });
+    }
+    await PushNotifications.addListener("pushNotificationReceived", (notification) => {
+      const title = notification?.title || "Galaxy";
+      const body = notification?.body || "You have a new notification.";
+      showMessage(title + ": " + body);
+    });
+    await PushNotifications.addListener("registration", async (token) => {
+      try {
+        const value = String(token?.value || "").trim();
+        if (!value) throw new Error("Firebase returned an empty device token.");
+        const result = await apiRequest("/api/chats/fcm-token", {
+          method: "POST",
+          body: JSON.stringify({ token: value, platform: "android" })
+        });
+        if (!result?.ok) throw new Error("Galaxy could not save this Android device.");
+        console.log("GALAXY ANDROID PUSH TOKEN REGISTERED.");
+        showMessage("Galaxy Android notifications enabled.");
+      } catch (error) {
+        console.error("Save Android push token failed:", error);
+        showMessage("Could not register Android notifications: " + (error.message || String(error)));
+      }
+    });
+    await PushNotifications.addListener("registrationError", (error) => {
+      console.error("Firebase device registration failed:", error);
+      showMessage("Firebase notification registration failed. Please try again.");
+    });
+    await PushNotifications.addListener("pushNotificationActionPerformed", (event) => {
+      const target = event?.notification?.data?.url;
+      if (typeof target === "string" && target.startsWith("/") && !target.startsWith("//")) {
+        window.location.assign(target);
+      }
+    });
+    galaxyNativePushListenersReady = true;
+  }
+
+  status("Registering this Android device with Firebase…");
+  await PushNotifications.register();
+  status("Firebase registration started. Galaxy will save your device token when it arrives.");
+}
+
 async function enablePushNotifications(onStatus) {
+  if (window.Capacitor?.isNativePlatform?.()) {
+    try { await enableNativePushNotifications(onStatus); }
+    catch (error) {
+      console.error("Enable native notifications failed:", error);
+      const message = "Notification setup failed: " + (error.message || String(error));
+      showMessage(message); try { onStatus?.(message); } catch {}
+    }
+    return;
+  }
   const status = (message) => { showMessage(message); try { onStatus?.(message); } catch {} };
   status("Starting Galaxy notification setup…");
 

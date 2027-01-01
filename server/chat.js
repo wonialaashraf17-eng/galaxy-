@@ -5,9 +5,10 @@ const { sendPushNotification } = require("./push");
 const { ONLINE_SQL, ready: presenceReady } = require("./presence");
 const fs = require("fs");
 const path = require("path");
-const groupSchemaReady = pool.query(
-  fs.readFileSync(path.join(__dirname, "database/chat_groups.sql"), "utf8")
-);
+const groupSchemaReady = Promise.all([
+  pool.query(fs.readFileSync(path.join(__dirname, "database/chat_groups.sql"), "utf8")),
+  pool.query(fs.readFileSync(path.join(__dirname, "database/fcm_devices.sql"), "utf8"))
+]);
 
 const router = express.Router();
 const COOKIE_NAME = "galaxy_session";
@@ -148,6 +149,42 @@ router.post("/push-test", async (req, res) => {
   } catch (error) {
     console.error("Galaxy push self-test failed:", error.message);
     return res.status(502).json({ error: "Could not send the test notification." });
+  }
+});
+
+// Register or refresh this signed-in user's native Android FCM device token.
+router.post("/fcm-token", async (req, res) => {
+  const token = typeof req.body?.token === "string" ? req.body.token.trim() : "";
+  const platform = req.body?.platform === "android" ? "android" : "";
+  if (!token || token.length > 4096 || !platform) {
+    return res.status(400).json({ error: "A valid Android Firebase device token is required." });
+  }
+  try {
+    await pool.query(
+      `INSERT INTO fcm_devices (user_id, token, platform, updated_at)
+       VALUES ($1, $2, $3, NOW())
+       ON CONFLICT (token) DO UPDATE SET
+         user_id = EXCLUDED.user_id,
+         platform = EXCLUDED.platform,
+         updated_at = NOW()`,
+      [req.user.id, token, platform]
+    );
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error("Save Firebase device token failed:", error.message);
+    return res.status(500).json({ error: "Could not register this Android device." });
+  }
+});
+
+router.delete("/fcm-token", async (req, res) => {
+  const token = typeof req.body?.token === "string" ? req.body.token.trim() : "";
+  if (!token) return res.status(400).json({ error: "Firebase device token is required." });
+  try {
+    await pool.query("DELETE FROM fcm_devices WHERE user_id = $1 AND token = $2", [req.user.id, token]);
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error("Remove Firebase device token failed:", error.message);
+    return res.status(500).json({ error: "Could not remove this Android device." });
   }
 });
 

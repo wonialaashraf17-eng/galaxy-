@@ -1,6 +1,14 @@
-
 {
   "appId": "com.galaxy.app",
   "appName": "Galaxy",
-  "webDir": "public"
+  "webDir": "public",
+  "plugins": {
+    "PushNotifications": {
+      "presentationOptions": [
+        "badge",
+        "sound",
+        "alert"
+      ]
+    }
+  }
 }
