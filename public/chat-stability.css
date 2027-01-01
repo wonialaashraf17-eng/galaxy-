@@ -214,7 +214,6 @@
 .wa-group-form textarea { width: 100%; min-height: 62px; resize: vertical; padding: 10px 12px; border: 1px solid var(--line, rgba(255,255,255,.14)); border-radius: 10px; background: rgba(0,0,0,.18); color: var(--text, #fff); font: inherit; }
 .wa-group-form input { width: 100%; min-width: 0; }
 .wa-group-form button { justify-self: start; }
-.wa-thread-header[data-is-group="true"] .wa-call-actions { display: none !important; }
 
 
 /* Galaxy group management panel */
