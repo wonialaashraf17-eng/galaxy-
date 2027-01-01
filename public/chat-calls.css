@@ -241,3 +241,9 @@
 .gc-group-tile audio { display: none; }
 .gc-group-tile span { position: absolute; left: 8px; bottom: 8px; padding: 4px 8px; border-radius: 8px; background: rgba(0,0,0,.62); color: white; font-size: 12px; }
 @media (max-width: 420px) { .gc-group-grid { grid-template-columns: 1fr 1fr; gap: 6px; } .gc-group-tile { min-height: 112px; } }
+
+/* Keep call actions visible in compact group headers on mobile. */
+.wa-thread-header .wa-call-actions { position: relative; z-index: 2; margin-left: auto; }
+.wa-thread-header .wa-call-btn { flex: 0 0 36px; }
+.wa-thread-header.is-group .wa-group-title { min-width: 0; flex: 1 1 auto; }
+.wa-thread-header.is-group .wa-group-search-trigger { flex: 0 0 34px; }
