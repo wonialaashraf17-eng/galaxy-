@@ -709,11 +709,10 @@
 
   // ---------- Inject Audio / Video buttons into thread header ----------
   function enhanceThreadHeader() {
-    const header = document.querySelector(".wa-thread-header");
-    if (!header || header.dataset.callsEnhanced === "true") return;
-    const conversationId = header.dataset.conversationId;
-    if (!conversationId) return;
-    header.dataset.callsEnhanced = "true";
+    document.querySelectorAll(".wa-thread-header").forEach((header) => {
+      if (header.dataset.callsEnhanced === "true") return;
+      const conversationId = header.dataset.conversationId;
+      if (!conversationId) return;
 
     const isGroup = header.dataset.isGroup === "true";
     const peerName = header.dataset.peerName || (isGroup ? "Group call" : "Galaxy");
@@ -723,16 +722,17 @@
       `<button type="button" class="wa-call-btn" data-call-mode="audio" aria-label="Start audio call with ${escape(peerName)}" title="Audio call">${ICONS.phone}</button>`,
       `<button type="button" class="wa-call-btn" data-call-mode="video" aria-label="Start video call with ${escape(peerName)}" title="Video call">${ICONS.video}</button>`
     ].join("");
-    header.appendChild(group);
-
-    group.querySelectorAll("[data-call-mode]").forEach((btn) => {
-      btn.addEventListener("click", () => startCall(conversationId, peerName, btn.dataset.callMode, isGroup));
+      header.appendChild(group);
+      header.dataset.callsEnhanced = "true";
+      group.querySelectorAll("[data-call-mode]").forEach((btn) => {
+        btn.addEventListener("click", () => startCall(conversationId, peerName, btn.dataset.callMode, isGroup));
+      });
     });
   }
 
-  // Watch for opened chats and ensure Socket.IO is listening for incoming calls.
-  const root = document.querySelector(".welcome") || document.body;
-  new MutationObserver(() => enhanceThreadHeader()).observe(root, { childList: true, subtree: true });
+  // Observe the whole document because the chat panel can be mounted outside .welcome.
+  const callHeaderObserver = new MutationObserver(() => enhanceThreadHeader());
+  callHeaderObserver.observe(document.documentElement, { childList: true, subtree: true });
   enhanceThreadHeader();
 
   // Connect socket once page loads / session settles so incoming calls can arrive anywhere in Galaxy.
