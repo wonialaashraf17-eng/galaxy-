@@ -2,6 +2,14 @@ console.log("GALAXY APP.JS LOADED");
 const welcome = document.querySelector(".welcome");
 let currentUser = null;
 
+async function handleGalaxyGroupInvite() {
+  const params=new URLSearchParams(window.location.search);const token=params.get("group_invite");if(!token)return;
+  params.delete("group_invite");const rest=params.toString();window.history.replaceState({},"",window.location.pathname+(rest?`?${rest}`:"")+window.location.hash);
+  const info=await apiRequest(`/api/chats/invite/${encodeURIComponent(token)}`);
+  if(!confirm(`You have been invited to request access to "${info.group.title}" (${info.group.member_count}/50 members). Send a join request to its admins?`))return;
+  const result=await apiRequest(`/api/chats/invite/${encodeURIComponent(token)}/request`,{method:"POST"});alert(result.message||"Your join request was sent.");
+}
+
 async function restoreGalaxySession() {
   try {
     const result = await apiRequest("/api/auth/me");
@@ -9,6 +17,7 @@ async function restoreGalaxySession() {
      if (result.user) {
   currentUser = result.user;
   console.log("Galaxy session restored.");
+  handleGalaxyGroupInvite().catch((error) => console.warn("Group invitation failed:", error.message));
   return true;
 }
 
@@ -1160,6 +1169,16 @@ async function openConversation(conversation) {
           <strong>Add a member</strong>
           <form id="waAddGroupMemberForm"><input id="waAddGroupUsername" maxlength="30" placeholder="Galaxy username" required><button type="submit">Add</button></form>
         </div>
+        <div class="wa-group-invitations">
+          <strong>Invite people to this group</strong>
+          <button type="button" id="waCreateGroupInvite">Create 7-day invitation link</button>
+          <div id="waGroupInviteResult" hidden><input id="waGroupInviteUrl" type="url" readonly aria-label="Invitation link"><button type="button" id="waCopyGroupInvite">Copy link</button></div>
+          <div id="waGroupInviteList" class="wa-group-members" aria-live="polite"></div>
+        </div>
+        <div class="wa-group-requests">
+          <div class="wa-group-member-heading"><strong>Join requests</strong><span id="waGroupRequestCount">0</span></div>
+          <div id="waGroupJoinRequests" class="wa-group-members" aria-live="polite"></div>
+        </div>
         <div class="wa-group-member-heading"><strong>Members</strong><span id="waGroupMemberCount"></span></div>
         <div id="waGroupMembers" class="wa-group-members" aria-live="polite"></div>
         <p id="waGroupManagementStatus" role="status"></p>
@@ -1256,6 +1275,25 @@ async function openConversation(conversation) {
     const groupMembers = document.getElementById("waGroupMembers");
     let groupInfo = null;
 
+    async function loadGroupInvites() {
+      const result = await apiRequest(`/api/chats/${encodeURIComponent(conversation.id)}/invites`);
+      const target = document.getElementById("waGroupInviteList");
+      target.innerHTML = result.invites.length ? result.invites.map((invite) => {
+        const expired = new Date(invite.expires_at).getTime() <= Date.now();
+        const revoked = Boolean(invite.revoked_at);
+        const status = revoked ? "Revoked" : expired ? "Expired" : "Active";
+        return `<article class="wa-group-member"><div><strong>Invite · ${status}</strong><small>${Number(invite.use_count)} / ${Number(invite.max_uses)} requests · expires ${new Date(invite.expires_at).toLocaleDateString()}</small></div>${!revoked && !expired ? `<div class="wa-group-member-actions"><button type="button" data-group-revoke-invite="${escapeHtml(invite.id)}">Revoke</button></div>` : ""}</article>`;
+      }).join("") : "<p>No invitation links created yet.</p>";
+    }
+
+    async function loadGroupJoinRequests() {
+      const result = await apiRequest(`/api/chats/${encodeURIComponent(conversation.id)}/join-requests`);
+      document.getElementById("waGroupRequestCount").textContent = String(result.requests.length);
+      document.getElementById("waGroupJoinRequests").innerHTML = result.requests.length ? result.requests.map((r) => `
+        <article class="wa-group-member"><div><strong>${escapeHtml(r.display_name || r.username)}</strong><small>@${escapeHtml(r.username)}</small></div>
+        <div class="wa-group-member-actions"><button type="button" data-group-request="${escapeHtml(r.id)}" data-decision="approve">Approve</button><button type="button" data-group-request="${escapeHtml(r.id)}" data-decision="reject">Reject</button></div></article>`).join("") : "<p>No pending join requests.</p>";
+    }
+
     async function loadGroupInfo() {
       const result = await apiRequest(`/api/chats/${encodeURIComponent(conversation.id)}/group-info`);
       groupInfo = result.group;
@@ -1270,6 +1308,9 @@ async function openConversation(conversation) {
       document.getElementById("waSaveGroupDetails").hidden = !ownerOrAdmin;
       document.getElementById("waAddGroupMemberForm").hidden = !ownerOrAdmin;
       document.getElementById("waGroupMemberCount").textContent = `${groupInfo.member_count} members`;
+      document.querySelector(".wa-group-invitations").hidden = !ownerOrAdmin;
+      document.querySelector(".wa-group-requests").hidden = !ownerOrAdmin;
+      if (ownerOrAdmin) { await Promise.all([loadGroupJoinRequests(), loadGroupInvites()]); }
       document.getElementById("waThreadTitle").textContent = groupInfo.title;
       document.getElementById("waThreadSubtitle").textContent = `Group · ${groupInfo.member_count} members · ${groupInfo.my_role}`;
       const avatar = threadPanel.querySelector(".wa-thread-header .wa-avatar");
@@ -1292,6 +1333,26 @@ async function openConversation(conversation) {
           </article>`;
       }).join("");
     }
+
+    document.getElementById("waCreateGroupInvite").addEventListener("click", async (event) => {
+      const button=event.currentTarget;button.disabled=true;groupStatus.textContent="Creating invitation…";
+      try{const r=await apiRequest(`/api/chats/${encodeURIComponent(conversation.id)}/invites`,{method:"POST"});document.getElementById("waGroupInviteUrl").value=r.invite.url;document.getElementById("waGroupInviteResult").hidden=false;groupStatus.textContent="Invitation link created. It expires in 7 days.";}
+      catch(e){groupStatus.textContent=e.message||"Could not create invitation.";}finally{button.disabled=false;}
+    });
+    document.getElementById("waGroupInviteList").addEventListener("click",async(event)=>{
+      const button=event.target.closest("[data-group-revoke-invite]");if(!button)return;
+      if(!confirm("Revoke this invitation link?"))return;button.disabled=true;
+      try{await apiRequest(`/api/chats/${encodeURIComponent(conversation.id)}/invites/${encodeURIComponent(button.dataset.groupRevokeInvite)}`,{method:"DELETE"});groupStatus.textContent="Invitation revoked.";await loadGroupInvites();}
+      catch(e){groupStatus.textContent=e.message||"Could not revoke invitation.";button.disabled=false;}
+    });
+    document.getElementById("waCopyGroupInvite").addEventListener("click",async()=>{
+      const input=document.getElementById("waGroupInviteUrl");try{await navigator.clipboard.writeText(input.value);groupStatus.textContent="Invitation link copied.";}catch{input.select();groupStatus.textContent="Select and copy the invitation link.";}
+    });
+    document.getElementById("waGroupJoinRequests").addEventListener("click",async(event)=>{
+      const button=event.target.closest("[data-group-request]");if(!button)return;button.disabled=true;
+      try{await apiRequest(`/api/chats/${encodeURIComponent(conversation.id)}/join-requests/${encodeURIComponent(button.dataset.groupRequest)}`,{method:"PATCH",body:JSON.stringify({decision:button.dataset.decision})});groupStatus.textContent=button.dataset.decision==="approve"?"Join request approved.":"Join request rejected.";await loadGroupInfo();}
+      catch(e){groupStatus.textContent=e.message||"Could not review request.";button.disabled=false;}
+    });
 
     manageButton.addEventListener("click", async () => {
       management.hidden = !management.hidden;

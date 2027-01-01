@@ -1043,4 +1043,92 @@ await pool.query(
 router.groupSchemaReady = groupSchemaReady;
 
 module.exports = router;
+
+// Phase 3.9: secure group invitations and join requests.
+const groupInviteHash = (token) => crypto.createHash("sha256").update(String(token)).digest("hex");
+async function requireGroupManager(conversationId,userId) {
+ const r=await pool.query(`SELECT 1 FROM conversations c JOIN conversation_members m ON m.conversation_id=c.id AND m.user_id=$2 WHERE c.id=$1 AND c.is_group=TRUE AND m.role IN ('owner','admin')`,[conversationId,userId]);
+ return Boolean(r.rowCount);
+}
+router.post("/:id/invites",async(req,res)=>{
+ if(!UUID_RE.test(String(req.params.id||"")))return res.status(404).json({error:"Group not found."});
+ try{
+  if(!await requireGroupManager(req.params.id,req.user.id))return res.status(403).json({error:"Only group owners and admins can create invitations."});
+  const token=crypto.randomBytes(32).toString("base64url");
+  const r=await pool.query(`INSERT INTO chat_group_invites(conversation_id,token_hash,created_by,expires_at,max_uses) VALUES($1,$2,$3,NOW()+INTERVAL '7 days',100) RETURNING id,created_at,expires_at,max_uses`,[req.params.id,groupInviteHash(token),req.user.id]);
+  const base=String(process.env.PUBLIC_APP_URL||"https://galaxy-i262.onrender.com").replace(/\/$/,"");
+  return res.status(201).json({invite:{...r.rows[0],url:`${base}/?group_invite=${encodeURIComponent(token)}`}});
+ }catch(e){console.error("Create group invitation failed:",e.message);return res.status(500).json({error:"Could not create an invitation link."});}
+});
+router.get("/:id/invites",async(req,res)=>{
+ if(!UUID_RE.test(String(req.params.id||"")))return res.status(404).json({error:"Group not found."});
+ try{
+  if(!await requireGroupManager(req.params.id,req.user.id))return res.status(403).json({error:"Only group owners and admins can view invitations."});
+  const r=await pool.query("SELECT id,created_at,expires_at,use_count,max_uses,revoked_at FROM chat_group_invites WHERE conversation_id=$1 ORDER BY created_at DESC LIMIT 20",[req.params.id]);
+  return res.json({invites:r.rows});
+ }catch(e){console.error("List invitations failed:",e.message);return res.status(500).json({error:"Could not load invitation links."});}
+});
+router.delete("/:id/invites/:inviteId",async(req,res)=>{
+ if(!UUID_RE.test(String(req.params.id||""))||!UUID_RE.test(String(req.params.inviteId||"")))return res.status(404).json({error:"Invitation not found."});
+ try{
+  if(!await requireGroupManager(req.params.id,req.user.id))return res.status(403).json({error:"Only group owners and admins can revoke invitations."});
+  const r=await pool.query("UPDATE chat_group_invites SET revoked_at=NOW() WHERE id=$1 AND conversation_id=$2 AND revoked_at IS NULL RETURNING id",[req.params.inviteId,req.params.id]);
+  if(!r.rowCount)return res.status(404).json({error:"Active invitation not found."});
+  return res.json({ok:true,revoked:true});
+ }catch(e){console.error("Revoke invitation failed:",e.message);return res.status(500).json({error:"Could not revoke this invitation."});}
+});
+router.get("/:id/join-requests",async(req,res)=>{
+ if(!UUID_RE.test(String(req.params.id||"")))return res.status(404).json({error:"Group not found."});
+ try{
+  if(!await requireGroupManager(req.params.id,req.user.id))return res.status(403).json({error:"Only group owners and admins can review join requests."});
+  const r=await pool.query(`SELECT j.id,j.user_id,j.created_at,u.username,u.display_name,u.avatar_url FROM chat_group_join_requests j JOIN users u ON u.id=j.user_id WHERE j.conversation_id=$1 AND j.status='pending' ORDER BY j.created_at`,[req.params.id]);
+  return res.json({requests:r.rows});
+ }catch(e){console.error("Load join requests failed:",e.message);return res.status(500).json({error:"Could not load join requests."});}
+});
+router.patch("/:id/join-requests/:requestId",async(req,res)=>{
+ if(!UUID_RE.test(String(req.params.id||""))||!UUID_RE.test(String(req.params.requestId||"")))return res.status(404).json({error:"Join request not found."});
+ const decision=req.body?.decision;if(!["approve","reject"].includes(decision))return res.status(400).json({error:"Choose approve or reject."});
+ const client=await pool.connect();
+ try{
+  await client.query("BEGIN");
+  const manager=await client.query("SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2 AND role IN ('owner','admin') FOR UPDATE",[req.params.id,req.user.id]);
+  if(!manager.rowCount){await client.query("ROLLBACK");return res.status(403).json({error:"Only group owners and admins can review requests."});}
+  const request=await client.query("SELECT id,user_id FROM chat_group_join_requests WHERE id=$1 AND conversation_id=$2 AND status='pending' FOR UPDATE",[req.params.requestId,req.params.id]);
+  if(!request.rows[0]){await client.query("ROLLBACK");return res.status(404).json({error:"Pending join request not found."});}
+  if(decision==="approve"){
+   const count=await client.query("SELECT COUNT(*)::int AS total FROM conversation_members WHERE conversation_id=$1",[req.params.id]);
+   if(count.rows[0].total>=50){await client.query("ROLLBACK");return res.status(409).json({error:"This group has reached its 50-member limit."});}
+   await client.query("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES($1,$2,'member') ON CONFLICT(conversation_id,user_id) DO NOTHING",[req.params.id,request.rows[0].user_id]);
+  }
+  await client.query("UPDATE chat_group_join_requests SET status=$3,reviewed_at=NOW(),reviewed_by=$4 WHERE id=$1 AND conversation_id=$2",[req.params.requestId,req.params.id,decision==="approve"?"approved":"rejected",req.user.id]);
+  await client.query("COMMIT");return res.json({ok:true,decision});
+ }catch(e){await client.query("ROLLBACK");console.error("Review join request failed:",e.message);return res.status(500).json({error:"Could not review this join request."});}finally{client.release();}
+});
+router.get("/invite/:token",async(req,res)=>{
+ const token=String(req.params.token||"");if(!/^[A-Za-z0-9_-]{40,60}$/.test(token))return res.status(404).json({error:"Invitation not found."});
+ try{
+  const r=await pool.query(`SELECT i.id AS invite_id,c.id AS conversation_id,c.title,(SELECT COUNT(*)::int FROM conversation_members m WHERE m.conversation_id=c.id) AS member_count FROM chat_group_invites i JOIN conversations c ON c.id=i.conversation_id WHERE i.token_hash=$1 AND i.revoked_at IS NULL AND i.expires_at>NOW() AND i.use_count<i.max_uses AND c.is_group=TRUE`,[groupInviteHash(token)]);
+  if(!r.rows[0])return res.status(404).json({error:"This invitation has expired, reached its limit or was revoked."});
+  return res.json({group:r.rows[0]});
+ }catch(e){console.error("Check invite failed:",e.message);return res.status(500).json({error:"Could not check this invitation."});}
+});
+router.post("/invite/:token/request",async(req,res)=>{
+ const token=String(req.params.token||"");if(!/^[A-Za-z0-9_-]{40,60}$/.test(token))return res.status(404).json({error:"Invitation not found."});
+ const client=await pool.connect();
+ try{
+  await client.query("BEGIN");
+  const invite=await client.query(`SELECT id,conversation_id FROM chat_group_invites WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at>NOW() AND use_count<max_uses FOR UPDATE`,[groupInviteHash(token)]);
+  if(!invite.rows[0]){await client.query("ROLLBACK");return res.status(404).json({error:"This invitation has expired, reached its limit or was revoked."});}
+  const {id:inviteId,conversation_id:groupId}=invite.rows[0];
+  const member=await client.query("SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2",[groupId,req.user.id]);
+  if(member.rowCount){await client.query("ROLLBACK");return res.status(409).json({error:"You are already a member of this group."});}
+  const count=await client.query("SELECT COUNT(*)::int AS total FROM conversation_members WHERE conversation_id=$1",[groupId]);
+  if(count.rows[0].total>=50){await client.query("ROLLBACK");return res.status(409).json({error:"This group has reached its 50-member limit."});}
+  const added=await client.query(`INSERT INTO chat_group_join_requests(conversation_id,user_id,invite_id) VALUES($1,$2,$3) ON CONFLICT(conversation_id,user_id) WHERE status='pending' DO NOTHING RETURNING id`,[groupId,req.user.id,inviteId]);
+  if(!added.rowCount){await client.query("ROLLBACK");return res.status(409).json({error:"Your join request is already pending."});}
+  await client.query("UPDATE chat_group_invites SET use_count=use_count+1 WHERE id=$1",[inviteId]);
+  await client.query("COMMIT");return res.status(201).json({message:"Your request was sent to the group admins."});
+ }catch(e){await client.query("ROLLBACK");console.error("Submit join request failed:",e.message);return res.status(500).json({error:"Could not submit your join request."});}finally{client.release();}
+});
+
 module.exports.requireUser = requireUser;
