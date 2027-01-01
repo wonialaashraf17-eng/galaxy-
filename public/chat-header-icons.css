@@ -1,0 +1,58 @@
+/* Chats header: search and + icons replace the always-visible search and start-chat bars */
+.wa-sidebar-header { position: relative; }
+.wa-header-icons { display: flex; align-items: center; gap: 6px; position: relative; }
+.wa-sidebar-header .wa-header-icon {
+  display: grid; place-items: center; width: 40px; height: 40px; min-width: 40px; min-height: 40px; padding: 0;
+  border: 1px solid rgba(160, 170, 255, .22); border-radius: 50%;
+  background: rgba(28, 28, 72, .55); color: #e8e4ff; cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, transform .1s ease;
+}
+.wa-sidebar-header .wa-header-icon:hover, .wa-sidebar-header .wa-header-icon.active { background: rgba(124, 77, 255, .28); border-color: rgba(190, 139, 255, .6); }
+.wa-sidebar-header .wa-header-icon:active { transform: scale(.94); }
+.wa-sidebar-header .wa-header-icon:focus-visible { outline: 2px solid #5ad7f5; outline-offset: 2px; }
+.wa-sidebar-header .wa-header-icon-add { border: 0; background: linear-gradient(135deg, #7c4dff, #e0479e); color: #fff; box-shadow: 0 6px 18px -6px rgba(224, 71, 158, .7); }
+.wa-sidebar-header .wa-header-icon-add:hover, .wa-sidebar-header .wa-header-icon-add[aria-expanded="true"] { background: linear-gradient(135deg, #8d63ff, #ec5aab); }
+.wa-sidebar-header .wa-header-icon-add[aria-expanded="true"] svg { transform: rotate(45deg); }
+.wa-sidebar-header .wa-header-icon-add svg { transition: transform .18s ease; }
+
+.wa-add-menu {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 60; min-width: 176px; padding: 6px;
+  border: 1px solid rgba(160, 170, 255, .22); border-radius: 14px;
+  background: rgba(14, 12, 40, .96); box-shadow: 0 18px 40px -12px rgba(0, 0, 0, .8);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+.wa-add-menu[hidden] { display: none !important; }
+.wa-sidebar-header .wa-add-menu button {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 12px;
+  border: 0 !important; border-radius: 10px !important; background: transparent !important; color: #f2eeff !important;
+  font: inherit; font-size: 14.5px !important; font-weight: 600 !important; text-align: left; cursor: pointer;
+  min-width: 0 !important;
+}
+.wa-sidebar-header .wa-add-menu button:hover, .wa-sidebar-header .wa-add-menu button:focus-visible { background: rgba(124, 77, 255, .22) !important; outline: 0; }
+.wa-add-menu button span { width: 20px; font-size: 16px; text-align: center; }
+
+.wa-new-chat[hidden], .wa-search[hidden] { display: none !important; }
+.wa-new-chat .wa-panel-close {
+  min-width: 40px !important; width: 40px; padding: 0 !important; border-radius: 9px !important;
+  background: rgba(28, 28, 72, .55) !important; color: #cfc8f5 !important; font-size: 20px !important;
+}
+
+/* Search filtering hides rows with [hidden]; .wa-chat-row's display:flex was overriding it */
+.wa-chat-row[hidden] { display: none !important; }
+
+/* The header no longer has a menu button on its left */
+.wa-sidebar .wa-sidebar-header { padding-left: 16px !important; padding-right: 12px; }
+
+/* New chat field, opened from + */
+.wa-new-chat:not([hidden]) { align-items: center; padding: 10px 12px 6px; animation: wa-hdr-drop .16s ease-out; }
+.wa-new-chat input { min-height: 44px !important; }
+.wa-new-chat button[type="submit"] { min-height: 44px !important; min-width: 64px !important; padding: 0 14px !important; border-radius: 12px !important; font-size: 13px !important; font-weight: 700; }
+.wa-new-chat button.wa-panel-close {
+  flex: 0 0 40px; width: 40px; min-width: 40px !important; min-height: 40px !important; height: 40px; padding: 0 !important;
+  border: 1px solid rgba(160, 170, 255, .22) !important; border-radius: 50% !important;
+  background: rgba(28, 28, 72, .55) !important; box-shadow: none !important; filter: none !important;
+  color: #cfc8f5 !important; font-size: 20px !important; line-height: 1;
+}
+.wa-search:not([hidden]) { animation: wa-hdr-drop .16s ease-out; }
+@keyframes wa-hdr-drop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .wa-new-chat:not([hidden]), .wa-search:not([hidden]) { animation: none; } }

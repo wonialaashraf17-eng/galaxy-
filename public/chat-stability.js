@@ -1600,11 +1600,19 @@
             <span class="wa-brand-mark" aria-hidden="true">✦</span>
             <strong>Galaxy Chats</strong>
           </div>
-          <button id="waGroupCreateToggle" class="wa-group-create-toggle" type="button" aria-expanded="false" aria-controls="waGroupCreateForm">＋ Group</button>
+          <div class="wa-header-icons">
+            <button id="waSearchToggle" class="wa-header-icon" type="button" aria-label="Search chats" aria-expanded="false" aria-controls="waSearchBar"><svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
+            <button id="waAddToggle" class="wa-header-icon wa-header-icon-add" type="button" aria-label="New chat or group" aria-haspopup="menu" aria-expanded="false" aria-controls="waAddMenu"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+            <div id="waAddMenu" class="wa-add-menu" role="menu" hidden>
+              <button type="button" role="menuitem" data-add="chat"><span aria-hidden="true">💬</span>New chat</button>
+              <button id="waGroupCreateToggle" type="button" role="menuitem" data-add="group" aria-expanded="false" aria-controls="waGroupCreateForm"><span aria-hidden="true">👥</span>New group</button>
+            </div>
+          </div>
         </header>
-        <form id="waNewChatForm" class="wa-new-chat">
+        <form id="waNewChatForm" class="wa-new-chat" hidden>
           <input name="username" minlength="3" maxlength="30" placeholder="Start a chat by username" aria-label="Username" required>
           <button type="submit">Start</button>
+          <button type="button" class="wa-panel-close" data-close-new-chat aria-label="Close new chat">×</button>
         </form>
         <form id="waGroupCreateForm" class="wa-group-create-form" hidden>
           <strong>Create a group</strong>
@@ -1617,7 +1625,7 @@
           <p id="waGroupCreateStatus" class="wa-group-create-status" role="status" aria-live="polite"></p>
           <p class="wa-group-create-hint">Select at least two other Galaxy members.</p>
         </form>
-        <label class="wa-search">
+        <label class="wa-search" id="waSearchBar" hidden>
           <span aria-hidden="true">⌕</span>
           <input id="waSearch" type="search" placeholder="Search conversations" aria-label="Search conversations">
         </label>
@@ -1641,6 +1649,7 @@
       try {
         const result = await apiRequest("/api/chats", { method: "POST", body: JSON.stringify({ username }) });
         form.reset();
+        form.hidden = true;
         await loadConversationData();
         await openStableConversation(result.conversation);
       } catch (error) { showMessage(error.message); }
@@ -1651,9 +1660,55 @@
     const groupForm = document.getElementById("waGroupCreateForm");
     groupToggle?.addEventListener("click", () => {
       const opening = groupForm.hidden;
+      closeAddMenu();
+      if (opening) form.hidden = true;
       groupForm.hidden = !opening;
       groupToggle.setAttribute("aria-expanded", String(opening));
       if (opening) groupForm.querySelector('input[name="title"]')?.focus();
+    });
+
+    // Header icons: search reveals the search field, + offers a new chat or a new group.
+    const addToggle = document.getElementById("waAddToggle");
+    const addMenu = document.getElementById("waAddMenu");
+    const searchToggle = document.getElementById("waSearchToggle");
+    const searchBar = document.getElementById("waSearchBar");
+    const searchInput = document.getElementById("waSearch");
+    function closeAddMenu() {
+      if (!addMenu || addMenu.hidden) return;
+      addMenu.hidden = true;
+      addToggle?.setAttribute("aria-expanded", "false");
+    }
+    addToggle?.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const opening = addMenu.hidden;
+      addMenu.hidden = !opening;
+      addToggle.setAttribute("aria-expanded", String(opening));
+      if (opening) addMenu.querySelector("button")?.focus();
+    });
+    document.addEventListener("click", (event) => {
+      if (addMenu && !addMenu.hidden && !addMenu.contains(event.target) && !addToggle?.contains(event.target)) closeAddMenu();
+    });
+    addMenu?.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") { closeAddMenu(); addToggle?.focus(); }
+    });
+    addMenu?.querySelector('[data-add="chat"]')?.addEventListener("click", () => {
+      closeAddMenu();
+      groupForm.hidden = true;
+      groupToggle?.setAttribute("aria-expanded", "false");
+      form.hidden = false;
+      form.querySelector("input")?.focus();
+    });
+    form.querySelector("[data-close-new-chat]")?.addEventListener("click", () => { form.reset(); form.hidden = true; addToggle?.focus(); });
+    const setSearchOpen = (open) => {
+      searchBar.hidden = !open;
+      searchToggle?.setAttribute("aria-expanded", String(open));
+      searchToggle?.classList.toggle("active", open);
+      if (open) searchInput?.focus();
+      else if (searchInput?.value) { searchInput.value = ""; searchInput.dispatchEvent(new Event("input")); }
+    };
+    searchToggle?.addEventListener("click", () => setSearchOpen(searchBar.hidden));
+    searchInput?.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") { setSearchOpen(false); searchToggle?.focus(); }
     });
     const groupUserResults = document.getElementById("waGroupUserResults");
     const groupSelectedUsers = document.getElementById("waGroupSelectedUsers");
@@ -2263,7 +2318,11 @@ window.galaxyChats = {
   focusNewChat: async () => {
     await loadChatsStable();
     document.querySelector(".wa-chat-shell")?.classList.remove("has-conversation");
-    setTimeout(() => document.querySelector("#waNewChatForm input")?.focus(), 40);
+    setTimeout(() => {
+      const newChat = document.getElementById("waNewChatForm");
+      if (newChat) newChat.hidden = false;
+      newChat?.querySelector("input")?.focus();
+    }, 40);
   },
 
   getActiveConversationId: () => conversationId,

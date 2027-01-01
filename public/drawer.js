@@ -332,7 +332,7 @@
       await window.galaxyChats.focusNewChat();
     } else if (typeof window.loadChats === "function") {
       await window.loadChats();
-      setTimeout(() => document.querySelector("#waNewChatForm input")?.focus(), 80);
+      setTimeout(() => { const f = document.getElementById("waNewChatForm"); if (f) f.hidden = false; f?.querySelector("input")?.focus(); }, 80);
     } else {
       document.getElementById("chatBtn")?.click();
     }
