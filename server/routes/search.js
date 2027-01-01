@@ -40,7 +40,7 @@ router.get("/", async (req, res) => {
   const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 12));
 
   if (!rawQuery || rawQuery.length < 2) {
-    return res.json({ query: rawQuery, videos: [], creators: [], businesses: [] });
+    return res.json({ query: rawQuery, videos: [], creators: [], businesses: [], hashtags: [] });
   }
 
   const normalized = rawQuery.replace(/^[@#]/, "").slice(0, 100);
@@ -53,7 +53,7 @@ router.get("/", async (req, res) => {
     await privacy.ready;
 
     const wantAll = type === "all";
-    const [videosRes, creatorsRes, businessesRes] = await Promise.all([
+    const [videosRes, creatorsRes, businessesRes, hashtagsRes] = await Promise.all([
       wantAll || type === "videos"
         ? pool.query(
             `SELECT v.id, v.caption, v.video_url, v.created_at,
@@ -101,6 +101,26 @@ router.get("/", async (req, res) => {
              LIMIT $2`,
             [pattern, limit]
           )
+        : Promise.resolve({ rows: [] }),
+
+      wantAll || type === "hashtags"
+        ? pool.query(
+            `SELECT LOWER(m[1]) AS tag, COUNT(DISTINCT video_id)::int AS count
+             FROM (
+               SELECT v.id AS video_id, regexp_matches(COALESCE(v.caption, ''), '#([[:alnum:]_]{2,40})', 'g') AS m
+               FROM videos v
+               JOIN users u ON u.id = v.user_id
+               WHERE v.created_at > NOW() - INTERVAL '30 days'
+                 AND v.moderation_status = 'active'
+                 AND u.is_active = TRUE
+                 AND ${privacy.canSeeSql("videos", "v.user_id", "$1::uuid")}
+             ) tags
+             WHERE LOWER(m[1]) ILIKE $2
+             GROUP BY LOWER(m[1])
+             ORDER BY count DESC, tag ASC
+             LIMIT $3`,
+            [viewerId, pattern, limit]
+          )
         : Promise.resolve({ rows: [] })
     ]);
 
@@ -108,7 +128,8 @@ router.get("/", async (req, res) => {
       query: rawQuery,
       videos: videosRes.rows,
       creators: creatorsRes.rows,
-      businesses: businessesRes.rows
+      businesses: businessesRes.rows,
+      hashtags: hashtagsRes.rows
     });
   } catch (error) {
     console.error("Search failed:", error.message);
@@ -120,17 +141,23 @@ router.get("/", async (req, res) => {
 router.get("/trending-tags", async (req, res) => {
   const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 12));
   try {
+    const user = await findOptionalUser(req);
+    await privacy.ready;
     const result = await pool.query(
-      `SELECT LOWER(m[1]) AS tag, COUNT(*)::int AS count
+      `SELECT LOWER(m[1]) AS tag, COUNT(DISTINCT video_id)::int AS count
        FROM (
-         SELECT regexp_matches(COALESCE(caption, ''), '#([A-Za-z0-9_]{2,40})', 'g') AS m
-         FROM videos
-         WHERE created_at > NOW() - INTERVAL '30 days' AND moderation_status = 'active'
+         SELECT v.id AS video_id, regexp_matches(COALESCE(v.caption, ''), '#([[:alnum:]_]{2,40})', 'g') AS m
+         FROM videos v
+         JOIN users u ON u.id = v.user_id
+         WHERE v.created_at > NOW() - INTERVAL '30 days'
+           AND v.moderation_status = 'active'
+           AND u.is_active = TRUE
+           AND ${privacy.canSeeSql("videos", "v.user_id", "$2::uuid")}
        ) tags
        GROUP BY LOWER(m[1])
        ORDER BY count DESC, tag ASC
        LIMIT $1`,
-      [limit]
+      [limit, user?.id || null]
     );
     return res.json({ tags: result.rows });
   } catch (error) {

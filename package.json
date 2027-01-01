@@ -7,9 +7,16 @@
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
-    "smoke:health": "node scripts/health-smoke-test.js"
+    "smoke:health": "node scripts/health-smoke-test.js",
+    "check:release": "node scripts/release-readiness.js",
+    "sync:android": "npx cap sync android",
+    "open:android": "npx cap open android",
+    "sync:ios": "npx cap sync ios",
+    "open:ios": "npx cap open ios",
+    "sync:native": "npx cap sync android && npx cap sync ios"
   },
   "dependencies": {
+    "@capacitor/core": "^9.2.1",
     "cloudinary": "^2.7.0",
     "dotenv": "^16.4.7",
     "express": "^5.1.0",
@@ -19,5 +26,10 @@
     "socket.io": "^4.8.1",
     "stripe": "^18.5.0",
     "web-push": "^4.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/ios": "^9.2.1"
   }
 }

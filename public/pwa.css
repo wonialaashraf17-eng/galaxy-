@@ -32,6 +32,7 @@
 .galaxy-pwa-toast-text { flex: 1; }
 .galaxy-pwa-toast-action {
   flex-shrink: 0;
+  min-height: 44px;
   border: 0;
   border-radius: 999px;
   padding: 8px 16px;
@@ -44,8 +45,8 @@
 .galaxy-pwa-toast-action:disabled { opacity: 0.6; cursor: progress; }
 .galaxy-pwa-toast-close {
   flex-shrink: 0;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
   border: 0;
   border-radius: 50%;
   background: transparent;

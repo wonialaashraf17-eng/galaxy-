@@ -1,5 +1,30 @@
 /* Galaxy Chats: fast split-pane messenger with instant cache, optimistic sends, and photo/video/file uploads. */
 (function () {
+  // Keep chats usable in split-screen, phone keyboards, iPhone Safari and
+  // embedded WebViews. The visual viewport is the real area above the keyboard.
+  function syncChatViewport() {
+    const viewport = window.visualViewport;
+    const height = viewport?.height || window.innerHeight || 0;
+    if (!document.querySelector(".wa-chat-shell")) return;
+    document.documentElement.style.setProperty(
+      "--galaxy-chat-height",
+      `${Math.max(320, Math.round(height))}px`
+    );
+  }
+  syncChatViewport();
+  window.visualViewport?.addEventListener("resize", syncChatViewport, { passive: true });
+  window.visualViewport?.addEventListener("scroll", syncChatViewport, { passive: true });
+  window.addEventListener("orientationchange", () => setTimeout(syncChatViewport, 180), { passive: true });
+  window.addEventListener("resize", syncChatViewport, { passive: true });
+  window.addEventListener("online", () => {
+    window.dispatchEvent(new CustomEvent("galaxy:chat-online"));
+    document.querySelector(".wa-chat-shell")?.setAttribute("data-network", "online");
+  }, { passive: true });
+  window.addEventListener("offline", () => {
+    window.dispatchEvent(new CustomEvent("galaxy:chat-offline"));
+    document.querySelector(".wa-chat-shell")?.setAttribute("data-network", "offline");
+  }, { passive: true });
+
   const EMOJIS = ["❤️", "😂", "👍", "😮", "😢", "🔥"];
   const CHATS_CACHE_KEY = "galaxy_chats_cache_v1";
   const MSG_CACHE_PREFIX = "galaxy_msgs_v1:";
@@ -13,6 +38,7 @@
   let activePeer = null;
   let refreshTimer = null;
   let refreshInFlight = false;
+  let refreshFailures = 0;
   let typingTimer = null;
   let typingSentAt = 0;
   let lastPresencePing = 0;
@@ -184,7 +210,7 @@
   }
 
   function stopRefresh() {
-    if (refreshTimer) clearInterval(refreshTimer);
+    if (refreshTimer) clearTimeout(refreshTimer);
     refreshTimer = null;
     clearTimeout(typingTimer);
   }
@@ -1024,17 +1050,17 @@
   }
 
   async function refreshMessages(allowScroll = true) {
-    if (!conversationId || refreshInFlight) return;
+    if (!conversationId || refreshInFlight) return false;
     const activeId = String(conversationId);
     const list = document.getElementById("waMessageList");
-    if (!list) return;
+    if (!list) return false;
     refreshInFlight = true;
     try {
       const [data, readData] = await Promise.all([
         apiRequest(`/api/chats/${encodeURIComponent(activeId)}/messages`),
         apiRequest(featureUrl(activeId, "/read")).catch(() => ({ receipt: null }))
       ]);
-      if (!list.isConnected || String(conversationId) !== activeId) return;
+      if (!list.isConnected || String(conversationId) !== activeId) return false;
 
       const messages = Array.isArray(data.messages) ? data.messages : [];
       lastPeerRead = readData.receipt || null;
@@ -1054,7 +1080,7 @@
       if (ids.length) {
         reactionData = await apiRequest(`${featureUrl(activeId, "/reactions")}?messages=${encodeURIComponent(ids.join(","))}`).catch(() => ({ reactions: [] }));
       }
-      if (!list.isConnected || String(conversationId) !== activeId) return;
+      if (!list.isConnected || String(conversationId) !== activeId) return false;
       lastReactions = reactionData.reactions || [];
 
       renderMessageList(activeId, messages, lastPeerRead, lastReactions, allowScroll && !list.dataset.userScrolled);
@@ -1071,10 +1097,12 @@
         if (navigator.onLine) setStatus("");
         else setStatus("You're offline — messages will send when you reconnect.", "warn");
       }
+      return true;
     } catch (error) {
       if (!uploadInFlight && String(conversationId) === activeId) {
         setStatus(navigator.onLine ? (error.message || "Can't reach Galaxy — showing saved messages") : "You're offline — messages will send when you reconnect.", "warn");
       }
+      return false;
     } finally {
       refreshInFlight = false;
     }
@@ -2173,14 +2201,33 @@
 
   // Poll while the chat is on screen; pause in the background to save battery and data.
   function startRefresh() {
-    if (refreshTimer) clearInterval(refreshTimer);
-    refreshTimer = setInterval(() => {
-      if (document.visibilityState !== "visible") return;
-      refreshMessages(false);
-      refreshPinnedMessage();
-      if (activeIsGroup) { refreshGroupAnnouncements(); if (groupPollsExpanded) refreshGroupPolls(); if (currentThreadMessageId) refreshMessageThread(); }
-      refreshIndicators();
-    }, 3000);
+    if (refreshTimer) clearTimeout(refreshTimer);
+    refreshTimer = null;
+    refreshFailures = 0;
+    const poll = async () => {
+      refreshTimer = null;
+      if (!conversationId || !document.getElementById("waMessageList")) return;
+      if (document.visibilityState !== "visible" || !navigator.onLine) {
+        refreshTimer = setTimeout(poll, document.visibilityState === "visible" ? 15000 : 30000);
+        return;
+      }
+      const refreshed = await refreshMessages(false);
+      if (refreshed) {
+        refreshFailures = 0;
+        refreshPinnedMessage();
+        if (activeIsGroup) {
+          refreshGroupAnnouncements();
+          if (groupPollsExpanded) refreshGroupPolls();
+          if (currentThreadMessageId) refreshMessageThread();
+        }
+        refreshIndicators();
+      } else {
+        refreshFailures = Math.min(refreshFailures + 1, 5);
+      }
+      const delay = refreshed ? 4000 : Math.min(30000, 3000 * (2 ** refreshFailures));
+      refreshTimer = setTimeout(poll, delay);
+    };
+    refreshTimer = setTimeout(poll, 0);
   }
 
   // Profile photos in chat lists, thread headers, and message bubbles open the
@@ -2204,16 +2251,22 @@
 
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && conversationId && document.getElementById("waMessageList")) {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = null;
       refreshMessages(false);
       refreshPinnedMessage();
       refreshIndicators();
+      startRefresh();
     }
   });
   window.addEventListener("online", () => {
     if (!conversationId) return;
+    if (refreshTimer) clearTimeout(refreshTimer);
+    refreshTimer = null;
     setStatus("");
     flushOutbox(conversationId);
     refreshMessages(false);
+    startRefresh();
   });
   window.addEventListener("offline", () => {
     if (conversationId) setStatus("You're offline — messages will send when you reconnect.", "warn");
