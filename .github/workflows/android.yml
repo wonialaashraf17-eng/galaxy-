@@ -35,16 +35,11 @@ jobs:
       
 
       - name: Install dependencies
-        run: npm install --include=dev
-
-      - name: Install Capacitor packages
-        run: |
-          npm install @capacitor/core@^8 @capacitor/android@^8 @capacitor/push-notifications@^8
-          npm install --save-dev @capacitor/cli@^8
+        run: npm ci --include=dev
 
       - name: Verify Capacitor
         run: |
-          npm ls @capacitor/core @capacitor/android @capacitor/cli
+          npm ls @capacitor/core @capacitor/android @capacitor/cli @capacitor/push-notifications
           ./node_modules/.bin/cap --version
 
       - name: Generate Android project
