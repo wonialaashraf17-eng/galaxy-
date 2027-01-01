@@ -4,7 +4,7 @@
     const root=document.querySelector(".welcome"),main=root&&root.querySelector(".social-layout main");
     if(!main||root.querySelector(".social-stories"))return;
     const section=document.createElement("section");section.className="social-stories";
-    section.innerHTML='<div class="social-section-title"><b>Stories</b><small>Disappear after 24 hours</small></div><div class="social-story-row" id="socialStories"><button class="story-add" id="addStory">＋<small>Your Story</small></button></div><form id="storyForm" class="story-upload-form" hidden><input type="file" name="media" accept="image/*,video/mp4,video/webm,video/quicktime" required><input name="caption" maxlength="240" placeholder="Add a caption (optional)"><button type="submit">Share Story</button><button type="button" id="cancelStory">Cancel</button></form><div class="story-viewer" id="storyViewer" hidden><button class="story-close">×</button><div class="story-viewer-content"></div><div class="story-viewer-footer"></div></div>';
+    section.innerHTML='<div class="social-section-title"><b>Stories</b><small>Disappear after 24 hours</small></div><div class="social-story-row" id="socialStories"><button class="story-add" id="addStory">＋<small>Your Story</small></button></div><form id="storyForm" class="story-upload-form" hidden><input type="file" name="media" accept="image/*,video/mp4,video/webm,video/quicktime" required><input name="caption" maxlength="240" placeholder="Add a caption (optional)"><button type="submit">Share Story</button><button type="button" id="cancelStory">Cancel</button><small class="story-upload-status" role="status" aria-live="polite"></small></form><div class="story-viewer" id="storyViewer" hidden><button class="story-close">×</button><div class="story-viewer-content"></div><div class="story-viewer-footer"></div></div>';
     main.prepend(section);
     const form=section.querySelector("#storyForm"),viewer=section.querySelector("#storyViewer");
     // Keep the viewer directly under body so transformed app containers cannot constrain fixed positioning.
@@ -13,7 +13,38 @@
     section.querySelector("#addStory").onclick=add;
     section.querySelector("#cancelStory").onclick=()=>{form.reset();form.hidden=true;};
     section.querySelector(".story-close").onclick=()=>viewer.hidden=true;
-    form.onsubmit=async e=>{e.preventDefault();if(!window.galaxyCurrentUser){showAccountForm("login");return;}const data=new FormData();data.append("media",form.elements.media.files[0]);data.append("caption",form.elements.caption.value);const button=form.querySelector('button[type="submit"]');button.disabled=true;try{const response=await fetch("/api/social-feed/stories",{method:"POST",credentials:"include",body:data});const result=await response.json();if(!response.ok)throw new Error(result.error||"Upload failed.");form.reset();form.hidden=true;await load();}catch(error){alert(error.message);}finally{button.disabled=false;}};
+    // Stop native form navigation and keep the user informed throughout upload.
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!window.galaxyCurrentUser) { showAccountForm("login"); return; }
+      const file = form.elements.namedItem("media")?.files?.[0];
+      const status = form.querySelector(".story-upload-status");
+      const button = form.querySelector("button[type=submit]");
+      if (!file) { if (status) status.textContent = "Choose a photo or video first."; return; }
+      const data = new FormData();
+      data.append("media", file);
+      data.append("caption", form.elements.namedItem("caption")?.value || "");
+      button.disabled = true;
+      button.textContent = "Uploading…";
+      if (status) status.textContent = "Uploading your Story…";
+      try {
+        const response = await fetch("/api/social-feed/stories", { method: "POST", credentials: "include", body: data, cache: "no-store" });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || "Upload failed (" + response.status + ").");
+        if (!result.story?.id) throw new Error("The server did not confirm the Story upload. Please try again.");
+        if (status) status.textContent = "Story uploaded. Refreshing your Stories…";
+        await load();
+        form.reset();
+        form.hidden = true;
+      } catch (error) {
+        console.error("Galaxy Story upload failed:", error);
+        if (status) status.textContent = error.message || "Could not upload your Story. Please try again.";
+      } finally {
+        button.disabled = false;
+        button.textContent = "Share Story";
+      }
+    });
     async function load(){try{const response=await fetch("/api/social-feed/stories",{credentials:"include"}),data=await response.json();if(!response.ok)throw new Error(data.error||"Could not load Stories.");const row=section.querySelector("#socialStories");row.innerHTML='<button class="story-add" id="addStory">＋<small>Your Story</small></button>'+(data.stories||[]).map((story,i)=>'<button class="story-avatar" data-story="'+i+'"><img src="'+esc(story.avatar_url||"")+'" alt=""><small>'+esc(story.display_name||story.username)+'</small></button>').join("");row.querySelector("#addStory").onclick=add;row.querySelectorAll("[data-story]").forEach(button=>button.onclick=()=>view(data.stories[+button.dataset.story]));}catch(error){
       console.error("Galaxy Stories load failed:", error);
       const row=section.querySelector("#socialStories");
