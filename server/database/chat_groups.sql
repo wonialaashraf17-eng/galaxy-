@@ -4,7 +4,9 @@ ALTER TABLE conversations
   ADD COLUMN IF NOT EXISTS avatar_url TEXT;
 
 ALTER TABLE conversation_members
-  ADD COLUMN IF NOT EXISTS role VARCHAR(20) NOT NULL DEFAULT 'member';
+  ADD COLUMN IF NOT EXISTS role VARCHAR(20) NOT NULL DEFAULT 'member',
+  ADD COLUMN IF NOT EXISTS muted_until TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS suspended_until TIMESTAMPTZ;
 
 ALTER TABLE conversation_members
   DROP CONSTRAINT IF EXISTS conversation_members_role_check;
@@ -23,6 +25,17 @@ WHERE c.id = cm.conversation_id
 
 CREATE INDEX IF NOT EXISTS idx_conversation_members_group_role
   ON conversation_members(conversation_id, role);
+
+CREATE TABLE IF NOT EXISTS chat_group_audit_log (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  conversation_id UUID NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  actor_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  target_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  action VARCHAR(40) NOT NULL,
+  details JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_chat_group_audit_recent ON chat_group_audit_log(conversation_id, created_at DESC);
 
 
 -- One active pinned message per group conversation.

@@ -616,7 +616,7 @@ router.get("/:id/group-info", async (req, res) => {
         (SELECT COUNT(*)::int FROM conversation_members x WHERE x.conversation_id=c.id) AS member_count,
         COALESCE((SELECT json_agg(json_build_object(
           'id', u.id, 'username', u.username, 'display_name', u.display_name,
-          'avatar_url', u.avatar_url, 'role', cm.role, 'joined_at', cm.joined_at
+          'avatar_url', u.avatar_url, 'role', cm.role, 'joined_at', cm.joined_at, 'muted_until', cm.muted_until, 'suspended_until', cm.suspended_until
         ) ORDER BY CASE cm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, cm.joined_at)
           FROM conversation_members cm JOIN users u ON u.id=cm.user_id
           WHERE cm.conversation_id=c.id AND u.is_active=TRUE), '[]'::json) AS members
@@ -702,6 +702,7 @@ router.post("/:id/group-members", async (req, res) => {
       await client.query("ROLLBACK");
       return res.status(409).json({ error: "That user is already in this group." });
     }
+    await client.query("INSERT INTO chat_group_audit_log(conversation_id,actor_id,target_user_id,action) VALUES($1,$2,$3,'member_added')",[req.params.id,req.user.id,user.rows[0].id]);
     await client.query("COMMIT");
     return res.status(201).json({ member: { ...user.rows[0], role: "member" } });
   } catch (error) {
@@ -730,6 +731,7 @@ router.patch("/:id/group-members/:userId/role", async (req, res) => {
       [req.params.id, req.user.id, req.params.userId, role]
     );
     if (!result.rows[0]) return res.status(403).json({ error: "Only the group owner can change administrator roles, and the owner role cannot be changed here." });
+    await pool.query("INSERT INTO chat_group_audit_log(conversation_id,actor_id,target_user_id,action,details) VALUES($1,$2,$3,'member_role_changed',$4::jsonb)",[req.params.id,req.user.id,req.params.userId,JSON.stringify({role})]);
     return res.json({ member: result.rows[0] });
   } catch (error) {
     console.error("Change group role failed:", error.message);
@@ -763,6 +765,7 @@ router.delete("/:id/group-members/:userId", async (req, res) => {
       [req.params.id, req.user.id, targetId]
     );
     if (!result.rowCount) return res.status(403).json({ error: "You cannot remove this member. Group owners must transfer ownership before leaving." });
+    await pool.query("INSERT INTO chat_group_audit_log(conversation_id,actor_id,target_user_id,action) VALUES($1,$2,$3,$4)",[req.params.id,req.user.id,targetId,leavingSelf ? "member_left" : "member_removed"]);
     return res.json({ ok: true, left: leavingSelf });
   } catch (error) {
     console.error("Remove group member failed:", error.message);
@@ -794,6 +797,7 @@ router.post("/:id/transfer-ownership", async (req, res) => {
     await client.query("UPDATE conversation_members SET role='admin' WHERE conversation_id=$1 AND user_id=$2", [req.params.id, req.user.id]);
     await client.query("UPDATE conversation_members SET role='owner' WHERE conversation_id=$1 AND user_id=$2", [req.params.id, nextOwnerId]);
     await client.query("UPDATE conversations SET created_by=$2 WHERE id=$1", [req.params.id, nextOwnerId]);
+    await client.query("INSERT INTO chat_group_audit_log(conversation_id,actor_id,target_user_id,action) VALUES($1,$2,$3,'ownership_transferred')",[req.params.id,req.user.id,nextOwnerId]);
     await client.query("COMMIT");
     return res.json({ ok: true, owner_id: nextOwnerId });
   } catch (error) {
@@ -803,6 +807,38 @@ router.post("/:id/transfer-ownership", async (req, res) => {
   } finally { client.release(); }
 });
 
+// Group moderation: owners/admins may mute or suspend regular members for up to 30 days.
+router.patch("/:id/group-members/:userId/restriction", async (req, res) => {
+  if (!UUID_RE.test(String(req.params.id || "")) || !UUID_RE.test(String(req.params.userId || ""))) return res.status(404).json({ error: "Group or member not found." });
+  const action = String(req.body?.action || ""); const hours = Number(req.body?.hours);
+  if (!["mute", "suspend", "clear"].includes(action)) return res.status(400).json({ error: "Choose mute, suspend or clear." });
+  if (action !== "clear" && (!Number.isInteger(hours) || hours < 1 || hours > 720)) return res.status(400).json({ error: "Duration must be between 1 and 720 hours." });
+  if (String(req.user.id) === String(req.params.userId)) return res.status(400).json({ error: "You cannot restrict yourself." });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const p = await client.query("SELECT actor.role AS actor_role,target.role AS target_role FROM conversations c JOIN conversation_members actor ON actor.conversation_id=c.id AND actor.user_id=$2 JOIN conversation_members target ON target.conversation_id=c.id AND target.user_id=$3 WHERE c.id=$1 AND c.is_group=TRUE FOR UPDATE OF c", [req.params.id,req.user.id,req.params.userId]);
+    const roles = p.rows[0];
+    if (!roles || !["owner","admin"].includes(roles.actor_role) || roles.target_role === "owner" || (roles.actor_role === "admin" && roles.target_role !== "member")) { await client.query("ROLLBACK"); return res.status(403).json({ error: "Only owners/admins can restrict regular members; admins cannot restrict other admins or the owner." }); }
+    let updated;
+    if (action === "mute") updated = await client.query("UPDATE conversation_members SET muted_until=NOW()+($3::int * INTERVAL '1 hour') WHERE conversation_id=$1 AND user_id=$2 RETURNING muted_until,suspended_until", [req.params.id,req.params.userId,hours]);
+    else if (action === "suspend") updated = await client.query("UPDATE conversation_members SET suspended_until=NOW()+($3::int * INTERVAL '1 hour') WHERE conversation_id=$1 AND user_id=$2 RETURNING muted_until,suspended_until", [req.params.id,req.params.userId,hours]);
+    else updated = await client.query("UPDATE conversation_members SET muted_until=NULL,suspended_until=NULL WHERE conversation_id=$1 AND user_id=$2 RETURNING muted_until,suspended_until", [req.params.id,req.params.userId]);
+    await client.query("INSERT INTO chat_group_audit_log(conversation_id,actor_id,target_user_id,action,details) VALUES($1,$2,$3,$4,$5::jsonb)", [req.params.id,req.user.id,req.params.userId,action === "clear" ? "restriction_cleared" : "member_"+action,JSON.stringify({hours:action === "clear" ? null : hours})]);
+    await client.query("COMMIT"); return res.json({ ok:true, restriction:updated.rows[0] });
+  } catch (error) { await client.query("ROLLBACK"); console.error("Group restriction failed:",error.message); return res.status(500).json({ error:"Could not update member restrictions." }); }
+  finally { client.release(); }
+});
+
+router.get("/:id/audit-log", async (req,res) => {
+  if (!UUID_RE.test(String(req.params.id || ""))) return res.status(404).json({ error:"Group not found." });
+  try {
+    const role = await pool.query("SELECT role FROM conversation_members WHERE conversation_id=$1 AND user_id=$2",[req.params.id,req.user.id]);
+    if (!role.rows[0] || !["owner","admin"].includes(role.rows[0].role)) return res.status(403).json({ error:"Only group owners and admins can view audit history." });
+    const rows = await pool.query("SELECT l.id,l.action,l.details,l.created_at,a.username AS actor_username,t.username AS target_username FROM chat_group_audit_log l LEFT JOIN users a ON a.id=l.actor_id LEFT JOIN users t ON t.id=l.target_user_id WHERE l.conversation_id=$1 ORDER BY l.created_at DESC LIMIT 50",[req.params.id]);
+    return res.json({ events:rows.rows });
+  } catch (error) { console.error("Group audit load failed:",error.message); return res.status(500).json({ error:"Could not load group audit history." }); }
+});
 // Load the latest 100 messages in a conversation.
 router.get("/:id/messages", async (req, res) => {
   try {
@@ -894,6 +930,11 @@ router.post("/:id/messages", async (req, res) => {
         error: "Conversation not found."
       });
     }
+
+    const restriction = await pool.query("SELECT c.is_group,cm.muted_until,cm.suspended_until FROM conversation_members cm JOIN conversations c ON c.id=cm.conversation_id WHERE cm.conversation_id=$1 AND cm.user_id=$2",[req.params.id,req.user.id]);
+    const state = restriction.rows[0];
+    if (state?.is_group && state.suspended_until && new Date(state.suspended_until) > new Date()) return res.status(403).json({ error:"You are temporarily suspended from this group." });
+    if (state?.is_group && state.muted_until && new Date(state.muted_until) > new Date()) return res.status(403).json({ error:"You are muted in this group." });
 
     const result = await pool.query(
       `INSERT INTO messages

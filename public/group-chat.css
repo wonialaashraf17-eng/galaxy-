@@ -238,3 +238,9 @@
 .wa-new-pill[hidden] { display: none !important; }
 .wa-new-pill b { display: grid; width: 22px; height: 22px; place-items: center; border-radius: 50%; background: rgba(255, 255, 255, .2); font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .wa-new-pill { animation: none; } }
+
+
+/* Group moderation and audit history */
+.wa-group-audit { margin-top: 14px; }
+.wa-group-audit > strong { display: block; margin-bottom: 8px; }
+.wa-group-member-actions button[data-group-restrict] { border-color: rgba(220, 150, 70, .45); }
