@@ -42,8 +42,13 @@ jobs:
           npm ls @capacitor/core @capacitor/android @capacitor/cli @capacitor/push-notifications
           ./node_modules/.bin/cap --version
 
-      - name: Generate Android project
-        run: ./node_modules/.bin/cap add android
+      - name: Ensure Android project exists
+        run: |
+          if [ -d android ]; then
+            echo "Android platform already exists; keeping the existing native project."
+          else
+            ./node_modules/.bin/cap add android
+          fi
 
       - name: Add Firebase Android configuration
         run: cp google-services.json android/app/google-services.json
