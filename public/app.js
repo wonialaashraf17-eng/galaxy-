@@ -579,6 +579,22 @@ async function enableNativePushNotifications(onStatus) {
   }
 
   if (!galaxyNativePushListenersReady) {
+    if (typeof PushNotifications.createChannel === "function") {
+      await PushNotifications.createChannel({
+        id: "galaxy_messages",
+        name: "Galaxy messages",
+        description: "New Galaxy messages and call alerts",
+        importance: 5,
+        visibility: 1,
+        sound: "default",
+        vibration: true
+      });
+    }
+    await PushNotifications.addListener("pushNotificationReceived", (notification) => {
+      const title = notification?.title || "Galaxy";
+      const body = notification?.body || "You have a new notification.";
+      showMessage(title + ": " + body);
+    });
     await PushNotifications.addListener("registration", async (token) => {
       try {
         const value = String(token?.value || "").trim();
