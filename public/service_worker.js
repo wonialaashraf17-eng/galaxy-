@@ -1,4 +1,4 @@
-const CACHE_NAME = "galaxy-v66";
+const CACHE_NAME = "galaxy-v67";
 const RUNTIME_CACHE = "galaxy-runtime-v1";
 const MAX_RUNTIME_ENTRIES = 60;
 const OFFLINE_URL = "/offline.html";
@@ -61,7 +61,7 @@ const APP_FILES = [
   "/socket.io/socket.io.js",
   "/app.js?v=20",
   "/drawer.js?v=7",
-  "/galaxy-ai.js?v=2",
+  "/galaxy-ai.js?v=3",
   "/chat-space-float.js?v=1",
   "/chat-stability.js?v=31",
   "/chat-features.js?v=3",

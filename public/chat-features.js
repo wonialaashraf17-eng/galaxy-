@@ -97,38 +97,127 @@
     finally { form?.querySelector("[type=submit]")?.removeAttribute("disabled"); }
   }
 
+  let aiRequestSequence = 0;
+  function mountConversationAI(form) {
+    let trigger = form.querySelector("#chatAiTrigger");
+    if (!trigger) {
+      let tools = form.querySelector(".chat-feature-tools");
+      if (!tools) {
+        tools = document.createElement("div");
+        tools.className = "chat-feature-tools";
+        form.prepend(tools);
+      }
+      trigger = document.createElement("button");
+      trigger.type = "button";
+      trigger.className = "chat-ai-trigger";
+      trigger.id = "chatAiTrigger";
+      trigger.setAttribute("aria-label", "Open Galaxy AI assistant");
+      trigger.innerHTML = '✦ <span>Galaxy AI</span>';
+      tools.append(trigger);
+    }
+
+    let panel = form.nextElementSibling?.id === "galaxyAiPanel"
+      ? form.nextElementSibling
+      : null;
+    if (!panel) {
+      panel = document.createElement("section");
+      panel.className = "galaxy-ai-panel";
+      panel.id = "galaxyAiPanel";
+      panel.hidden = true;
+      panel.setAttribute("aria-label", "Galaxy AI assistant");
+      panel.innerHTML = '<header><div><strong>✦ Galaxy AI</strong><small>Your private AI assistant</small></div><button type="button" id="galaxyAiClose" aria-label="Close Galaxy AI">×</button></header><p class="galaxy-ai-privacy">Only the prompt you send is shared with the AI provider. Your chat messages are not automatically shared.</p><div class="galaxy-ai-transcript" id="galaxyAiTranscript" aria-live="polite"><p class="galaxy-ai-welcome">Hello! I can answer questions, explain things, or help you write a message.</p></div><form id="galaxyAiForm"><textarea id="galaxyAiPrompt" maxlength="4000" rows="2" placeholder="Ask Galaxy AI…" required></textarea><button type="submit" id="galaxyAiSend">Ask</button></form><p class="galaxy-ai-status" id="galaxyAiStatus" role="status"></p>';
+      form.insertAdjacentElement("afterend", panel);
+    }
+
+    const setConversation = (conversationId) => {
+      const id = String(conversationId || "");
+      if (panel.dataset.conversationId === id) return;
+      panel.dataset.conversationId = id;
+      panel.dataset.requestId = "";
+      panel.querySelector("#galaxyAiTranscript").innerHTML = '<p class="galaxy-ai-welcome">Hello! I can answer questions, explain things, or help you write a message.</p>';
+      panel.querySelector("#galaxyAiStatus").textContent = "";
+      panel.querySelector("#galaxyAiPrompt").value = "";
+      panel.querySelector("#galaxyAiSend").disabled = false;
+    };
+    setConversation(activeConversation);
+
+    if (trigger.dataset.aiBound !== "true") {
+      trigger.dataset.aiBound = "true";
+      trigger.addEventListener("click", () => {
+        setConversation(activeConversation);
+        panel.hidden = !panel.hidden;
+        if (!panel.hidden) panel.querySelector("#galaxyAiPrompt").focus();
+      });
+    }
+    const close = panel.querySelector("#galaxyAiClose");
+    if (close.dataset.aiBound !== "true") {
+      close.dataset.aiBound = "true";
+      close.addEventListener("click", () => { panel.hidden = true; });
+    }
+    const aiForm = panel.querySelector("#galaxyAiForm");
+    if (aiForm.dataset.aiBound !== "true") {
+      aiForm.dataset.aiBound = "true";
+      aiForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const prompt = panel.querySelector("#galaxyAiPrompt").value.trim();
+        if (!prompt) return;
+        const conversationId = panel.dataset.conversationId;
+        if (!conversationId) {
+          panel.querySelector("#galaxyAiStatus").textContent = "Open a chat before asking Galaxy AI.";
+          return;
+        }
+        const transcript = panel.querySelector("#galaxyAiTranscript");
+        const status = panel.querySelector("#galaxyAiStatus");
+        const send = panel.querySelector("#galaxyAiSend");
+        const requestId = String(++aiRequestSequence);
+        panel.dataset.requestId = requestId;
+        const question = document.createElement("p");
+        question.className = "galaxy-ai-question";
+        question.textContent = prompt;
+        transcript.append(question);
+        panel.querySelector("#galaxyAiPrompt").value = "";
+        send.disabled = true;
+        status.textContent = "Galaxy AI is thinking…";
+        try {
+          const answer = await apiRequest(`/api/ai/chat/${encodeURIComponent(conversationId)}`, {
+            method: "POST",
+            body: JSON.stringify({ prompt })
+          });
+          if (panel.dataset.conversationId !== conversationId || panel.dataset.requestId !== requestId) return;
+          const reply = document.createElement("p");
+          reply.className = "galaxy-ai-answer";
+          reply.textContent = answer.reply || "I couldn't generate a reply. Please try again.";
+          transcript.append(reply);
+          status.textContent = "";
+        } catch (error) {
+          if (panel.dataset.conversationId === conversationId && panel.dataset.requestId === requestId) {
+            status.textContent = error.message || "Galaxy AI is temporarily unavailable.";
+          }
+        } finally {
+          if (panel.dataset.conversationId === conversationId && panel.dataset.requestId === requestId) {
+            send.disabled = false;
+            transcript.scrollTop = transcript.scrollHeight;
+          }
+        }
+      });
+    }
+  }
+
   function enhanceConversation() {
     const list = document.getElementById("messageList");
     const form = document.getElementById("sendMessageForm");
     if (!list || !form || !activeConversation) return;
-    if (form.dataset.galaxyEnhanced === "true") return;
+    if (form.dataset.galaxyEnhanced === "true") {
+      mountConversationAI(form);
+      return;
+    }
     form.dataset.galaxyEnhanced = "true";
     const header = document.createElement("div");
     header.className = "chat-status-bar";
     header.innerHTML = '<span id="chatPresenceStatus">Checking status…</span><span id="chatTypingStatus" aria-live="polite"></span>';
     list.before(header);
     form.insertAdjacentHTML("afterbegin", '<div class="chat-feature-tools"><button type="button" class="chat-attach-button" id="chatAttachButton" aria-label="Attach image or file">＋</button><button type="button" class="chat-ai-trigger" id="chatAiTrigger" aria-label="Open Galaxy AI assistant">✦ <span>Galaxy AI</span></button><input id="chatAttachmentInput" type="file" accept="image/*,.pdf,.txt,.zip,.docx,.xlsx" hidden><span>Messages are private to conversation members</span></div>');
-    form.insertAdjacentHTML("afterend", '<section class="galaxy-ai-panel" id="galaxyAiPanel" hidden aria-label="Galaxy AI assistant"><header><div><strong>✦ Galaxy AI</strong><small>Your private AI assistant</small></div><button type="button" id="galaxyAiClose" aria-label="Close Galaxy AI">×</button></header><p class="galaxy-ai-privacy">Only the prompt you send is shared with the AI provider. Your chat messages are not automatically shared.</p><div class="galaxy-ai-transcript" id="galaxyAiTranscript" aria-live="polite"><p class="galaxy-ai-welcome">Hello! I can answer questions, explain things, or help you write a message.</p></div><form id="galaxyAiForm"><textarea id="galaxyAiPrompt" maxlength="4000" rows="2" placeholder="Ask Galaxy AI…" required></textarea><button type="submit" id="galaxyAiSend">Ask</button></form><p class="galaxy-ai-status" id="galaxyAiStatus" role="status"></p></section>');
-    const aiPanel = document.getElementById("galaxyAiPanel");
-    document.getElementById("chatAiTrigger").addEventListener("click", () => { aiPanel.hidden = !aiPanel.hidden; if (!aiPanel.hidden) document.getElementById("galaxyAiPrompt").focus(); });
-    document.getElementById("galaxyAiClose").addEventListener("click", () => { aiPanel.hidden = true; });
-    document.getElementById("galaxyAiForm").addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const prompt = document.getElementById("galaxyAiPrompt").value.trim();
-      if (!prompt) return;
-      const transcript = document.getElementById("galaxyAiTranscript");
-      const status = document.getElementById("galaxyAiStatus");
-      const send = document.getElementById("galaxyAiSend");
-      const question = document.createElement("p"); question.className = "galaxy-ai-question"; question.textContent = prompt; transcript.append(question);
-      document.getElementById("galaxyAiPrompt").value = "";
-      send.disabled = true; status.textContent = "Galaxy AI is thinking…";
-      try {
-        const answer = await apiRequest(`/api/ai/chat/${encodeURIComponent(activeConversation)}`, { method: "POST", body: JSON.stringify({ prompt }) });
-        const reply = document.createElement("p"); reply.className = "galaxy-ai-answer"; reply.textContent = answer.reply || "I couldn't generate a reply. Please try again."; transcript.append(reply);
-        status.textContent = "";
-      } catch (error) { status.textContent = error.message || "Galaxy AI is temporarily unavailable."; }
-      finally { send.disabled = false; transcript.scrollTop = transcript.scrollHeight; }
-    });
+    mountConversationAI(form);
     form.insertAdjacentHTML("beforeend", '<p id="chatFeatureStatus" class="status-message" role="status" aria-live="polite"></p>');
     document.getElementById("chatAttachButton").addEventListener("click", () => document.getElementById("chatAttachmentInput").click());
     document.getElementById("chatAttachmentInput").addEventListener("change", (event) => { const file = event.target.files?.[0]; if (file) uploadFile(file); event.target.value = ""; });
