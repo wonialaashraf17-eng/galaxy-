@@ -2245,15 +2245,22 @@
       const session = await apiRequest("/api/auth/me").catch(() => null);
       if (!session?.user) { showAccountForm("login", "chats"); return; }
       currentUser = session.user;
-    } else {
-      // Revalidate session quietly in the background without blocking chat open.
+    }
+
+    renderChatShell();
+
+    // Revalidate after the Chats screen is mounted. A slow session check must
+    // never replace a screen the user has navigated to in the meantime.
+    if (currentUser) {
+      const screenAtCheck = window.galaxyScreenSeq;
       apiRequest("/api/auth/me").then((session) => {
+        if (screenAtCheck !== window.galaxyScreenSeq ||
+            !document.querySelector(".wa-chat-shell")) return;
         if (!session?.user) showAccountForm("login", "chats");
         else currentUser = session.user;
       }).catch(() => {});
     }
 
-    renderChatShell();
     await loadConversationData();
   }
 
