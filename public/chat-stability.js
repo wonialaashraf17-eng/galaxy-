@@ -1611,7 +1611,6 @@
           <small id="waOnlineStatus">${person.online ? '<i class="wa-online-dot"></i> online' : "Galaxy chat"}</small>
         </div>`}
         <span class="wa-typing" id="waTypingStatus" aria-live="polite"></span>
-        ${activeIsGroup ? '<button type="button" class="wa-group-search-trigger" id="waGroupSearchTrigger" aria-label="Search group messages" title="Search messages">⌕</button>' : ''}
       </header>
       <button type="button" class="wa-pinned-message-banner" id="waPinnedMessageBanner" hidden>
         <span class="wa-pinned-icon" aria-hidden="true">📌</span>
