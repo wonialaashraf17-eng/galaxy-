@@ -284,6 +284,11 @@
       aiDock.id = "waGalaxyAi";
       aiDock.setAttribute("aria-label", "Galaxy AI assistant");
       aiDock.innerHTML = `<button type="button" class="wa-ai-launch" id="waAiLaunch" aria-expanded="false" aria-controls="waAiPanel">✦ <span>Galaxy AI</span></button>`;
+    }
+    // The chat view replaces its composer dock when opening another conversation.
+    // Reuse the launcher node (and its existing click handler), but move it into
+    // the newly active dock so Galaxy AI remains available in every chat.
+    if (aiDock.parentElement !== dock || aiDock.nextElementSibling !== form) {
       dock.insertBefore(aiDock, form);
     }
 
