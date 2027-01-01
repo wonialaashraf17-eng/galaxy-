@@ -7,9 +7,26 @@ function requestContext(req, res, next) {
   res.setHeader("X-Request-Id", req.requestId);
   const started = process.hrtime.bigint();
   res.on("finish", () => {
+    const durationMs = Number(process.hrtime.bigint() - started) / 1e6;
+    const route = String(req.path || "/").slice(0, 300);
+    const threshold = Number.parseInt(process.env.SLOW_REQUEST_LOG_MS || "1500", 10);
+
+    // Capture slow successful API calls too, without logging query strings,
+    // request bodies, cookies, or other user data.
+    if (req.originalUrl.startsWith("/api/") &&
+        Number.isFinite(threshold) &&
+        durationMs >= Math.max(250, threshold)) {
+      console.warn("Galaxy slow API request:", {
+        requestId: req.requestId,
+        method: req.method,
+        route,
+        status: res.statusCode,
+        durationMs: Math.round(durationMs)
+      });
+    }
+
     if (res.statusCode >= 500) {
-      const durationMs = Number(process.hrtime.bigint() - started) / 1e6;
-      recordError({ requestId: req.requestId, method: req.method, route: String(req.path || "/").slice(0, 300),
+      recordError({ requestId: req.requestId, method: req.method, route,
         status: res.statusCode, message: req.errorMessage || "Request failed", stack: req.errorStack || null,
         durationMs, ip: req.ip || req.socket?.remoteAddress || null });
     }
