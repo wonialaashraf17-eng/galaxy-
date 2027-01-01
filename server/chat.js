@@ -702,6 +702,7 @@ router.post("/:id/group-members", async (req, res) => {
       await client.query("ROLLBACK");
       return res.status(409).json({ error: "That user is already in this group." });
     }
+    await client.query("INSERT INTO chat_group_audit_log(conversation_id,actor_id,target_user_id,action) VALUES($1,$2,$3,'member_added')",[req.params.id,req.user.id,user.rows[0].id]);
     await client.query("COMMIT");
     return res.status(201).json({ member: { ...user.rows[0], role: "member" } });
   } catch (error) {
@@ -730,6 +731,7 @@ router.patch("/:id/group-members/:userId/role", async (req, res) => {
       [req.params.id, req.user.id, req.params.userId, role]
     );
     if (!result.rows[0]) return res.status(403).json({ error: "Only the group owner can change administrator roles, and the owner role cannot be changed here." });
+    await pool.query("INSERT INTO chat_group_audit_log(conversation_id,actor_id,target_user_id,action,details) VALUES($1,$2,$3,'member_role_changed',$4::jsonb)",[req.params.id,req.user.id,req.params.userId,JSON.stringify({role})]);
     return res.json({ member: result.rows[0] });
   } catch (error) {
     console.error("Change group role failed:", error.message);
@@ -763,6 +765,7 @@ router.delete("/:id/group-members/:userId", async (req, res) => {
       [req.params.id, req.user.id, targetId]
     );
     if (!result.rowCount) return res.status(403).json({ error: "You cannot remove this member. Group owners must transfer ownership before leaving." });
+    await pool.query("INSERT INTO chat_group_audit_log(conversation_id,actor_id,target_user_id,action) VALUES($1,$2,$3,$4)",[req.params.id,req.user.id,targetId,leavingSelf ? "member_left" : "member_removed"]);
     return res.json({ ok: true, left: leavingSelf });
   } catch (error) {
     console.error("Remove group member failed:", error.message);
@@ -794,6 +797,7 @@ router.post("/:id/transfer-ownership", async (req, res) => {
     await client.query("UPDATE conversation_members SET role='admin' WHERE conversation_id=$1 AND user_id=$2", [req.params.id, req.user.id]);
     await client.query("UPDATE conversation_members SET role='owner' WHERE conversation_id=$1 AND user_id=$2", [req.params.id, nextOwnerId]);
     await client.query("UPDATE conversations SET created_by=$2 WHERE id=$1", [req.params.id, nextOwnerId]);
+    await client.query("INSERT INTO chat_group_audit_log(conversation_id,actor_id,target_user_id,action) VALUES($1,$2,$3,'ownership_transferred')",[req.params.id,req.user.id,nextOwnerId]);
     await client.query("COMMIT");
     return res.json({ ok: true, owner_id: nextOwnerId });
   } catch (error) {
