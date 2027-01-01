@@ -340,9 +340,9 @@
           : own
             ? '<span class="wa-sent" title="Sent">✓</span>'
             : "";
-    const reactionHtml = message._pending || message._failed
+    const reactionHtml = message._pending || message._failed || !reactions.length
       ? ""
-      : `<div class="wa-reactions">${reactions.map((item) => `<button type="button" class="wa-reaction ${item.mine ? "mine" : ""}" data-react="${escape(message.id)}" data-emoji="${escape(item.emoji)}">${escape(item.emoji)} <small>${item.count}</small></button><button type="button" class="wa-reaction-who" data-reaction-details="${escape(message.id)}" data-emoji="${escape(item.emoji)}" aria-label="See who reacted with ${escape(item.emoji)}">ⓘ</button>`).join("")}<button type="button" class="wa-add-reaction" data-reaction-picker="${escape(message.id)}" aria-label="Add reaction">＋</button></div>`;
+      : `<div class="wa-reactions">${reactions.map((item) => `<button type="button" class="wa-reaction ${item.mine ? "mine" : ""}" data-react="${escape(message.id)}" data-emoji="${escape(item.emoji)}">${escape(item.emoji)} <small>${item.count}</small></button><button type="button" class="wa-reaction-who" data-reaction-details="${escape(message.id)}" data-emoji="${escape(item.emoji)}" aria-label="See who reacted with ${escape(item.emoji)}">ⓘ</button>`).join("")}</div>`;
     const pinControl = activeIsGroup && ["owner", "admin"].includes(activeGroupRole) && !message._pending && !message._failed
       ? `<button type="button" class="wa-pin-message" data-pin-message="${escape(message.id)}">${message.pinned_at ? "Unpin" : "Pin"}</button>`
       : "";
@@ -362,9 +362,9 @@
       ${pinnedMark}
       ${forwardedMark}
       ${deleted ? '<p class="wa-deleted-message-text">This message was deleted</p>' : captionHtml}
-      <footer><time datetime="${escape(message.created_at)}">${escape(time(message.created_at))}</time>${editedMark}${statusIcon}${pinControl}${controls}${forwardControl}</footer>
-      ${activeIsGroup && !message._pending && !message._failed ? '<button type="button" class="wa-message-thread-reply" data-open-thread="' + escape(message.id) + '">↩ Reply' + (Number(message.reply_count || 0) ? ' · ' + Number(message.reply_count) + (Number(message.reply_count) === 1 ? " reply" : " replies") : "") + '</button>' : ""}
+      <footer><time datetime="${escape(message.created_at)}">${escape(time(message.created_at))}</time>${editedMark}${statusIcon}</footer>
       ${deleted ? "" : reactionHtml}
+      ${!deleted && !message._pending && !message._failed && Number(message.reply_count || 0) ? `<button type="button" class="wa-gm-replies" data-open-thread="${escape(message.id)}"><span aria-hidden="true">💬</span>${Number(message.reply_count)} ${Number(message.reply_count) === 1 ? "reply" : "replies"}</button>` : ""}
     </article>`;
   }
 
@@ -428,9 +428,8 @@
         ${message.pinned_at ? '<span class="wa-message-pinned-mark">📌 Pinned</span>' : ""}
         ${media}
         ${deleted ? '<p class="wa-deleted-message-text">This message was deleted</p>' : captionHtml}
-        <footer><time datetime="${escape(message.created_at)}">${escape(time(message.created_at))}</time>${message.edited_at && !deleted ? '<small class="wa-message-edited">Edited</small>' : ""}${statusIcon}${actions.length ? `<button type="button" class="wa-gm-more" data-message-menu="${escape(message.id)}" aria-label="Message actions" aria-expanded="${isOpen ? "true" : "false"}">⋯</button>` : ""}</footer>
+        <footer><time datetime="${escape(message.created_at)}">${escape(time(message.created_at))}</time>${message.edited_at && !deleted ? '<small class="wa-message-edited">Edited</small>' : ""}${statusIcon}${actions.length ? `<button type="button" class="wa-gm-more" data-message-menu="${escape(message.id)}" aria-label="Message options" aria-haspopup="menu">⋯</button>` : ""}</footer>
         ${reactionHtml}${repliesChip}${seenMarkup}
-        ${actions.length ? `<div class="wa-gm-actions" role="group" aria-label="Message actions">${actions.join("")}</div>` : ""}
       </article>
     </div>`;
   }
@@ -458,6 +457,7 @@
         : combined.map((message) => messageMarkup(message, peerRead, reactionRows)).join("");
 
     if (list.dataset.renderedHtml !== rendered || list.dataset.renderedConversation !== String(id)) {
+      if (list.dataset.renderedConversation !== String(id)) closeMessageMenu();
       const oldTop = list.scrollTop;
       list.innerHTML = rendered;
       list.dataset.renderedHtml = rendered;
@@ -615,7 +615,7 @@
   }
 
   async function openMessageThread(messageId) {
-    if (!activeIsGroup || !messageId) return;
+    if (!messageId) return;
     currentThreadMessageId = String(messageId);
     const overlay = document.getElementById("waThreadRepliesOverlay");
     if (!overlay) return;
@@ -633,7 +633,7 @@
   }
 
   async function refreshMessageThread() {
-    if (!currentThreadMessageId || !activeIsGroup) return;
+    if (!currentThreadMessageId) return;
     const messageId = currentThreadMessageId;
     try {
       const data = await apiRequest(featureUrl(conversationId, "/messages/" + encodeURIComponent(messageId) + "/thread"));
@@ -666,12 +666,209 @@
     target?.querySelector("[data-message-menu]")?.setAttribute("aria-expanded", "true");
   }
 
+  // ---- Long-press message menu: emoji reactions + Reply, Forward, Pin, Edit, Delete, Report ----
+  const REPORT_REASONS = [["spam", "Spam"], ["harassment", "Harassment or bullying"], ["hate_speech", "Hate speech"], ["nudity", "Nudity or sexual content"], ["violence", "Violence"], ["scam", "Scam or fraud"], ["impersonation", "Impersonation"], ["other", "Something else"]];
+  let longPress = null;
+  let suppressClickUntil = 0;
+
+  function canPinMessages() { return !activeIsGroup || ["owner", "admin"].includes(activeGroupRole); }
+
+  function findMessage(messageId) {
+    return getCachedMessages(conversationId).find((item) => String(item.id) === String(messageId));
+  }
+
+  function closeMessageMenu() {
+    document.getElementById("waMessageMenu")?.remove();
+    document.querySelectorAll(".wa-message.menu-target").forEach((el) => el.classList.remove("menu-target"));
+  }
+
+  function placeMessageMenu(card, article) {
+    const vw = window.innerWidth; const vh = window.innerHeight;
+    const rect = article?.isConnected ? article.getBoundingClientRect() : { top: vh / 2, bottom: vh / 2, left: vw / 2, right: vw / 2 };
+    const box = card.getBoundingClientRect();
+    const own = article?.classList.contains("own");
+    let left = own ? rect.right - box.width : rect.left;
+    left = Math.min(Math.max(8, left), vw - box.width - 8);
+    let top = rect.bottom + 8;
+    if (top + box.height > vh - 8) top = rect.top - box.height - 8;
+    if (top < 8) top = Math.max(8, (vh - box.height) / 2);
+    card.style.left = left + "px";
+    card.style.top = top + "px";
+  }
+
+  function openMessageMenu(messageId, article) {
+    const message = findMessage(messageId);
+    if (!message || message._pending || message._failed || message.is_deleted) return;
+    closeMessageMenu();
+    document.querySelector(".wa-reaction-picker")?.remove();
+    const own = message.is_own === true || (currentUser && String(message.sender_id) === String(currentUser.id));
+    const canManage = activeIsGroup && ["owner", "admin"].includes(activeGroupRole);
+    const canEdit = activeIsGroup && own && message.message_type === "text" && Date.now() - new Date(message.created_at).getTime() <= 15 * 60 * 1000;
+    const items = [
+      ["reply", "↩", "Reply"],
+      ["forward", "↪", "Forward"],
+      canPinMessages() ? ["pin", "📌", message.pinned_at ? "Unpin" : "Pin"] : null,
+      canEdit ? ["edit", "✎", "Edit"] : null,
+      own || canManage ? ["delete", "🗑", "Delete", "danger"] : null,
+      own ? null : ["report", "⚑", "Report", "danger"]
+    ].filter(Boolean);
+
+    const overlay = document.createElement("div");
+    overlay.id = "waMessageMenu";
+    overlay.className = "wa-msg-menu-overlay";
+    overlay.innerHTML = `<div class="wa-msg-menu" role="menu" aria-label="Message options">
+      <div class="wa-msg-menu-emojis" role="group" aria-label="React">${EMOJIS.map((emoji) => `<button type="button" role="menuitem" data-menu-emoji="${escape(emoji)}" aria-label="React ${escape(emoji)}">${emoji}</button>`).join("")}</div>
+      <div class="wa-msg-menu-actions">${items.map(([key, icon, label, tone]) => `<button type="button" role="menuitem" class="${tone || ""}" data-menu-action="${key}"><span aria-hidden="true">${icon}</span>${label}</button>`).join("")}</div>
+    </div>`;
+    document.body.append(overlay);
+    article?.classList.add("menu-target");
+    // Show the pressed message sharp above the dimmed chat, where it sits.
+    if (article?.isConnected) {
+      const rect = article.getBoundingClientRect();
+      const preview = article.cloneNode(true);
+      preview.removeAttribute("id");
+      preview.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
+      preview.classList.remove("menu-target", "pressing", "wa-float-in", "wa-drifting");
+      preview.classList.add("wa-msg-menu-preview");
+      preview.setAttribute("aria-hidden", "true");
+      Object.assign(preview.style, { left: rect.left + "px", top: rect.top + "px", width: rect.width + "px", height: rect.height + "px" });
+      // Keep the chat's own styling (group bubbles are styled under .wa-thread.is-group) without its layout.
+      const frame = document.createElement("div");
+      frame.className = "wa-thread wa-msg-menu-preview-frame" + (activeIsGroup ? " is-group" : "");
+      frame.append(preview);
+      overlay.prepend(frame);
+    }
+    const card = overlay.querySelector(".wa-msg-menu");
+    placeMessageMenu(card, article);
+    card.querySelector("button")?.focus({ preventScroll: true });
+
+    // The finger lifting after a long-press fires a click under it: don't let that close the menu or pick an item.
+    overlay.addEventListener("click", (event) => {
+      if (Date.now() < suppressClickUntil) { event.preventDefault(); event.stopImmediatePropagation(); return; }
+      if (event.target === overlay) closeMessageMenu();
+    }, true);
+    overlay.addEventListener("contextmenu", (event) => event.preventDefault());
+    overlay.querySelectorAll("[data-menu-emoji]").forEach((button) => button.addEventListener("click", () => {
+      closeMessageMenu();
+      sendReaction(message.id, button.dataset.menuEmoji);
+    }));
+    overlay.querySelectorAll("[data-menu-action]").forEach((button) => button.addEventListener("click", () => {
+      const action = button.dataset.menuAction;
+      if (action === "report") { showReportReasons(card, message, article); return; }
+      closeMessageMenu();
+      if (action === "reply") openMessageThread(message.id);
+      else if (action === "forward") openForwardPicker(message.id);
+      else if (action === "pin") updatePinnedMessage(message.id, Boolean(message.pinned_at));
+      else if (action === "edit") editMessage(message);
+      else if (action === "delete") deleteMessage(message);
+    }));
+  }
+
+  function showReportReasons(card, message, article) {
+    card.innerHTML = `<div class="wa-msg-menu-report"><strong>Report message</strong><p>Why are you reporting this? The sender won't know it was you.</p>
+      ${REPORT_REASONS.map(([value, label]) => `<button type="button" data-report-reason="${value}">${label}</button>`).join("")}
+      <button type="button" class="wa-msg-menu-cancel" data-report-cancel>Cancel</button></div>`;
+    placeMessageMenu(card, article);
+    card.querySelector("[data-report-cancel]")?.addEventListener("click", closeMessageMenu);
+    card.querySelectorAll("[data-report-reason]").forEach((button) => button.addEventListener("click", async () => {
+      card.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+      try {
+        const data = await apiRequest("/api/safety/reports", { method: "POST", body: JSON.stringify({ target_type: "message", target_id: String(message.id), reason: button.dataset.reportReason }) });
+        closeMessageMenu();
+        setStatus(data?.alreadyReported ? "You've already reported this message." : "Thanks — we'll review this message.", "success");
+      } catch (error) {
+        card.querySelectorAll("button").forEach((b) => { b.disabled = false; });
+        setStatus(error.message || "Could not send the report.", "error");
+      }
+    }));
+  }
+
+  async function editMessage(message) {
+    const content = window.prompt("Edit your message", message.content || "");
+    if (content === null || !content.trim()) return;
+    try {
+      await apiRequest(featureUrl(conversationId, "/messages/" + encodeURIComponent(message.id)), { method: "PATCH", body: JSON.stringify({ content: content.trim() }) });
+      await refreshMessages(false);
+    } catch (error) { setStatus(error.message || "Could not edit message.", "error"); }
+  }
+
+  async function deleteMessage(message) {
+    const question = activeIsGroup ? "Delete this group message? Its replies will be kept." : "Delete this message for everyone in this chat?";
+    if (!window.confirm(question)) return;
+    try {
+      await apiRequest(featureUrl(conversationId, "/messages/" + encodeURIComponent(message.id)), { method: "DELETE" });
+      await Promise.all([refreshMessages(false), refreshPinnedMessage()]);
+    } catch (error) { setStatus(error.message || "Could not delete message.", "error"); }
+  }
+
+  // Block the click a lifting finger fires, from the long-press until just after the finger is up.
+  function suppressLiftClick() {
+    suppressClickUntil = Date.now() + 5000;
+    const release = () => {
+      suppressClickUntil = Date.now() + 350;
+      document.removeEventListener("pointerup", release, true);
+      document.removeEventListener("touchend", release, true);
+    };
+    document.addEventListener("pointerup", release, true);
+    document.addEventListener("touchend", release, true);
+  }
+
+  function bindLongPress(list) {
+    if (list.id !== "waMessageList" || list.dataset.longPressBound === "1") return;
+    list.dataset.longPressBound = "1";
+    const cancel = () => { if (longPress) { clearTimeout(longPress.timer); longPress.article?.classList.remove("pressing"); longPress = null; } };
+    let lastPointerType = "";
+    let longPressFingerDown = false;
+    list.addEventListener("pointerdown", (event) => {
+      lastPointerType = event.pointerType;
+      longPressFingerDown = event.pointerType !== "mouse";
+      if (event.button !== 0 || event.pointerType === "mouse") return;
+      const article = event.target.closest(".wa-message[data-message-id]");
+      if (!article || event.target.closest("a, video, audio, input, textarea, .wa-reaction, .wa-reaction-who, .wa-gm-replies, .wa-gm-seen, .wa-upload-cancel, .wa-upload-retry, .wa-retry-text, .wa-discard")) return;
+      cancel();
+      article.classList.add("pressing");
+      longPress = {
+        article, x: event.clientX, y: event.clientY,
+        timer: setTimeout(() => {
+          const target = longPress?.article;
+          cancel();
+          if (!target) return;
+          suppressLiftClick();
+          navigator.vibrate?.(12);
+          openMessageMenu(target.dataset.messageId, target);
+        }, 450)
+      };
+    }, { passive: true });
+    list.addEventListener("pointermove", (event) => {
+      if (longPress && Math.hypot(event.clientX - longPress.x, event.clientY - longPress.y) > 10) cancel();
+    }, { passive: true });
+    ["pointerup", "pointercancel", "pointerleave"].forEach((type) => list.addEventListener(type, (event) => {
+      if (event.type !== "pointerleave") longPressFingerDown = false;
+      cancel();
+    }, { passive: true }));
+    list.addEventListener("scroll", cancel, { passive: true });
+    // Right-click on desktop, and the browser's own long-press event on touch screens
+    list.addEventListener("contextmenu", (event) => {
+      const article = event.target.closest(".wa-message[data-message-id]");
+      if (!article || event.target.closest("a, video, audio")) return;
+      event.preventDefault();
+      cancel();
+      if (document.getElementById("waMessageMenu")) return;
+      if (lastPointerType !== "mouse" && longPressFingerDown) suppressLiftClick();
+      openMessageMenu(article.dataset.messageId, article);
+    });
+    list.addEventListener("click", (event) => {
+      if (Date.now() < suppressClickUntil) { event.preventDefault(); event.stopPropagation(); }
+    }, true);
+  }
+
   function bindReactions(list) {
+
     list.querySelectorAll("[data-message-menu]").forEach((button) => button.addEventListener("click", (event) => {
       event.stopPropagation();
-      const id = button.dataset.messageMenu;
-      setActionsOpen(String(openActionsId) === String(id) ? null : id);
+      openMessageMenu(button.dataset.messageMenu, button.closest(".wa-message"));
     }));
+    bindLongPress(list);
     list.querySelectorAll("[data-open-thread]").forEach((button) => button.addEventListener("click", () => { setActionsOpen(null); openMessageThread(button.dataset.openThread); }));
     list.querySelectorAll("[data-reaction-picker]").forEach((button) => button.addEventListener("click", (event) => {
       event.stopPropagation();
@@ -786,7 +983,7 @@
   }
 
   async function updatePinnedMessage(messageId, unpin = false) {
-    if (!conversationId || !activeIsGroup || !["owner", "admin"].includes(activeGroupRole)) return;
+    if (!conversationId || !canPinMessages()) return;
     try {
       const suffix = `/messages/${encodeURIComponent(messageId)}/pin`;
       await apiRequest(featureUrl(conversationId, suffix), { method: unpin ? "DELETE" : "PUT" });
@@ -795,7 +992,7 @@
   }
 
   async function refreshPinnedMessage() {
-    if (!conversationId || !activeIsGroup) {
+    if (!conversationId) {
       lastPinnedMessage = null;
     currentThreadMessageId = null;
       const banner = document.getElementById("waPinnedMessageBanner");
@@ -1645,7 +1842,7 @@
       </section>` : ''}
       <div class="wa-message-list" id="waMessageList" aria-live="polite"></div>
       ${activeIsGroup ? '<section class="wa-group-search-overlay" id="waGroupSearchOverlay" hidden><header><button type="button" id="waGroupSearchClose" aria-label="Close search">‹</button><strong>Search messages</strong></header><form id="waGroupSearchForm"><input id="waGroupSearchInput" type="search" minlength="2" maxlength="100" placeholder="Search this group…" autocomplete="off" aria-label="Search messages"><button type="submit">Search</button></form><p class="wa-group-search-status" id="waGroupSearchStatus" role="status">Enter at least 2 characters.</p><div class="wa-group-search-results" id="waGroupSearchResults"></div></section>' : ''}
-      ${activeIsGroup ? '<section class="wa-thread-replies-overlay" id="waThreadRepliesOverlay" hidden><header><button type="button" id="waThreadRepliesClose" aria-label="Close thread">‹</button><strong>Message thread</strong></header><div class="wa-thread-parent" id="waThreadParent"></div><div class="wa-thread-replies-list" id="waThreadRepliesList"></div><form id="waThreadReplyForm" class="wa-thread-reply-form"><textarea id="waThreadReplyInput" rows="2" maxlength="2000" placeholder="Reply in thread…" aria-label="Reply in thread" required></textarea><button type="submit">Send</button></form></section>' : ''}
+      ${true ? '<section class="wa-thread-replies-overlay" id="waThreadRepliesOverlay" hidden><header><button type="button" id="waThreadRepliesClose" aria-label="Close thread">‹</button><strong>Message thread</strong></header><div class="wa-thread-parent" id="waThreadParent"></div><div class="wa-thread-replies-list" id="waThreadRepliesList"></div><form id="waThreadReplyForm" class="wa-thread-reply-form"><textarea id="waThreadReplyInput" rows="2" maxlength="2000" placeholder="Reply in thread…" aria-label="Reply in thread" required></textarea><button type="submit">Send</button></form></section>' : ''}
       <div class="wa-composer-dock">
         <div id="waUploadProgress" class="wa-upload-progress" hidden>
           <div class="wa-upload-progress-track"><div id="waUploadProgressFill" class="wa-upload-progress-fill"></div></div>
@@ -1980,6 +2177,7 @@
   });
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
+    closeMessageMenu();
     if (openActionsId) setActionsOpen(null);
     if (document.querySelector(".wa-thread.is-group .wa-group-sheet:not([hidden])")) openGroupSheet(null);
   });

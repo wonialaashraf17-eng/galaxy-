@@ -304,14 +304,15 @@ router.delete('/:id/messages/:messageId', requireMember, async (req, res) => {
       [req.params.messageId, req.params.id, req.user.id]
     );
     const message = target.rows[0];
-    if (!message || !message.is_group) {
+    if (!message) {
       await client.query('ROLLBACK');
-      return res.status(404).json({ error: 'Group message not found.' });
+      return res.status(404).json({ error: 'Message not found.' });
     }
-    const privileged = ['owner', 'admin'].includes(message.role);
+    // Groups: the sender or a group owner/admin. One-to-one chats: only the sender.
+    const privileged = message.is_group && ['owner', 'admin'].includes(message.role);
     if (message.sender_id !== req.user.id && !privileged) {
       await client.query('ROLLBACK');
-      return res.status(403).json({ error: 'Only the sender or a group admin can delete this message.' });
+      return res.status(403).json({ error: message.is_group ? 'Only the sender or a group admin can delete this message.' : 'You can only delete your own messages.' });
     }
     if (message.deleted_at) {
       await client.query('COMMIT');
@@ -325,7 +326,7 @@ router.delete('/:id/messages/:messageId', requireMember, async (req, res) => {
     return res.json({ ok: true, deleted: true });
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
-    console.error('Delete group message failed:', error.message);
+    console.error('Delete chat message failed:', error.message);
     return res.status(500).json({ error: 'Could not delete this message.' });
   } finally { client.release(); }
 });
@@ -376,8 +377,8 @@ router.post('/:id/messages/:messageId/forward', requireMember, async (req, res) 
 router.get('/:id/messages/:messageId/thread', requireMember, async (req, res) => {
   if (!validId(req.params.messageId)) return res.status(400).json({ error: 'Invalid message.' });
   try {
-    const parent = await pool.query(`SELECT m.id, CASE WHEN m.deleted_at IS NOT NULL THEN 'This message was deleted' ELSE m.content END AS content, m.message_type, m.created_at, (m.deleted_at IS NOT NULL) AS is_deleted, u.display_name AS sender_name, u.username AS sender_username FROM messages m JOIN conversations c ON c.id = m.conversation_id AND c.is_group = TRUE JOIN users u ON u.id = m.sender_id WHERE m.id = $1 AND m.conversation_id = $2`, [req.params.messageId, req.params.id]);
-    if (!parent.rowCount) return res.status(404).json({ error: 'Group message not found.' });
+    const parent = await pool.query(`SELECT m.id, CASE WHEN m.deleted_at IS NOT NULL THEN 'This message was deleted' ELSE m.content END AS content, m.message_type, m.created_at, (m.deleted_at IS NOT NULL) AS is_deleted, u.display_name AS sender_name, u.username AS sender_username FROM messages m JOIN users u ON u.id = m.sender_id WHERE m.id = $1 AND m.conversation_id = $2`, [req.params.messageId, req.params.id]);
+    if (!parent.rowCount) return res.status(404).json({ error: 'Message not found.' });
     const replies = await pool.query(`SELECT r.id, r.body, r.created_at, r.user_id, u.display_name AS sender_name, u.username AS sender_username FROM chat_message_replies r JOIN users u ON u.id = r.user_id WHERE r.message_id = $1 AND r.conversation_id = $2 ORDER BY r.created_at ASC LIMIT 200`, [req.params.messageId, req.params.id]);
     return res.json({ parent: parent.rows[0], replies: replies.rows });
   } catch (error) { console.error('Load group message thread failed:', error.message); return res.status(500).json({ error: 'Could not load this thread.' }); }
@@ -387,8 +388,8 @@ router.post('/:id/messages/:messageId/thread', requireMember, async (req, res) =
   const body = String(req.body?.body || '').trim();
   if (!body || body.length > 2000) return res.status(400).json({ error: 'Reply must be between 1 and 2,000 characters.' });
   try {
-    const parent = await pool.query('SELECT m.id FROM messages m JOIN conversations c ON c.id = m.conversation_id AND c.is_group = TRUE WHERE m.id = $1 AND m.conversation_id = $2 AND m.deleted_at IS NULL', [req.params.messageId, req.params.id]);
-    if (!parent.rowCount) return res.status(404).json({ error: 'Group message not found.' });
+    const parent = await pool.query('SELECT m.id FROM messages m WHERE m.id = $1 AND m.conversation_id = $2 AND m.deleted_at IS NULL', [req.params.messageId, req.params.id]);
+    if (!parent.rowCount) return res.status(404).json({ error: 'Message not found.' });
     const result = await pool.query('INSERT INTO chat_message_replies (conversation_id, message_id, user_id, body) VALUES ($1, $2, $3, $4) RETURNING id, body, created_at', [req.params.id, req.params.messageId, req.user.id, body]);
     return res.status(201).json({ reply: { ...result.rows[0], user_id: req.user.id, sender_name: req.user.display_name, sender_username: req.user.username } });
   } catch (error) { console.error('Create group message reply failed:', error.message); return res.status(500).json({ error: 'Could not send your reply.' }); }
@@ -408,8 +409,6 @@ async function getGroupPinPermission(conversationId, userId) {
 
 router.get("/:id/pinned-message", requireMember, async (req, res) => {
   try {
-    const group = await pool.query("SELECT is_group FROM conversations WHERE id = $1", [req.params.id]);
-    if (!group.rows[0]?.is_group) return res.json({ message: null });
     const result = await pool.query(
       `SELECT m.id, m.conversation_id, m.sender_id, m.message_type, m.content,
               m.media_url, m.created_at, m.pinned_at, m.pinned_by,
@@ -432,8 +431,8 @@ router.put("/:id/messages/:messageId/pin", requireMember, async (req, res) => {
   let client;
   try {
     const permission = await getGroupPinPermission(req.params.id, req.user.id);
-    if (!permission?.is_group) return res.status(400).json({ error: "Messages can only be pinned in groups." });
-    if (!["owner", "admin"].includes(permission.role)) return res.status(403).json({ error: "Only group owners and admins can pin messages." });
+    if (!permission) return res.status(404).json({ error: "Conversation not found." });
+    if (permission.is_group && !["owner", "admin"].includes(permission.role)) return res.status(403).json({ error: "Only group owners and admins can pin messages." });
     client = await pool.connect();
     await client.query("BEGIN");
     await client.query("SELECT id FROM conversations WHERE id = $1 FOR UPDATE", [req.params.id]);
@@ -462,8 +461,8 @@ router.delete("/:id/messages/:messageId/pin", requireMember, async (req, res) =>
   if (!validId(req.params.messageId)) return res.status(400).json({ error: "Invalid message." });
   try {
     const permission = await getGroupPinPermission(req.params.id, req.user.id);
-    if (!permission?.is_group) return res.status(400).json({ error: "Messages can only be unpinned in groups." });
-    if (!["owner", "admin"].includes(permission.role)) return res.status(403).json({ error: "Only group owners and admins can unpin messages." });
+    if (!permission) return res.status(404).json({ error: "Conversation not found." });
+    if (permission.is_group && !["owner", "admin"].includes(permission.role)) return res.status(403).json({ error: "Only group owners and admins can unpin messages." });
     const result = await pool.query(
       "UPDATE messages SET pinned_at = NULL, pinned_by = NULL WHERE id = $1 AND conversation_id = $2 AND pinned_at IS NOT NULL RETURNING id",
       [req.params.messageId, req.params.id]
