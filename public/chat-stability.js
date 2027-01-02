@@ -460,6 +460,39 @@
     </div>`;
   }
 
+  // Swap in only the rows whose markup changed, keyed by message id.
+  const rowSource = new WeakMap();
+  function rowKey(node) {
+    return node.dataset?.messageId || node.querySelector?.("[data-message-id]")?.dataset.messageId || "";
+  }
+  function patchMessageList(list, rendered) {
+    const template = document.createElement("template");
+    template.innerHTML = rendered;
+    const existing = new Map();
+    for (const child of list.children) {
+      const key = rowKey(child);
+      if (key && rowSource.has(child) && !existing.has(key)) existing.set(key, child);
+    }
+    const added = [];
+    const next = [...template.content.children].map((node) => {
+      const html = node.outerHTML;
+      const key = rowKey(node);
+      const current = key ? existing.get(key) : null;
+      if (current && rowSource.get(current) === html) { existing.delete(key); return current; }
+      rowSource.set(node, html);
+      added.push(node);
+      return node;
+    });
+    const keep = new Set(next);
+    for (const child of [...list.childNodes]) if (!keep.has(child)) child.remove();
+    let cursor = list.firstChild;
+    for (const node of next) {
+      if (node === cursor) cursor = cursor.nextSibling;
+      else list.insertBefore(node, cursor);
+    }
+    return added;
+  }
+
   function renderMessageList(id, messages, peerRead = lastPeerRead, reactionRows = lastReactions, forceScroll = false) {
     const list = document.getElementById("waMessageList");
     if (!list || String(conversationId) !== String(id)) return;
@@ -482,13 +515,15 @@
           }).join("")
         : combined.map((message) => messageMarkup(message, peerRead, reactionRows)).join("");
 
-    if (list.dataset.renderedHtml !== rendered || list.dataset.renderedConversation !== String(id)) {
+    if (list._renderedHtml !== rendered || list.dataset.renderedConversation !== String(id)) {
       if (list.dataset.renderedConversation !== String(id)) closeMessageMenu();
       const oldTop = list.scrollTop;
-      list.innerHTML = rendered;
-      list.dataset.renderedHtml = rendered;
       list.dataset.renderedConversation = String(id);
-      bindReactions(list);
+      // Only touch the messages that changed: photos and videos already on screen stay put,
+      // so the conversation doesn't flicker or jump on every refresh.
+      patchMessageList(list, rendered).forEach((node) => bindReactions(node));
+      list._renderedHtml = rendered;
+      bindLongPress(list);
       const newDivider = unreadState?.ready && unreadState.pendingJump ? document.getElementById("waNewDivider") : null;
       if (unreadState?.ready) unreadState.pendingJump = false;
       if (newDivider) {
@@ -1056,15 +1091,11 @@
     if (!list) return false;
     refreshInFlight = true;
     try {
-      const [data, readData] = await Promise.all([
-        apiRequest(`/api/chats/${encodeURIComponent(activeId)}/messages`),
-        apiRequest(featureUrl(activeId, "/read")).catch(() => ({ receipt: null }))
-      ]);
+      const readRequest = apiRequest(featureUrl(activeId, "/read")).catch(() => ({ receipt: null }));
+      const data = await apiRequest(`/api/chats/${encodeURIComponent(activeId)}/messages`);
       if (!list.isConnected || String(conversationId) !== activeId) return false;
 
       const messages = Array.isArray(data.messages) ? data.messages : [];
-      lastPeerRead = readData.receipt || null;
-      lastReadReceipts = Array.isArray(readData.readers) ? readData.readers : (readData.receipt ? [readData.receipt] : []);
 
       // Clear any optimistic messages that the server has confirmed.
       const serverClientIds = new Set(messages.map((m) => m.client_message_id).filter(Boolean));
@@ -1075,12 +1106,19 @@
       setCachedMessages(activeId, messages);
       trackUnread(activeId, messages, data.my_read_at);
 
-      let reactionData = { reactions: [] };
+      // Show the messages the moment they arrive; ticks and reactions follow without a second wait.
+      renderMessageList(activeId, messages, lastPeerRead, lastReactions, allowScroll && !list.dataset.userScrolled);
+
       const ids = messages.map((item) => item.id).filter(Boolean);
-      if (ids.length) {
-        reactionData = await apiRequest(`${featureUrl(activeId, "/reactions")}?messages=${encodeURIComponent(ids.join(","))}`).catch(() => ({ reactions: [] }));
-      }
+      const [readData, reactionData] = await Promise.all([
+        readRequest,
+        ids.length
+          ? apiRequest(`${featureUrl(activeId, "/reactions")}?messages=${encodeURIComponent(ids.join(","))}`).catch(() => ({ reactions: lastReactions }))
+          : { reactions: [] }
+      ]);
       if (!list.isConnected || String(conversationId) !== activeId) return false;
+      lastPeerRead = readData.receipt || null;
+      lastReadReceipts = Array.isArray(readData.readers) ? readData.readers : (readData.receipt ? [readData.receipt] : []);
       lastReactions = reactionData.reactions || [];
 
       renderMessageList(activeId, messages, lastPeerRead, lastReactions, allowScroll && !list.dataset.userScrolled);
@@ -1588,6 +1626,11 @@
 
     const waList = document.getElementById("waMessageList");
     if (waList) {
+      // A photo or video that finishes loading makes the list taller: stay on the newest message
+      // unless the reader has scrolled up.
+      const stayAtBottom = () => { if (waList.dataset.userScrolled !== "true") waList.scrollTop = waList.scrollHeight; };
+      waList.addEventListener("load", stayAtBottom, true);
+      waList.addEventListener("loadedmetadata", stayAtBottom, true);
       let scrollRaf = 0;
       let lastUserScrolled = null;
       waList.addEventListener("scroll", () => {
@@ -1971,7 +2014,7 @@
         const list = document.getElementById("waMessageList");
         if (list) {
           list.insertAdjacentHTML("afterbegin", messageMarkup(lastPinnedMessage, lastPeerRead, lastReactions));
-          bindReactions(list);
+          if (list.firstElementChild) bindReactions(list.firstElementChild);
         }
       }
       const pinnedTarget = document.querySelector(`#waMessageList [data-message-id="${CSS.escape(String(lastPinnedMessage.id))}"]`);

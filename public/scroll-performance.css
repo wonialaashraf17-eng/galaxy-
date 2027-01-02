@@ -99,9 +99,13 @@ body.video-mode .topbar {
 .wa-message {
   background-color: rgba(18, 18, 52, 0.88);
   box-shadow: 0 3px 12px rgba(2, 2, 12, 0.3);
-  content-visibility: auto;
-  contain-intrinsic-size: auto 72px;
+  /* No content-visibility here: bubbles vary a lot in height (photos, videos), and guessing
+     their size made the list jump while scrolling. */
 }
+/* Reserve room for photos and videos before they load so the list doesn't lurch. */
+.wa-image-link img { min-width: 140px; min-height: 140px; background: rgba(4, 3, 18, 0.35); }
+.wa-video-wrap video { min-height: 160px; background: #000; }
+.wa-message-list { overflow-anchor: auto; }
 .wa-message.own { box-shadow: 0 3px 14px rgba(166, 63, 214, 0.28); }
 .wa-empty-thread,
 .wa-welcome {
