@@ -114,6 +114,11 @@ body.video-mode #videoFeed video::-webkit-media-controls,
 body.video-mode #videoFeed video::-webkit-media-controls-start-playback-button,
 body.video-mode #videoFeed video::-webkit-media-controls-overlay-play-button { display: none !important; -webkit-appearance: none; }
 
+/* Android WebView may paint a native play glyph before the first video frame. */
+body.video-mode #videoFeed .video-card.video-loading video {
+  opacity: 0 !important;
+}
+
 /* ---------- ⋮ menu opens beside the button ---------- */
 body.video-mode .galaxy-video-menu {
   position: fixed !important;

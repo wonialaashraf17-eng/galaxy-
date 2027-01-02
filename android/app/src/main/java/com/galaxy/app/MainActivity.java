@@ -19,6 +19,7 @@ public class MainActivity extends BridgeActivity {
         cookieManager.setAcceptCookie(true);
         if (getBridge() != null && getBridge().getWebView() != null) {
             cookieManager.setAcceptThirdPartyCookies(getBridge().getWebView(), true);
+            getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
         }
     }
 }
