@@ -130,6 +130,12 @@
       if (Math.abs(distance) <= KEEP_RANGE) {
         // Quality is chosen once per clip. Changing the file of a loaded clip
         // (for example when the signal changes) would stop it mid-play.
+        // Paint the Cloudinary thumbnail before starting the media request.
+        // Android WebView otherwise shows its oversized native play placeholder
+        // on a blank surface until the first video frame has decoded.
+        if (!video.poster && video.dataset.galaxyPoster) {
+          video.poster = video.dataset.galaxyPoster;
+        }
         if (source && (!video.dataset.galaxyPlayUrl || !rawSource)) {
           const url = window.GalaxyMedia?.videoUrl?.(source) || source;
           video.dataset.galaxyPlayUrl = url;
@@ -138,7 +144,6 @@
             video.load();
           }
         }
-        if (!video.poster && video.dataset.galaxyPoster) video.poster = video.dataset.galaxyPoster;
         // The clip on screen gets the connection first; loadAhead() then upgrades the next one.
         video.preload = distance === 0 && !saveData ? "auto"
           : Math.abs(distance) <= 1 ? "metadata" : "none";
