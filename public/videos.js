@@ -334,16 +334,21 @@
 
         const video = card.querySelector("video");
         if (video) {
+          card.classList.add("video-loading");
           video.controls = false;
           video.removeAttribute("controls");
           video.muted = true; // stays silent until it becomes the active video
           video.playsInline = true;
           video.loop = !autoAdvanceOn();
           video.addEventListener("ended", onVideoEnded);
+          video.addEventListener("loadstart", () => card.classList.add("video-loading"));
           video.addEventListener("error", () => onVideoError(video));
           ["progress", "canplaythrough"].forEach((type) =>
             video.addEventListener(type, () => { if (video === activeVideo) loadAhead(); }));
-          video.addEventListener("playing", () => { video.dataset.galaxyRetryCount = "0"; });
+          video.addEventListener("playing", () => {
+            card.classList.remove("video-loading");
+            video.dataset.galaxyRetryCount = "0";
+          });
           video.disablePictureInPicture = true;
           video.setAttribute("controlslist", "nodownload nofullscreen noremoteplayback");
           const poster = posterFor(video.dataset.galaxySrc || video.getAttribute("src"));
